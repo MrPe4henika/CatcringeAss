@@ -30,6 +30,7 @@
 	pin = /obj/item/firing_pin/explorer
 	gunlight_state = "mini-light"
 	can_flashlight = 0 // Can't attach or detach the flashlight, and override it's icon update
+	projectile_simple_mob_damage_multiplier = 1.25
 
 /obj/item/gun/ballistic/automatic/laser/vanguard/Initialize(mapload)
 	gun_light = new /obj/item/flashlight/seclite(src)
@@ -60,7 +61,8 @@
 	mag_type = /obj/item/ammo_box/magazine/sig
 	can_suppress = FALSE
 	burst_size = 1
-	spread = 7
+	dual_wield_spread = 0
+	spread = 3
 	fire_delay = 0
 	fire_select_modes = list(SELECT_SEMI_AUTOMATIC)
 	automatic_burst_overlay = FALSE
@@ -68,6 +70,7 @@
 	can_flashlight = 0
 	can_suppress = FALSE
 	pin = /obj/item/firing_pin/explorer
+	projectile_simple_mob_damage_multiplier = 1.8
 
 /obj/item/gun/ballistic/automatic/pistol/sigsauer/Initialize(mapload)
 	gun_light = new /obj/item/flashlight/seclite(src)
@@ -117,7 +120,6 @@
 	throwforce = 5
 	throw_speed = 1
 	throw_range = 1
-	block_chance = 40
 	w_class = WEIGHT_CLASS_BULKY
 	attack_verb_continuous = list("shoves", "bashes")
 	attack_verb_simple = list("shove", "bash")
@@ -145,6 +147,15 @@
 	category = CAT_WEAPONRY
 	subcategory = CAT_MELEE
 	tools = list(TOOL_WELDER)
+
+/obj/item/gun/ballistic/revolver/r45l/vanguard
+	name = "Vanguard Service Revolver"
+	desc = "A standard revolver chambered in the .45 long caliber, marked with vanguard marks on the cylinder. "
+	pin = /obj/item/firing_pin/explorer
+	icon = 'modular_bluemoon/icons/obj/guns/projectile.dmi'
+	icon_state = "45revolvervanguard"
+	unique_reskin = null
+	projectile_simple_mob_damage_multiplier = 2
 
 /obj/item/melee/tomahawk
 	name = "Vanguard magnetic tomahawk"
@@ -174,6 +185,8 @@
 	var/turned_on = FALSE
 	var/throw_cost = 500
 	var/return_cost = 0
+	/// Дополнительный урон бронку по неразумным враждебным существам
+	var/hostile_bonus_damage = 25
 
 /obj/item/melee/tomahawk/Initialize(mapload)
 	. = ..()
@@ -314,6 +327,12 @@
 	if(!thrown_by || QDELETED(thrown_by))
 		return
 
+	// Дополнительный урон по неразумным враждебным существам (обычные hostile/mob)
+	if(isliving(hit_atom) && !QDELETED(hit_atom) && ishostile(hit_atom))
+		var/mob/living/simple_animal/hostile/H = hit_atom
+		if(!H.ckey)
+			H.apply_damage(hostile_bonus_damage, BRUTE)
+
 	// Отталкиваем цель, если она живая и не владелец
 	if(hit_atom != thrown_by && isliving(hit_atom))
 		push_away(hit_atom, src)
@@ -360,6 +379,33 @@
 	throwforce = 35
 	embedding = list("pain_mult" = 4, "embed_chance" = 75, "fall_chance" = 10, "ignore_throwspeed_threshold" = TRUE)
 
+//вау так сильно нужная и красивая пушка
+/obj/item/gun/ballistic/automatic/wt550/vanguard
+	pin = /obj/item/firing_pin/explorer
+	projectile_simple_mob_damage_multiplier = 1.5
+
+/obj/item/ammo_casing/c46x30mm/hunting
+	name = "4.6x30mm hunting bullet casing"
+	desc = "A 4.6x30mm hunting bullet casing."
+	caliber = "4.6x30mm"
+	projectile_type = /obj/item/projectile/bullet/c46x30mm/hunt
+	can_be_printed = TRUE
+	custom_materials = list(/datum/material/iron = 600)
+
+
+/obj/item/projectile/bullet/c46x30mm/hunt
+	name = "4.6x30mm hunting bullet"
+	damage = 16.5
+	simple_mob_no_mind_damage_bonus = 10
+
+/obj/item/ammo_box/magazine/wt550m9/wthunt
+	name = "wt550 magazine (Hunting rounds 4.6x30mm)"
+	icon_state = "46x30mmt-20"
+	ammo_type = /obj/item/ammo_casing/c46x30mm/hunting
+
+/obj/item/gun/energy/e_gun/nuclear/vanguard
+	pin = /obj/item/firing_pin/explorer
+	projectile_simple_mob_damage_multiplier = 2
 
 #undef MAGNETIC_TOMAHAWK_CHARGE_LENIENCY
 #undef MAGNETIC_TOMAHAWK_DEPLETION_RATE

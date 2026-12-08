@@ -234,7 +234,7 @@ GLOBAL_LIST_INIT(air_alarm_modes, init_air_alarm_modes())
 	req_access = list(ACCESS_ATMOSPHERICS)
 	max_integrity = 250
 	integrity_failure = 0.33
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 100, BOMB = 0, BIO = 100, RAD = 100, FIRE = 90, ACID = 30)
+	armor_type = /datum/armor/airalarm
 	resistance_flags = FIRE_PROOF
 
 	COOLDOWN_DECLARE(decomp_alarm)
@@ -500,7 +500,7 @@ GLOBAL_LIST_INIT(air_alarm_modes, init_air_alarm_modes())
 
 /obj/machinery/airalarm/add_context(atom/source, list/context, obj/item/held_item, mob/living/user)
 	. = ..()
-	LAZYSET(context[SCREENTIP_CONTEXT_ALT_LMB], INTENT_ANY, locked ? "Unlock" : "Lock")
+	LAZYSET(context[SCREENTIP_CONTEXT_ALT_LMB], INTENT_ANY, locked ? "Разблокировать" : "Заблокировать")
 	return CONTEXTUAL_SCREENTIP_SET
 
 /obj/machinery/airalarm/Destroy()
@@ -1052,7 +1052,6 @@ GLOBAL_LIST_INIT(air_alarm_modes, init_air_alarm_modes())
 
 /obj/machinery/airalarm/update_overlays()
 	. = ..()
-	SSvis_overlays.remove_vis_overlay(src, managed_vis_overlays)
 	var/overlay_state = AALARM_OVERLAY_OFF
 	var/area/our_area = get_base_area(src)
 	switch(max(danger_level, !!our_area.active_alarms[ALARM_ATMOS]))
@@ -1066,14 +1065,13 @@ GLOBAL_LIST_INIT(air_alarm_modes, init_air_alarm_modes())
 			overlay_state = AALARM_OVERLAY_DANGER
 			light_color = LIGHT_COLOR_RED
 
+	. += overlay_state
 	if(overlay_state != AALARM_OVERLAY_OFF)
-		. += overlay_state
+		. += emissive_appearance(icon, overlay_state, offset_spokesman = src)
 		set_light(brightness_on)
 	else
 		set_light(0)
 
-	SSvis_overlays.add_vis_overlay(src, icon, overlay_state, layer, plane, dir)
-	SSvis_overlays.add_vis_overlay(src, icon, overlay_state, EMISSIVE_LAYER, EMISSIVE_PLANE, dir)
 	update_light()
 
 /obj/machinery/airalarm/process()
@@ -1316,7 +1314,7 @@ GLOBAL_LIST_INIT(air_alarm_modes, init_air_alarm_modes())
 	return ..()
 
 /obj/machinery/airalarm/rcd_vals(mob/user, obj/item/construction/rcd/the_rcd)
-	if((buildstage == 0) && (the_rcd.upgrade & RCD_UPGRADE_SIMPLE_CIRCUITS))
+	if((buildstage == 0) && (the_rcd.construction_upgrades & RCD_UPGRADE_SIMPLE_CIRCUITS))
 		return list("mode" = RCD_UPGRADE_SIMPLE_CIRCUITS, "delay" = 20, "cost" = 1)
 	return FALSE
 
@@ -1335,6 +1333,7 @@ GLOBAL_LIST_INIT(air_alarm_modes, init_air_alarm_modes())
 	if(!user.canUseTopic(src, !hasSiliconAccessInArea(user)) || !isturf(loc))
 		return
 	togglelock(user)
+	balloon_alert(user, "[locked ? "заблокировано" : "разблокировано"]")
 	return TRUE
 
 /obj/machinery/airalarm/proc/togglelock(mob/living/user)

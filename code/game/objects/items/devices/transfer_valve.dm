@@ -119,7 +119,7 @@
 	. = ..()
 
 	var/client/client = user.client
-	if (CONFIG_GET(flag/use_exp_tracking) && client && client.get_exp_living(TRUE) < 480) // Player with less than 8 hours playtime has touched a bomb valve.
+	if (CONFIG_GET(flag/use_exp_tracking) && client && client.get_exp_living(TRUE) < 480 && !is_antag_training_atom(src)) // Player with less than 8 hours playtime has touched a bomb valve.
 		if(client.next_valve_grief_warning < world.time)
 			var/turf/T = get_turf(src)
 			client.next_valve_grief_warning = world.time + 15 MINUTES // Wait 15 minutes before alerting admins again
@@ -270,7 +270,7 @@
 		var/admin_bomb_message = "Bomb valve opened in [ADMIN_VERBOSEJMP(bombturf)][admin_attachment_message][admin_bomber_message]"
 		add_bomber_message(admin_bomb_message)
 		message_admins(admin_bomb_message, 0, 1)
-		log_game("Bomb valve opened in [AREACOORD(bombturf)][attachment_message][bomber_message]")
+		log_grief("TTV valve opened in [AREACOORD(bombturf)][attachment_message][bomber_message]")
 
 		merge_gases()
 		for(var/i in 1 to 6)

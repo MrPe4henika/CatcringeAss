@@ -103,7 +103,7 @@ All foods are distributed among various categories. Use common sense.
 ///This proc handles processable elements, overwrite this if you want to add behavior such as slicing, forking, spooning, whatever, to turn the item into something else
 /obj/item/reagent_containers/food/snacks/proc/make_processable()
 	if(slice_path)
-		AddElement(/datum/element/processable, TOOL_KNIFE, slice_path, slices_num,  3 SECONDS, table_required = TRUE, screentip_verb = "Cut", sound_to_play = SFX_KNIFE_SLICE)
+		AddElement(/datum/element/processable, TOOL_KNIFE, slice_path, slices_num,  3 SECONDS, table_required = TRUE, screentip_verb = "Нарезать", sound_to_play = SFX_KNIFE_SLICE)
 	return
 
 /obj/item/reagent_containers/food/snacks/proc/make_dryable()
@@ -204,6 +204,7 @@ All foods are distributed among various categories. Use common sense.
 			playsound(M.loc, consume_sound, rand(10,50), 1)
 			if(reagents.total_volume)
 				SEND_SIGNAL(src, COMSIG_FOOD_EATEN, M, user)
+				econ_food_eaten(src, M)
 				var/fraction = min(bitesize / reagents.total_volume, 1)
 				reagents.reaction(M, INGEST, fraction)
 				reagents.trans_to(M, bitesize, log = TRUE)

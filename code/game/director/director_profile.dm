@@ -134,6 +134,8 @@
 	/// Затухание повторов: вес действия делится на (1 + occurrences * repeat_penalty),
 	/// чтобы директор не крутил одно и то же. 0 выключает; переопределяется per-action.
 	var/repeat_penalty = 0.5
+	/// Множитель веса ролей помощи экипажу (семейство crew_relief); 0 выключает их в профиле
+	var/crew_relief_weight_mult = 1
 
 /// Множитель веса действия по его навязчивости. Неизвестная метка не штрафуется.
 /datum/director_profile/proc/disruption_mult(datum/director_action/action)
@@ -173,6 +175,7 @@
 		"antagInitialGrant" = antag_initial_grant,
 		"antagLossRefundWindow" = round(antag_loss_refund_window / (1 MINUTES), 0.1),
 		"antagLossActivityThreshold" = antag_loss_activity_threshold,
+		"antagLossGrace" = round(DIRECTOR_ANTAG_LOSS_GRACE / (1 MINUTES), 0.1),
 		"maxQuiet" = round(max_quiet_time / (1 MINUTES), 0.1),
 		"quietThreshold" = quiet_intensity_threshold,
 		"securityPerPlayers" = security_per_players,
@@ -280,7 +283,7 @@
 
 /datum/director_profile/teambased
 	round_type = ROUNDTYPE_DYNAMIC_TEAMBASED
-	desc = "Одна большая война вместо парада одиночек: антаг-пулы забирают крупную долю капли, события служат фоном конфликта."
+	desc = "Кровавые братья и почасовые командные волны. События служат фоном конфликта."
 	base_drip = 0.8
 	antag_drip = 1.1
 	latejoin_spacing = 6 MINUTES
@@ -359,6 +362,7 @@
 	antag_initial_grant = 0 // штучный темп гост-спавнеров эксты аванс не ускоряет
 	roundstart_budget_min = 0
 	roundstart_budget_max = 0
+	crew_relief_weight_mult = 0.5
 
 /// Профиль для типа раунда; ROUNDTYPE_DYNAMIC (рандом) отдаёт medium как основу.
 /proc/director_profile_for(round_type)

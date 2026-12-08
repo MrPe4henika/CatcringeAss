@@ -1,3 +1,13 @@
+/// Максимальная глубина вложенности JSON-сейва игрока.
+#define PLAYER_SAVE_JSON_DEPTH 64
+/// Поля анкеты, которые корень сейва хранит по каждому слоту для меню.
+#define PLAYER_SAVE_SLOT_INDEX_FIELDS list("real_name", "character_slot_name")
+/// Очередь переноса старых сейвов в JSON работает раз в этот промежуток...
+#define PLAYER_SAVE_MIGRATION_INTERVAL (2 DECISECONDS)
+/// ...и тратит за раз не больше стольких мс (раздел анкеты переносится целиком, даже если дороже).
+#define PLAYER_SAVE_MIGRATION_BUDGET 20
+/// Метка частичной копии старого .sav, которую нельзя записывать.
+#define PLAYER_SAVE_LEGACY_VIEW_KEY "__legacy_view"
 
 //Preference toggles
 #define SOUND_ADMINHELP		        (1<<0)
@@ -24,7 +34,6 @@
 #define RANGED_VERBS_CONSENT	    (1<<21) // BLUEMOON ADD интеракты с расстояния
 #define SOUND_PERSONAL_JUKEBOXES	(1<<22)
 #define SOUND_EMOTE					(1<<23) // maximum
-#define SOUND_BREATHING				(1<<24) // звук дыхания из баллона
 
 // sound_toggles
 #define SOUND_BUTTONS               (1<<0)
@@ -41,7 +50,7 @@
 #define DEADMIN_ONLOGIN				(1<<5)
 #define DEADMIN_AUTODMENTOR			(1<<6)
 
-#define TOGGLES_DEFAULT (SOUND_ADMINHELP|SOUND_MIDI|SOUND_AMBIENCE|SOUND_LOBBY|MEMBER_PUBLIC|INTENT_STYLE|MIDROUND_ANTAG|SOUND_INSTRUMENTS|SOUND_JUKEBOXES|SOUND_PERSONAL_JUKEBOXES|SOUND_SHIP_AMBIENCE|SOUND_PRAYERS|SOUND_ANNOUNCEMENTS|SOUND_BARK|SOUND_EMOTE|SOUND_FAX|SOUND_BREATHING)
+#define TOGGLES_DEFAULT (SOUND_ADMINHELP|SOUND_MIDI|SOUND_AMBIENCE|SOUND_LOBBY|MEMBER_PUBLIC|INTENT_STYLE|MIDROUND_ANTAG|SOUND_INSTRUMENTS|SOUND_JUKEBOXES|SOUND_PERSONAL_JUKEBOXES|SOUND_SHIP_AMBIENCE|SOUND_PRAYERS|SOUND_ANNOUNCEMENTS|SOUND_BARK|SOUND_EMOTE|SOUND_FAX)
 
 //Chat toggles
 #define CHAT_OOC			(1<<0)
@@ -56,6 +65,10 @@
 #define CHAT_GHOSTRADIO 	(1<<9)
 #define CHAT_LOOC			(1<<10)
 #define CHAT_BANKCARD		(1<<11)
+/// Мед/СБ/диаг-худы у призрака. По умолчанию выключены: сервер каждый тик сверяет картинки худов с обзором каждого призрака
+#define CHAT_GHOSTHUDS		(1<<12)
+/// Инвертирован: у старых сейвов бит 0, и подсказка о плохой связи включена без миграции.
+#define CHAT_NO_PING_HINT	(1<<13)
 
 #define TOGGLES_DEFAULT_CHAT (CHAT_OOC|CHAT_DEAD|CHAT_GHOSTEARS|CHAT_GHOSTSIGHT|CHAT_PRAYER|CHAT_RADIO|CHAT_PULLR|CHAT_GHOSTWHISPER|CHAT_GHOSTPDA|CHAT_GHOSTRADIO|CHAT_LOOC|CHAT_BANKCARD)
 
@@ -75,6 +88,10 @@
 #define PIXEL_SCALING_1_2X 1.5
 #define PIXEL_SCALING_2X 2
 #define PIXEL_SCALING_3X 3
+
+#define ALT_CLICK_TURF_ALWAYS 0
+#define ALT_CLICK_TURF_ONLY 1
+#define ALT_CLICK_TURF_NEVER 2
 
 #define SCALING_METHOD_NORMAL "normal"
 #define SCALING_METHOD_DISTORT "distort"
@@ -125,3 +142,14 @@
 // Кол-во хедшотов, не ставить меньше 1
 #define MAX_HEADSHOTS 6
 #define MAX_HEADSHOTS_NAKED MAX_HEADSHOTS
+
+/// Ограничивает перебор старых слотов при миграции, включая слоты вне текущего лимита игрока.
+#define SAVEFILE_MIGRATION_MAX_CHARACTER_SLOT 128
+/// Чтение текущего JSON без промежуточного savefile; старые версии и импорт используют адаптер.
+#define PLAYER_SAVE_VALUE(source, document, key) (document ? document.read(key) : source[key])
+#define READ_PLAYER_SAVE(source, document, key, target) if(document) { target = document.read(key); } else { source[key] >> target; }
+/// Запись в текущий JSON-документ; старые версии и экспорт пишут в savefile.
+#define WRITE_PLAYER_SAVE(target, document, key, value) if(document) { document.write(key, value); } else { WRITE_FILE(target[key], value); }
+
+// Максимум вариантов профессий, квирков и экипировки у одного персонажа.
+#define MAX_CHARACTER_PRESETS 20

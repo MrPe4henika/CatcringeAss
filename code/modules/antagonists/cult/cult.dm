@@ -69,7 +69,7 @@
 	if(!new_team && make_team)
 		//todo remove this and allow admin buttons to create more than one cult
 		for(var/datum/antagonist/cult/H in GLOB.antagonists)
-			if(!H.owner)
+			if(!H.owner || istype(H, /datum/antagonist/cult/training))
 				continue
 			if(H.cult_team)
 				cult_team = H.cult_team
@@ -115,7 +115,7 @@
 
 	if(cult_team?.blood_target && cult_team.blood_target_image && current.client)
 		current.client.images += cult_team.blood_target_image
-		cult_team.blood_target_image_recipients |= current.client // BLUEMOON FIX: track recipient
+		cult_team.track_blood_target_recipient(current.client)
 
 
 /datum/antagonist/cult/proc/equip_cultist(metal=TRUE)
@@ -244,7 +244,7 @@
 /datum/antagonist/cult/master/on_gain()
 	. = ..()
 	var/mob/living/current = owner.current
-	set_antag_hud(current, "cultmaster")
+	set_antag_hud(current, "cultmaster", GLOB.huds[ANTAG_HUD_CULT])
 
 /datum/antagonist/cult/master/greet()
 	to_chat(owner.current, "<span class='cultlarge'>You are the cult's Master</span>. As the cult's Master, you have a unique title and loud voice when communicating, are capable of marking \
@@ -313,6 +313,15 @@
 	SIGNAL_HANDLER
 	reset_blood_target(src)
 
+/// Метка видна 90 секунд: культист, вышедший в это время, не держится в списке и не стоит обхода мира на логауте.
+/datum/team/cult/proc/track_blood_target_recipient(client/recipient)
+	blood_target_image_recipients |= recipient
+	RegisterSignal(recipient, COMSIG_PARENT_QDELETING, PROC_REF(on_blood_target_recipient_deleted), override = TRUE)
+
+/datum/team/cult/proc/on_blood_target_recipient_deleted(client/source)
+	SIGNAL_HANDLER
+	blood_target_image_recipients -= source
+
 /datum/team/cult/Destroy()
 	if(blood_target)
 		UnregisterSignal(blood_target, COMSIG_PARENT_QDELETING)
@@ -342,6 +351,8 @@
 	var/cultplayers = 0
 	for(var/I in GLOB.player_list)
 		var/mob/M = I
+		if(M.training_origin)
+			continue
 		if(M.stat != DEAD)
 			if(iscultist(M))
 				++cultplayers
@@ -410,13 +421,13 @@
 		sac_objective.team = src
 
 	for(var/mob/living/carbon/human/player in GLOB.player_list)
-		if(player.mind && !player.mind.has_antag_datum(/datum/antagonist/cult) && !is_convertable_to_cult(player) && player.stat != DEAD && !player.mind.is_ghost_role())
+		if(player.mind && !player.mind.has_antag_datum(/datum/antagonist/cult) && !is_convertable_to_cult(player) && player.stat != DEAD && !player.mind.is_ghost_role() && sac_objective.opt_in_valid(player.mind))
 			target_candidates += player.mind
 
 	if(!length(target_candidates))
 		message_admins("Cult Sacrifice: Could not find unconvertible target, checking for convertible target.")
 		for(var/mob/living/carbon/human/player in GLOB.player_list)
-			if(player.mind && !player.mind.has_antag_datum(/datum/antagonist/cult) && player.stat != DEAD && !player.mind.is_ghost_role())
+			if(player.mind && !player.mind.has_antag_datum(/datum/antagonist/cult) && player.stat != DEAD && !player.mind.is_ghost_role() && sac_objective.opt_in_valid(player.mind))
 				target_candidates += player.mind
 
 	listclearnulls(target_candidates)

@@ -708,6 +708,14 @@
 /obj/structure/closet/crate/wooden,
 /obj/item/stack/ore/gold,
 /obj/item/stack/ore/gold,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
 /turf/open/floor/plating/snowed/complex,
 /area/awaymission/complex/exterior)
 "aGA" = (
@@ -991,6 +999,12 @@
 /obj/item/stack/ore/plasma,
 /obj/item/stack/ore/plasma,
 /obj/item/stack/ore/plasma,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
 /turf/open/floor/plating/snowed/complex,
 /area/awaymission/complex/exterior)
 "aRw" = (
@@ -2088,6 +2102,7 @@
 	id = "mountaingarage1";
 	name = "gatehouse shutters"
 	},
+/obj/effect/agr_rune_blocker/clockwork,
 /turf/open/floor/plating/snowed/complex,
 /area/awaymission/complex/gatehouse)
 "bUJ" = (
@@ -3380,6 +3395,10 @@
 /obj/item/stack/ore/titanium,
 /obj/item/stack/ore/titanium,
 /obj/item/stack/ore/titanium,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
 /obj/item/stack/ore/diamond,
 /obj/item/stack/ore/diamond,
 /obj/item/stack/ore/diamond,
@@ -5141,6 +5160,7 @@
 /area/awaymission/complex/minerhouse)
 "exC" = (
 /obj/machinery/door/airlock/security/glass,
+/obj/effect/agr_rune_blocker/clockwork,
 /turf/open/floor/plating,
 /area/awaymission/complex/gatehouse)
 "exV" = (
@@ -7066,6 +7086,29 @@
 /obj/item/stack/ore/titanium,
 /obj/item/stack/ore/titanium,
 /obj/item/stack/ore/titanium,
+/obj/item/stack/ore/iron,
+/obj/item/stack/ore/iron,
+/obj/item/stack/ore/iron,
+/obj/item/stack/ore/iron,
+/obj/item/stack/ore/iron,
+/obj/item/stack/ore/iron,
+/obj/item/stack/ore/iron,
+/obj/item/stack/ore/iron,
+/obj/item/stack/ore/iron,
+/obj/item/stack/ore/iron,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
+/obj/item/stack/ore/diamond,
 /turf/open/floor/plating/snowed/complex,
 /area/awaymission/complex/exterior)
 "gbe" = (
@@ -7907,6 +7950,21 @@
 /obj/item/stack/ore/plasma,
 /obj/item/stack/ore/plasma,
 /obj/item/stack/ore/plasma,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
+/obj/item/stack/ore/bluespace_crystal,
 /turf/open/floor/plating/asteroid/snow/complex{
 	slowdown = 1;
 	icon_state = "snow_dug";
@@ -8419,7 +8477,7 @@
 /obj/item/trash/pistachios,
 /obj/item/reagent_containers/glass/beaker/waterbottle/empty,
 /mob/living/simple_animal/hostile/nanotrasen/survivor,
-/obj/item/gun/ballistic/automatic/fal,
+/obj/item/ammo_box/magazine/wt550m9,
 /turf/open/floor/plating,
 /area/awaymission/complex/security)
 "hjy" = (
@@ -12044,6 +12102,27 @@
 /area/awaymission/complex/engineering)
 "klQ" = (
 /obj/structure/closet/crate/miningcar,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
+/obj/item/stack/ore/silver,
 /turf/open/floor/plating/asteroid/snow/complex{
 	slowdown = 1;
 	icon_state = "snow_dug";
@@ -12254,7 +12333,7 @@
 /obj/effect/decal/cleanable/dirt/dust,
 /obj/item/trash/chips,
 /obj/item/trash/sosjerky,
-/obj/item/ammo_box/magazine/fal,
+/obj/item/ammo_box/magazine/wt550m9,
 /turf/open/floor/plating,
 /area/awaymission/complex/security)
 "kun" = (
@@ -12516,6 +12595,14 @@
 /obj/item/stack/ore/silver,
 /obj/item/stack/ore/silver,
 /obj/item/stack/ore/silver,
+/obj/item/stack/ore/gold,
+/obj/item/stack/ore/gold,
+/obj/item/stack/ore/gold,
+/obj/item/stack/ore/gold,
+/obj/item/stack/ore/gold,
+/obj/item/stack/ore/gold,
+/obj/item/stack/ore/gold,
+/obj/item/stack/ore/gold,
 /turf/open/floor/plating/snowed/complex,
 /area/awaymission/complex/exterior)
 "kGf" = (
@@ -15403,7 +15490,7 @@
 /turf/open/floor/plasteel/cult,
 /area/awaymission/complex/cultfacility)
 "noc" = (
-/obj/machinery/mineral/equipment_vendor,
+/obj/machinery/equipment_vendor,
 /turf/open/floor/plasteel,
 /area/awaymission/complex/miningcamp)
 "noh" = (
@@ -18651,6 +18738,16 @@
 /obj/item/stack/ore/plasma,
 /obj/item/stack/ore/diamond,
 /obj/item/stack/ore/diamond,
+/obj/item/stack/ore/titanium,
+/obj/item/stack/ore/titanium,
+/obj/item/stack/ore/titanium,
+/obj/item/stack/ore/titanium,
+/obj/item/stack/ore/titanium,
+/obj/item/stack/ore/titanium,
+/obj/item/stack/ore/titanium,
+/obj/item/stack/ore/titanium,
+/obj/item/stack/ore/titanium,
+/obj/item/stack/ore/titanium,
 /turf/open/floor/plating/snowed/complex,
 /area/awaymission/complex/exterior)
 "qjc" = (
@@ -18849,7 +18946,7 @@
 /turf/open/floor/clockwork,
 /area/awaymission/complex/cultholdout)
 "qtL" = (
-/obj/structure/closet/secure/loot,
+/obj/structure/closet/crate/secure/loot,
 /obj/effect/decal/cleanable/dirt/dust,
 /obj/item/reagent_containers/food/snacks/grown/rice,
 /obj/item/reagent_containers/food/snacks/grown/rice,
@@ -21363,7 +21460,7 @@
 /area/awaymission/complex/janitorial)
 "spT" = (
 /obj/effect/decal/cleanable/dirt/dust,
-/obj/machinery/mineral/equipment_vendor/golem,
+/obj/machinery/equipment_vendor/golem,
 /turf/open/floor/wood/damturf/broken3,
 /area/awaymission/complex/minerhouse)
 "sqk" = (
@@ -22121,6 +22218,9 @@
 	},
 /turf/open/floor/plating,
 /area/awaymission/complex/minerhouse)
+"sZD" = (
+/turf/closed/indestructible/wall,
+/area/awaymission/complex/gatehouse)
 "tas" = (
 /obj/structure/girder/displaced,
 /turf/open/floor/plating/asteroid/snow/complex,
@@ -22978,7 +23078,7 @@
 	},
 /area/awaymission/complex/greenhouse)
 "tNq" = (
-/obj/item/gun/ballistic/automatic/fal,
+/obj/item/gun/ballistic/automatic/wt550/standart,
 /turf/open/floor/plating/asteroid/snow/complex,
 /area/awaymission/complex/exterior)
 "tNs" = (
@@ -24010,7 +24110,7 @@
 /obj/machinery/atmospherics/pipe/simple{
 	dir = 4
 	},
-/turf/closed/wall,
+/turf/closed/indestructible/wall,
 /area/awaymission/complex/gatehouse)
 "uFo" = (
 /obj/structure/closet/secure_closet/freezer/kitchen,
@@ -24040,10 +24140,10 @@
 /turf/open/floor/plating/asteroid/snow/complex,
 /area/awaymission/complex/exterior)
 "uGd" = (
-/obj/item/ammo_box/c308,
-/obj/item/ammo_box/magazine/fal/rubber,
-/obj/item/ammo_box/magazine/fal/rubber,
-/obj/item/ammo_box/magazine/fal/rubber,
+/obj/item/ammo_box/magazine/wt550m9,
+/obj/item/ammo_box/magazine/wt550m9,
+/obj/item/ammo_box/magazine/wt550m9,
+/obj/item/ammo_box/magazine/wt550m9,
 /turf/open/floor/plating/asteroid/snow/complex,
 /area/awaymission/complex/exterior)
 "uGf" = (
@@ -26221,7 +26321,7 @@
 /turf/open/floor/plasteel,
 /area/awaymission/complex/prison)
 "wwM" = (
-/turf/closed/wall/rust,
+/turf/closed/indestructible/wall,
 /area/awaymission/complex/exterior)
 "wxg" = (
 /obj/structure/cable{
@@ -26306,6 +26406,42 @@
 /obj/structure/barricade/wooden/crude/snow,
 /turf/open/floor/plating,
 /area/awaymission/complex/security)
+"wAR" = (
+/obj/structure/closet/crate/miningcar,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/obj/item/stack/ore/uranium,
+/turf/open/floor/plating/asteroid/snow/complex{
+	slowdown = 1;
+	icon_state = "snow_dug";
+	floor_variance = 0
+	},
+/area/awaymission/complex/cultfacility)
 "wBk" = (
 /obj/effect/turf_decal/weather/dirt{
 	dir = 10
@@ -34179,7 +34315,7 @@ sFr
 sFr
 sFr
 sFr
-gIA
+uGd
 tNq
 nwq
 vfx
@@ -34435,7 +34571,7 @@ rkE
 rkE
 rkE
 gIA
-uGd
+gIA
 gIA
 gIA
 iVO
@@ -47303,7 +47439,7 @@ sOv
 gIA
 gIA
 gIA
-fky
+sZD
 oiQ
 aIS
 aIS
@@ -47560,14 +47696,14 @@ sOv
 gIA
 jCp
 rhv
-fky
-fky
-wsx
-wsx
+sZD
+sZD
+sZD
+sZD
 exC
 uFm
-wsx
-wsx
+sZD
+sZD
 miw
 jna
 jna
@@ -47817,7 +47953,7 @@ sOv
 gIA
 iDa
 gIA
-fky
+sZD
 tTr
 ngZ
 iCw
@@ -48065,16 +48201,16 @@ sFr
 sFr
 wwM
 wwM
-jna
+sZD
 bUx
 bUx
 bUx
 bUx
 bUx
 bUx
-wsx
-wsx
-wsx
+sZD
+sZD
+sZD
 djC
 onU
 qBK
@@ -79361,7 +79497,7 @@ mNm
 mNm
 mNm
 mNm
-klQ
+wAR
 pYH
 pYH
 oFC

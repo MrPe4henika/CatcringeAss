@@ -45,7 +45,7 @@
 	paycheck_department = ACCOUNT_MED
 	bounty_types = CIV_JOB_CMO
 
-	mind_traits = list(TRAIT_REAGENT_EXPERT, TRAIT_QUICK_CARRY) //BLUEMOON ADD use TRAIT system for jobs
+	mind_traits = list(TRAIT_REAGENT_EXPERT, TRAIT_QUICK_CARRY, TRAIT_MEDICAL_DEVICE_INTERFACE) //BLUEMOON ADD use TRAIT system for jobs
 
 	display_order = JOB_DISPLAY_ORDER_CHIEF_MEDICAL_OFFICER
 	blacklisted_quirks = list(/datum/quirk/mute, /datum/quirk/brainproblems, /datum/quirk/insanity, /datum/quirk/illiterate)
@@ -84,7 +84,7 @@
 	suit = /obj/item/clothing/suit/toggle/labcoat/cmo
 	l_hand = /obj/item/storage/firstaid/regular
 	suit_store = /obj/item/flashlight/pen/paramedic
-	backpack_contents = list(/obj/item/modular_computer/tablet/preset/advanced/command = 1, /obj/item/storage/hypospraykit/regular = 1)
+	backpack_contents = list(/obj/item/modular_computer/tablet/preset/advanced/command = 1, /obj/item/storage/hypospraykit/regular = 1, /obj/item/paper/guides/economy/budget = 1)
 	box = /obj/item/storage/box/survival/command
 	accessory = list(/obj/item/clothing/accessory/permit/special/chief_medic)
 
@@ -115,7 +115,7 @@
 	duffelbag = /obj/item/storage/backpack/duffelbag/syndie/med
 	box = /obj/item/storage/box/survival/syndie
 	pda_slot = ITEM_SLOT_BELT
-	backpack_contents = list(/obj/item/melee/classic_baton/telescopic=1,/obj/item/syndicate_uplink/station=1)
+	backpack_contents = list(/obj/item/storage/hypospraykit/regular, /obj/item/melee/classic_baton/telescopic=1,/obj/item/syndicate_uplink/station=1)
 	accessory = list(/obj/item/clothing/accessory/permit/special/chief_medic, /obj/item/clothing/accessory/permit/special/syndie_station)
 
 /datum/outfit/job/cmo/hardsuit

@@ -1,6 +1,6 @@
 /obj/machinery/nanite_program_hub
 	name = "nanite program hub"
-	desc = "Compiles nanite programs from the techweb servers and downloads them into disks."
+	desc = "Компилирует программы нанитов с серверов технета и записывает их на диски."
 	icon = 'icons/obj/machines/research.dmi'
 	icon_state = "nanite_program_hub"
 	use_power = IDLE_POWER_USE
@@ -38,7 +38,7 @@
 	if((machine_stat & (NOPOWER|MAINT|BROKEN)) || panel_open)
 		return
 	. += mutable_appearance(icon, "nanite_program_hub_on")
-	. += emissive_appearance(icon, "nanite_program_hub_on")
+	. += emissive_appearance(icon, "nanite_program_hub_on", offset_spokesman = src)
 
 /obj/machinery/nanite_program_hub/attackby(obj/item/I, mob/user)
 	if(istype(I, /obj/item/disk/nanite_program))

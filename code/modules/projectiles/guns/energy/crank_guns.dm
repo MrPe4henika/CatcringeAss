@@ -29,6 +29,7 @@
 	desc = "Хорошо сконструированное, заряжаемое вручную лазерное оружие. Его конденсаторы гудят от потенциала."
 	icon_state = "musket_prime"
 	item_state = "musket_prime"
+	w_class = WEIGHT_CLASS_HUGE
 	ammo_type = list(/obj/item/ammo_casing/energy/laser/musket/prime)
 	shaded_charge = TRUE
 	custom_materials = list(
@@ -39,6 +40,17 @@
 		/datum/material/plastic = SMALL_MATERIAL_AMOUNT * 3,
 	)
 
+/obj/item/gun/energy/laser/musket/prime/Initialize(mapload)
+	. = ..()
+	AddComponent( \
+		/datum/component/crank_recharge, \
+		charging_cell = get_cell(), \
+		charge_amount = STANDARD_CELL_CHARGE * 0.5, \
+		cooldown_time = 3 SECONDS, \
+		charge_sound = 'sound/items/weapons/laser_crank.ogg', \
+		charge_sound_cooldown_time = 2.8 SECONDS, \
+		charge_move = IGNORE_USER_LOC_CHANGE, \
+	)
 // Термальные пистолеты
 
 /obj/item/gun/energy/laser/thermal /* общий родитель этих пушек, он просто стреляет тяжёлыми пулями, может кому-то понравится? */
@@ -52,7 +64,6 @@
 	ammo_x_offset = 1
 	obj_flags = UNIQUE_RENAME
 	w_class = WEIGHT_CLASS_NORMAL
-	dual_wield_spread = 5 //как задумано кодерами
 
 /obj/item/gun/energy/laser/thermal/Initialize(mapload)
 	. = ..()

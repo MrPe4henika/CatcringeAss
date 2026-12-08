@@ -75,15 +75,16 @@
 	appearance_flags = RESET_COLOR | RESET_TRANSFORM
 
 
-/proc/remove_image_from_clients(image/I, list/clients)
-	if(!I || !clients)
+/proc/remove_image_from_clients(image/I, list/client_refs)
+	if(!I || !client_refs)
 		return
-	for(var/client/C in clients)
-		C.images -= I
+	for(var/datum/weakref/client_ref as anything in client_refs)
+		var/client/C = client_ref.resolve()
+		C?.images -= I
 	qdel(I)
 
 
-/proc/play_fov_effect(atom/center, range, icon_state, dir = SOUTH, ignore_self = FALSE, angle = 0, time = 1.5 SECONDS, list/override_list)
+/proc/play_fov_effect(atom/center, range, icon_state, dir = SOUTH, ignore_self = FALSE, angle = 0, time = 1.5 SECONDS, list/override_list, indicator_kind)
 	var/turf/anchor_point = get_turf(center)
 	if(!anchor_point) // hearers() would default to usr on a null center
 		return
@@ -102,6 +103,9 @@
 			continue
 		if(HAS_TRAIT(M, TRAIT_DEAF))
 			continue
+		// Typing shares the ordinary talk icon, but listeners may give it a persistent marker.
+		if(SEND_SIGNAL(M, COMSIG_MOB_SOUND_INDICATOR, center, indicator_kind || icon_state, dir, time) & COMPONENT_SOUND_INDICATOR_HANDLED)
+			continue
 		if(M.in_fov(center, ignore_self))
 			continue
 
@@ -118,7 +122,7 @@
 
 			I.mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 
-		LAZYADD(clients_shown, M.client)
+		LAZYADD(clients_shown, WEAKREF(M.client))
 		M.client.images += I
 
 	if(clients_shown)

@@ -15,6 +15,8 @@
 	var/datum/action/innate/camera_off/off_action = /datum/action/innate/camera_off
 	/// Typepath for jumping
 	var/datum/action/innate/camera_jump/jump_action = /datum/action/innate/camera_jump
+	var/datum/action/innate/camera_multiz_up/move_up_action = /datum/action/innate/camera_multiz_up
+	var/datum/action/innate/camera_multiz_down/move_down_action = /datum/action/innate/camera_multiz_down
 
 	/// List of all actions to give to a user when they're well, granted actions
 	var/list/actions = list()
@@ -50,6 +52,10 @@
 		actions += new off_action(src)
 	if(jump_action)
 		actions += new jump_action(src)
+	if(move_up_action)
+		actions += new move_up_action(src)
+	if(move_down_action)
+		actions += new move_down_action(src)
 
 /obj/machinery/computer/camera_advanced/connect_to_shuttle(obj/docking_port/mobile/port, obj/docking_port/stationary/dock, idnum, override=FALSE)
 	//см. Initialize: правка списка внутри цикла по нему пропускает элементы
@@ -134,7 +140,7 @@
 
 /obj/machinery/computer/camera_advanced/on_attack_hand(mob/user, act_intent = user.a_intent, unarmed_attack_flags)
 	if(current_user)
-		to_chat(user, "The console is already in use!")
+		to_chat(user, "Консоль уже используется!")
 		return
 	var/mob/living/L = user
 
@@ -151,7 +157,7 @@
 				camera_location = myturf
 			else
 				for(var/obj/machinery/camera/C in GLOB.cameranet.cameras)
-					if(!C.can_use() || z_lock.len && !(C.z in z_lock))
+					if(!C.can_use() || z_lock.len && !(C.z in z_lock) || !antag_training_camera_visible(C, src))
 						continue
 					var/list/network_overlap = networks & C.network
 					if(network_overlap.len)
@@ -205,7 +211,7 @@
 
 /mob/camera/aiEye/remote/update_remote_sight(mob/living/user)
 	user.see_invisible = SEE_INVISIBLE_LIVING //can't see ghosts through cameras
-	user.sight = SEE_TURFS | SEE_BLACKNESS
+	// user.sight = SEE_TURFS | SEE_BLACKNESS нет необходимости менять sight. Иначе, при не совсем ясных обстоятельствах показывает белые квадраты вместо черных, в зонах, невидимых игроку
 	user.see_in_dark = 2
 	return TRUE
 
@@ -259,7 +265,7 @@
 		sprint = initial
 
 /datum/action/innate/camera_off
-	name = "End Camera View"
+	name = "Завершить просмотр камеры"
 	icon_icon = 'icons/mob/actions/actions_silicon.dmi'
 	button_icon_state = "camera_off"
 
@@ -271,7 +277,7 @@
 	console.remove_eye_control(owner)
 
 /datum/action/innate/camera_jump
-	name = "Jump To Camera"
+	name = "Перейти к камере"
 	icon_icon = 'icons/mob/actions/actions_silicon.dmi'
 	button_icon_state = "camera_jump"
 
@@ -286,6 +292,8 @@
 	for (var/obj/machinery/camera/cam as anything in GLOB.cameranet.cameras)
 		if(length(origin.z_lock) && !(cam.z in origin.z_lock))
 			continue
+		if(!antag_training_camera_visible(cam, origin))
+			continue
 		L.Add(cam)
 
 	camera_sort(L)
@@ -297,10 +305,10 @@
 		if (length(tempnetwork))
 			if(!netcam.c_tag)
 				continue
-			T["[netcam.c_tag][netcam.can_use() ? null : " (Deactivated)"]"] = netcam
+			T["[netcam.c_tag][netcam.can_use() ? null : " (отключена)"]"] = netcam
 
 	playsound(origin, 'sound/machines/terminal_prompt.ogg', 25, FALSE)
-	var/camera = input("Choose which camera you want to view", "Cameras") as null|anything in T
+	var/camera = tgui_input_list(owner, "Выберите камеру для просмотра", "Камеры", T)
 	if(isnull(camera))
 		return
 	if(isnull(T[camera]))
@@ -314,3 +322,39 @@
 		owner.clear_fullscreen("flash", 3) //Shorter flash than normal since it's an ~~advanced~~ console!
 	else
 		playsound(origin, 'sound/machines/terminal_prompt_deny.ogg', 25, FALSE)
+
+/datum/action/innate/camera_multiz_up
+	name = "Этаж выше"
+	icon_icon = 'icons/mob/actions/actions_silicon.dmi'
+	button_icon_state = "move_up"
+
+/datum/action/innate/camera_multiz_up/Activate()
+	camera_change_floor(owner, UP)
+
+/datum/action/innate/camera_multiz_down
+	name = "Этаж ниже"
+	icon_icon = 'icons/mob/actions/actions_silicon.dmi'
+	button_icon_state = "move_down"
+
+/datum/action/innate/camera_multiz_down/Activate()
+	camera_change_floor(owner, DOWN)
+
+/// Переводит камеру консоли оператора на соседний этаж связки. TRUE, если камера переехала.
+/proc/camera_change_floor(mob/living/operator, direction)
+	if(!isliving(operator))
+		return FALSE
+	var/mob/camera/aiEye/remote/remote_eye = operator.remote_control
+	if(!istype(remote_eye))
+		return FALSE
+	var/turf/start = get_turf(remote_eye)
+	var/turf/destination = start && (direction == UP ? GET_TURF_ABOVE(start) : GET_TURF_BELOW(start))
+	var/obj/machinery/computer/camera_advanced/console = remote_eye.origin
+	if(destination && istype(console) && length(console.z_lock) && !(destination.z in console.z_lock))
+		destination = null
+	if(destination)
+		remote_eye.setLoc(destination)
+	if(!destination || get_turf(remote_eye) != destination)
+		to_chat(operator, span_warning((direction == UP ? "Выше камере не подняться." : "Ниже камере не спуститься.")))
+		return FALSE
+	to_chat(operator, span_notice((direction == UP ? "Камера поднимается на этаж выше." : "Камера спускается на этаж ниже.")))
+	return TRUE

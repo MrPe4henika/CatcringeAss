@@ -13,6 +13,7 @@
 	custom_materials = list(/datum/material/iron=2000)
 	clumsy_check = FALSE
 	fire_sound = 'sound/items/syringeproj.ogg'
+	gun_flags = 0 //химическое ружьё не дымит порохом
 	var/time_per_syringe = 200
 	var/syringes_left = 3
 	var/max_syringes = 6
@@ -111,7 +112,7 @@
 	icon_state = "chemgunrepeater"
 	item_state = "syringegun"
 
-obj/item/gun/chem/smart/Initialize(mapload)
+/obj/item/gun/chem/smart/Initialize(mapload)
 	. = ..()
 	chambered = new /obj/item/ammo_casing/chemgun/smart(src)
 

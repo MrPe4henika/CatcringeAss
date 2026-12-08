@@ -57,6 +57,10 @@ GLOBAL_LIST(topic_status_cache)
 	SSdbcore.SetRoundID()
 	SetupLogs()
 
+	var/verb_scan_started = REALTIMEOFDAY
+	GLOB.max_verb_proc_id = scan_verb_proc_ids()
+	log_world("Вербы: самый большой id проца [GLOB.max_verb_proc_id] из [MAX_VERB_PROC_ID], не вызываются: [length(GLOB.uncallable_verbs)], обход [(REALTIMEOFDAY - verb_scan_started) * 100] мс")
+
 #ifndef USE_CUSTOM_ERROR_HANDLER
 	world.log = file("[GLOB.log_directory]/dd.log")
 #else
@@ -72,11 +76,14 @@ GLOBAL_LIST(topic_status_cache)
 		GLOB.restart_counter = text2num(trim(file2text(RESTART_COUNTER_PATH)))
 		fdel(RESTART_COUNTER_PATH)
 
+	fdel(PERSONAL_MUSIC_BOX_UPLOAD_DIR)
+
 	if(NO_INIT_PARAMETER in params)
 		return
 
 	LoadBans()
 	initialize_global_loadout_items()
+	initialize_global_whitelist_cache()
 	reload_custom_roundstart_items_list()//Cit change - loads donator items. Remind me to remove when I port over bay's loadout system
 
 	// Читается до Master.Initialize(): инициализация подсистем сама начинает переписывать
@@ -141,6 +148,8 @@ GLOBAL_LIST(topic_status_cache)
 	GLOB.world_attack_log = "[GLOB.log_directory]/attack.log"
 	GLOB.world_victim_log = "[GLOB.log_directory]/victim.log"
 	GLOB.world_econ_log = "[GLOB.log_directory]/econ.log"
+	GLOB.world_hfr_log = "[GLOB.log_directory]/hfr.log"
+	GLOB.world_grief_log = "[GLOB.log_directory]/grief.log"
 	GLOB.world_pda_log = "[GLOB.log_directory]/pda.log"
 	GLOB.world_telecomms_log = "[GLOB.log_directory]/telecomms.log"
 	GLOB.world_manifest_log = "[GLOB.log_directory]/manifest.log"
@@ -184,9 +193,12 @@ GLOBAL_LIST(topic_status_cache)
 	start_log(GLOB.reagent_log)
 	start_log(GLOB.world_crafting_log)
 	start_log(GLOB.click_log)
+	start_log(GLOB.world_hfr_log)
+	start_log(GLOB.world_grief_log)
 
 	var/latest_changelog = file("[global.config.directory]/../html/changelogs/archive/" + time2text(world.timeofday, "YYYY-MM") + ".yml")
 	GLOB.changelog_hash = fexists(latest_changelog) ? md5(latest_changelog) : 0 //for telling if the changelog has changed recently
+	GLOB.changelog_latest_date = changelog_latest_entry_date()
 	if(fexists(GLOB.config_error_log))
 		fcopy(GLOB.config_error_log, "[GLOB.log_directory]/config_error.log")
 		fdel(GLOB.config_error_log)

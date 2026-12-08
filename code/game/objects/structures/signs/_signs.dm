@@ -6,7 +6,6 @@
 	plane = ABOVE_WALL_PLANE
 	layer = SIGN_LAYER
 	max_integrity = 100
-	armor = list(MELEE = 50, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 50, ACID = 50)
 	var/buildable_sign = 1 //unwrenchable and modifiable
 	rad_flags = RAD_PROTECT_CONTENTS | RAD_NO_CONTAMINATE
 	///Как тип называется в списке выбора у ручки. Без него тип в список не попадёт даже с is_editable.
@@ -22,6 +21,7 @@
 	sign_change_name = "Blank Sign"
 
 /obj/item/sign
+	armor_type = /datum/armor/sign_and_structure_sign
 	name = "sign backing"
 	desc = "A plastic sign backing, use a pen to change the decal. It can be placed on a wall."
 	icon = 'icons/obj/decals.dmi'
@@ -31,7 +31,6 @@
 	righthand_file = 'icons/mob/inhands/items_righthand.dmi'
 	w_class = WEIGHT_CLASS_NORMAL
 	custom_materials = list(/datum/material/plastic = 2000)
-	armor = list(MELEE = 50, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 50, ACID = 50)
 	resistance_flags = FLAMMABLE
 	max_integrity = 100
 	///Тип структуры, которая появится на стене. По умолчанию выглядит так же, как сама подложка.
@@ -171,3 +170,58 @@
 	name = "\improper Slime Genealogy Sign"
 	desc = "A sign depicting how the slime colors change with mutations, and the grey slime in the root."
 	icon_state = "xenobio-guide"
+
+// Направленные подтипы табличек для карт.
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/calendar, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/clock, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/departments/aiupload, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/departments/botany, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/departments/cargo, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/departments/court, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/departments/custodian, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/departments/medbay, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/departments/medbay/alt, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/departments/restroom, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/departments/science, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/departments/science/alt, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/directions/dorms, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/directions/medical, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/flag/hc, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/flag/terragov, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/abductor/ayy_cops, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/abductor/random, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/ambrosia_vulgaris, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/blood_geometer, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/bountyhunters, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/busty_backdoor_xeno_babes_6, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/clown, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/hacking_guide, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/have_a_puff, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/pwr_game, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/random, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/space_cola, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/space_up, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/contraband/starkist, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/official/cleanliness, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/official/cohiba_robusto_ad, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/official/fruit_bowl, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/official/high_class_martini, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/official/moth_hardhat, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/official/no_erp, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/official/pda_ad, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/official/random, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/official/safety_internals, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/official/state_laws, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/official/tactical_game_cards, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/random, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/poster/ripped, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/warning, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/warning/biohazard, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/warning/chem_diamond, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/warning/doors, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/warning/electric_shock, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/warning/gas_mask, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/warning/no_smoking/circle, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/warning/secure_area, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/warning/vacuum, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/sign/warning/vacuum/external, 32)

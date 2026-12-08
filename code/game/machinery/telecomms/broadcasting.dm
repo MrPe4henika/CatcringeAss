@@ -95,6 +95,8 @@
 /datum/signal/subspace/vocal
 	var/atom/movable/virtualspeaker/virt
 	var/datum/language/language
+	/// Сигнал с тренировочного полигона слышат только радио полигона, сигнал со станции - только радио вне его.
+	var/from_antag_training = FALSE
 
 /datum/signal/subspace/vocal/New(
 	obj/source,  // the originating radio
@@ -118,14 +120,23 @@
 		"spans" = spans
 	)
 	var/turf/T = get_turf(source)
-	levels = T ? list(T.z) : list(0)
+	levels = T ? SSmapping.get_connected_levels(T).Copy() : list(0)
+	from_antag_training = length(GLOB.antag_training_z) && is_antag_training_atom(source)
 
 /datum/signal/subspace/vocal/copy()
 	var/datum/signal/subspace/vocal/copy = new(source, frequency, virt, language)
 	copy.original = src
 	copy.data = data.Copy()
 	copy.levels = levels
+	copy.from_antag_training = from_antag_training
 	return copy
+
+/// Спаны вещания: при сжатии сигнала добавляет помехи, исходный список не мутирует.
+/proc/radio_broadcast_spans(list/spans, compression)
+	if(compression <= 0)
+		return spans
+	. = spans ? spans.Copy() : list()
+	. |= SPAN_RADIO_STATIC
 
 // This is the meat function for making radios hear vocal transmissions.
 /datum/signal/subspace/vocal/broadcast()
@@ -190,8 +201,22 @@
 			if(R.can_receive(FREQ_DS2, radio_z))
 				radios |= R
 
-	// From the list of radios, find all mobs who can hear those.
-	var/list/receive = get_mobs_in_radio_ranges(radios)
+	if(length(GLOB.antag_training_z))
+		var/list/kept_radios = list()
+		for(var/obj/item/radio/radio as anything in radios)
+			if(is_antag_training_atom(radio) == from_antag_training)
+				kept_radios += radio
+		radios = kept_radios
+
+	// Крупный текст получает только владелец гарнитуры, через которую пришёл сигнал.
+	var/list/receive = list()
+	var/list/amplified_receivers
+	for(var/obj/item/radio/radio in radios)
+		var/list/radio_hearers = get_hearers_in_view(radio.canhear_range, radio)
+		receive |= radio_hearers
+		var/obj/item/radio/headset/headset = radio
+		if(istype(headset) && headset.amplified_frequencies && (frequency in headset.amplified_frequencies) && ismob(headset.loc) && (headset.loc in radio_hearers))
+			LAZYOR(amplified_receivers, headset.loc)
 
 	// Cut out mobs with clients who are admins and have radio chatter disabled.
 	for(var/mob/R in receive)
@@ -205,10 +230,19 @@
 
 	// Render the message and have everybody hear it.
 	// Always call this on the virtualspeaker to avoid issues.
-	var/spans = data["spans"]
+	var/list/spans = radio_broadcast_spans(data["spans"], compression)
 	var/rendered = virt.compose_message(virt, language, message, frequency, spans)
+	var/list/amplified_spans
+	var/amplified_rendered
 	for(var/atom/movable/hearer in receive)
-		hearer.Hear(rendered, virt, language, message, frequency, spans)
+		if(amplified_receivers && (hearer in amplified_receivers))
+			if(!amplified_spans)
+				amplified_spans = spans ? spans.Copy() : list()
+				amplify_radio_spans(amplified_spans)
+				amplified_rendered = virt.compose_message(virt, language, message, frequency, amplified_spans)
+			hearer.Hear(amplified_rendered, virt, language, message, frequency, amplified_spans)
+		else
+			hearer.Hear(rendered, virt, language, message, frequency, spans)
 
 	// This following recording is intended for research and feedback in the use of department radio channels
 	if(length(receive))

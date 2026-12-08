@@ -5,6 +5,50 @@
 /datum/antagonist/ghost_role/inteq/comms
 	name = "InteQ Comms"
 
+/datum/antagonist/ghost_role/inteq/comms/greet()
+	. = ..()
+	give_codewords()
+
+/// Выдаёт офицеру прослушки кодовые слова раунда, чтобы он мог опознать полевых агентов в эфире.
+/datum/antagonist/ghost_role/inteq/comms/proc/give_codewords()
+	if(!owner?.current || !length(GLOB.syndicate_code_phrase))
+		return
+
+	var/mob/officer_mob = owner.current
+	var/phrases = jointext(GLOB.syndicate_code_phrase, ", ")
+	var/responses = jointext(GLOB.syndicate_code_response, ", ")
+
+	to_chat(officer_mob, "<U><B>InteQ предоставили вам кодовые слова для опознания полевых агентов:</B></U>")
+	to_chat(officer_mob, "<B>Кодовая фраза</B>: [span_blue("[phrases]")]")
+	to_chat(officer_mob, "<B>Кодовый ответ</B>: [span_red("[responses]")]")
+
+	antag_memory += "<b>Кодовая фраза</b>: [span_blue("[phrases]")]<br>"
+	antag_memory += "<b>Кодовый ответ</b>: [span_red("[responses]")]<br>"
+
+	to_chat(officer_mob, "Произносите кодовые слова в обычном разговоре, чтобы опознать агентов. Слыша их в эфире, вы увидите подсветку.")
+	to_chat(officer_mob, span_alertwarning("Вы запомнили кодовые слова, теперь узнаёте их на слух."))
+
+/datum/antagonist/ghost_role/inteq/comms/apply_innate_effects(mob/living/mob_override)
+	. = ..()
+	var/mob/M = mob_override || owner.current
+	if(M)
+		RegisterSignal(M, COMSIG_MOVABLE_HEAR, PROC_REF(handle_hearing))
+
+/datum/antagonist/ghost_role/inteq/comms/remove_innate_effects(mob/living/mob_override)
+	var/mob/M = mob_override || owner.current
+	if(M)
+		UnregisterSignal(M, COMSIG_MOVABLE_HEAR)
+	return ..()
+
+/datum/antagonist/ghost_role/inteq/comms/proc/handle_hearing(datum/source, list/hearing_args)
+	SIGNAL_HANDLER
+	if(!GLOB.syndicate_code_phrase_regex || !GLOB.syndicate_code_response_regex)
+		return
+	var/message = hearing_args[HEARING_RAW_MESSAGE]
+	message = GLOB.syndicate_code_phrase_regex.Replace(message, "<span class='blue'>$1</span>")
+	message = GLOB.syndicate_code_response_regex.Replace(message, "<span class='red'>$1</span>")
+	hearing_args[HEARING_RAW_MESSAGE] = message
+
 /datum/antagonist/ghost_role/inteq/is_banned(mob/M)
 	. = ..()
 	if(.)
@@ -13,7 +57,6 @@
 
 /datum/antagonist/ghost_role/ghost_cafe
 	name = "Ghost Cafe"
-	show_in_check_antagonists = FALSE
 	var/area/adittonal_allowed_area
 
 /datum/antagonist/ghost_role/tarkov
@@ -40,14 +83,29 @@
 /datum/antagonist/ghost_role/black_mesa
 	name  = "black mesa staff"
 
+/datum/antagonist/ghost_role/black_mesa/on_gain()
+	. = ..()
+	if(SSblackmesa_events && owner?.current)
+		SSblackmesa_events.mesa_ghost_role_reminder(owner.current)
+
 /datum/antagonist/ghost_role/hecu
 	name  = "HECU squad"
+
+/datum/antagonist/ghost_role/hecu/on_gain()
+	. = ..()
+	if(SSblackmesa_events && owner?.current)
+		SSblackmesa_events.mesa_ghost_role_reminder(owner.current)
 
 /datum/antagonist/ghost_role/losthecu
 	name  = "HECU lost grunt"
 
+/datum/antagonist/ghost_role/losthecu/on_gain()
+	. = ..()
+	if(SSblackmesa_events && owner?.current)
+		SSblackmesa_events.mesa_ghost_role_reminder(owner.current)
 
-mob/living/proc/ghost_cafe_traits(switch_on = FALSE, additional_area)
+
+/mob/living/proc/ghost_cafe_traits(switch_on = FALSE, additional_area)
 	var/static/list/buttons = list(
 		/datum/action/toggle_dead_chat_mob,
 		/datum/action/disguise,
@@ -238,6 +296,17 @@ mob/living/proc/ghost_cafe_traits(switch_on = FALSE, additional_area)
 		return
 	to_chat(C, span_notice("Вас вернули на Космическую Станцию."))
 
+/// Деньги на выкуп от ЦК приходят снабжению один раз за раунд, а не с каждым спавнером
+GLOBAL_VAR_INIT(slavers_deal_paid, FALSE)
+
+/proc/slavers_pay_deal()
+	if(GLOB.slavers_deal_paid)
+		return FALSE
+	GLOB.slavers_deal_paid = TRUE
+	var/datum/bank_account/cargo_bank = SSeconomy.get_dep_account(ACCOUNT_CAR)
+	cargo_bank?.credit(SLAVERS_DEAL_PAYMENT, ECON_EVENT, memo = "Сделка с работорговцами")
+	return TRUE
+
 /obj/effect/mob_spawn/human/slavers
 	name = "Slaver"
 	short_desc = "Вы работорговец, похищающий и насилующий экипаж. \
@@ -257,7 +326,6 @@ mob/living/proc/ghost_cafe_traits(switch_on = FALSE, additional_area)
 	outfit = /datum/outfit/slaver
 	antagonist_type = /datum/antagonist/slaver
 	category = "special"
-	var/first_time = TRUE
 	var/isLeader = FALSE
 
 	important_info = "В режим игры Extended вы являетесь ЕРП-антагонистом, в Dynamic Light - минорным антагонистом.\n\
@@ -298,17 +366,11 @@ mob/living/proc/ghost_cafe_traits(switch_on = FALSE, additional_area)
 
 /obj/effect/mob_spawn/human/slavers/special(mob/living/new_spawn)
 	var/datum/antagonist/slaver/slaver = new antagonist_type
-	var/obj/effect/mob_spawn/human/slavers/all_avaible_spawnpods = list(locate(/obj/effect/mob_spawn/human/slavers))
-	var/obj/effect/mob_spawn/human/slavers/one_is_spawnpods = pick(all_avaible_spawnpods)
 	if(GLOB.master_mode == ROUNDTYPE_EXTENDED)
 		slaver.slaver_outfit = outfit
 		slaver.send_to_spawnpoint = FALSE
-		if(one_is_spawnpods.first_time)
+		if(slavers_pay_deal())
 			print_command_report(src.announce_text, "Central Command")
-			var/datum/bank_account/cargo_bank = SSeconomy.get_dep_account(ACCOUNT_CAR)
-			cargo_bank.adjust_money(50000)
-			for(var/obj/effect/mob_spawn/human/slavers/S in all_avaible_spawnpods)
-				S.first_time = FALSE
 	slaver.equip_outfit = FALSE
 	antagonist_type = slaver
 	return ..()

@@ -19,6 +19,8 @@
 	var/list/research_logs = list()								//IC logs.
 	var/largest_values = list()
 	var/organization = "Third-Party"							//Organization name, used for display.
+	/// Исследования с консоли этой сети оплачиваются бюджету науки
+	var/pays_research_bounty = FALSE
 	var/list/next_income = list()								//To be applied on the next passive techweb income
 	var/list/last_bitcoins = list()								//Current per-second production, used for display only.
 	var/list/discovered_mutations = list()                           //Mutations discovered by genetics, this way they are shared and cant be destroyed by destroying a single console
@@ -134,6 +136,7 @@
 /datum/techweb/science	//Global science techweb for RND consoles.
 	id = "SCIENCE"
 	organization = "Nanotrasen"
+	pays_research_bounty = TRUE
 
 /datum/techweb/bepis	//Should contain only 1 BEPIS tech selected at random.
 	id = "EXPERIMENTAL"
@@ -141,6 +144,8 @@
 
 /datum/techweb/bepis/New()
 	. = ..()
+	if(!length(SSresearch.techweb_nodes_experimental))
+		return
 	var/bepis_id = pick(SSresearch.techweb_nodes_experimental)	//To add a new tech to the BEPIS, add the ID to this pick list.
 	var/datum/techweb_node/BN = (SSresearch.techweb_node_by_id(bepis_id))
 	hidden_nodes -= BN.id				//Has to be removed from hidden nodes
@@ -231,7 +236,7 @@
 					receiver.update_node_status(unhide_node, autoupdate_consoles=FALSE)
 	for(var/i in researched_nodes)
 		CHECK_TICK
-		if(receiver.researched_nodes[i])	// already synced - re-researching would redo all node status work and re-pay the science bounty
+		if(receiver.researched_nodes[i])	// already synced - re-researching would redo all node status work
 			continue
 		receiver.research_node_id(i, TRUE, FALSE)
 	for(var/i in researched_designs)
@@ -385,10 +390,6 @@
 	for(var/id in node.design_ids)
 		add_design_by_id(id)
 	update_node_status(node)
-	if(!istype(src, /datum/techweb/admin))
-		var/datum/bank_account/D = SSeconomy.get_dep_account(ACCOUNT_SCI)
-		if(D)
-			D.adjust_money(SSeconomy.techweb_bounty)
 	return TRUE
 
 /datum/techweb/proc/unresearch_node_id(id)

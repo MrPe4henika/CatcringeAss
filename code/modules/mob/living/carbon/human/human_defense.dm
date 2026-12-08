@@ -24,13 +24,14 @@
 	if(!d_type || !def_zone)
 		return FALSE
 	var/protection = 0
+	var/coverage_flags = zone2body_parts_covered_complicated(def_zone.get_clothing_zone()) | def_zone.body_part
 	var/list/body_parts = list(head, wear_mask, wear_suit, w_uniform, w_underwear, w_socks, w_shirt, back, gloves, wrists, shoes, belt, s_store, glasses, ears, ears_extra, wear_id, wear_neck) //Everything but pockets. Pockets are l_store and r_store. (if pockets were allowed, putting something armored, gloves or hats for example, would double up on the armor) //skyrat edit
 	for(var/bp in body_parts)
 		if(!bp)
 			continue
 		if(istype(bp, /obj/item/clothing))
 			var/obj/item/clothing/C = bp
-			if(C.body_parts_covered & def_zone.body_part && istype(C.armor, /datum/armor))
+			if(C.body_parts_covered & coverage_flags && istype(C.armor, /datum/armor))
 				var/rating = C.armor.getRating(d_type)
 				if(isnum(rating))
 					protection += rating
@@ -43,13 +44,14 @@
 ///Get all the clothing on a specific body part
 /mob/living/carbon/human/proc/clothingonpart(obj/item/bodypart/def_zone)
 	var/list/covering_part = list()
+	var/coverage_flags = zone2body_parts_covered_complicated(def_zone?.get_clothing_zone()) | def_zone?.body_part
 	var/list/body_parts = list(head, wear_mask, wear_suit, w_uniform, back, gloves, shoes, belt, s_store, glasses, ears, wear_id, wear_neck) //Everything but pockets. Pockets are l_store and r_store. (if pockets were allowed, putting something armored, gloves or hats for example, would double up on the armor)
 	for(var/bp in body_parts)
 		if(!bp)
 			continue
 		if(bp && istype(bp , /obj/item/clothing))
 			var/obj/item/clothing/C = bp
-			if(C.body_parts_covered & def_zone.body_part)
+			if(C.body_parts_covered & coverage_flags)
 				covering_part += C
 	return covering_part
 
@@ -59,6 +61,9 @@
 
 
 /mob/living/carbon/human/bullet_act(obj/item/projectile/P, def_zone, piercing_hit = FALSE)
+	// Активный сандевистан с шансом уклоняет от любого проджектайла.
+	if(try_sandevistan_dodge(P))
+		return BULLET_ACT_FORCE_PIERCE
 	if(dna && dna.species)
 		var/spec_return = dna.species.bullet_act(P, src)
 		if(spec_return)
@@ -70,6 +75,17 @@
 			if(!(martial_art_result == BULLET_ACT_HIT))
 				return martial_art_result
 	return ..()
+
+/// Если у человека стоит активный сандевистан, с шансом уклоняется от проджектайла (возвращает TRUE).
+/mob/living/carbon/human/proc/try_sandevistan_dodge(obj/item/projectile/P)
+	var/obj/item/organ/cyberimp/brain/sandevistan/S = getorganslot(ORGAN_SLOT_BRAIN_SANDEVISTAN)
+	if(!istype(S) || !S.active)
+		return FALSE
+	if(!prob(S.projectile_dodge_chance))
+		return FALSE
+	playsound(get_turf(src), pick('sound/weapons/bulletflyby.ogg', 'sound/weapons/bulletflyby2.ogg', 'sound/weapons/bulletflyby3.ogg'), 75, TRUE)
+	balloon_alert_to_viewers("[src] уклоняется от снаряда!", "Вы уклоняетесь от снаряда!")
+	return TRUE
 
 /mob/living/carbon/human/proc/check_martial_melee_block()
 	if(mind)
@@ -384,6 +400,7 @@
 	. = ..()
 	if(. & EMP_PROTECT_CONTENTS)
 		return
+	dna.species.spec_emp_act(src, severity)
 	var/informed = FALSE
 	if(isrobotic(src))
 		apply_status_effect(/datum/status_effect/robotic_emp, severity / 20)
@@ -392,7 +409,25 @@
 	if(HAS_TRAIT(src, TRAIT_ROBOTIC_ORGANISM))
 		hud_used?.coolant_display.jam(round(severity / 10, 1))	//Messes up the cooling system readout.
 		severity *= 0.5 //Robotpeople take less limb damage, but instead suffer system corruption (see carbon emp_act)
+		severity *= 0.5
 		do_not_stun = TRUE
+		if(synth_radio)
+			synth_radio.start_jamming()
+			to_chat(src, span_danger("ВНИМАНИЕ: радиопомехи! Встроенная радиосистема искажает сигнал."))
+		if(synth_battery)
+			synth_battery.use(synth_battery.charge * 0.4)
+			synth_battery.update_icon()
+			sync_synth_nutrition()
+		else
+			adjust_nutrition(-NUTRITION_LEVEL_FULL * 0.4)
+		refresh_synth_battery_state()
+		start_synth_emp_drain()
+		Stun(4 SECONDS, TRUE, TRUE)
+		emote("robotic_scream")
+		do_sparks(8, TRUE, src)
+		Jitter(200)
+		do_jitter_animation(jitteriness)
+		electrocution_animation(40)
 	for(var/obj/item/bodypart/L in src.bodyparts)
 		if(L.is_robotic_limb())
 			if(!informed)
@@ -406,6 +441,23 @@
 			L.receive_damage(0,severity/10)
 			if(!do_not_stun)	//Tiny bit better than checking for the trait another six times in succession
 				Stun(severity*2)
+
+/mob/living/carbon/human/proc/start_synth_emp_drain()
+	var/total_percent = rand(2, 20)
+	var/ticks = rand(2, 20)
+	synth_emp_drain_tick(total_percent / ticks, ticks)
+
+/mob/living/carbon/human/proc/synth_emp_drain_tick(percent, ticks_left)
+	if(QDELETED(src) || stat == DEAD || ticks_left <= 0)
+		return
+	if(synth_battery)
+		synth_battery.use(synth_battery.charge * percent / 100)
+		synth_battery.update_icon()
+		sync_synth_nutrition()
+	else
+		adjust_nutrition(-NUTRITION_LEVEL_FULL * percent / 100)
+	refresh_synth_battery_state()
+	addtimer(CALLBACK(src, PROC_REF(synth_emp_drain_tick), percent, ticks_left - 1), 1 SECONDS)
 
 /mob/living/carbon/human/acid_act(acidpwr, acid_volume, bodyzone_hit)
 	var/list/damaged = list()
@@ -493,14 +545,15 @@
 				damaged += .
 
 
-	//LEGS & FEET//
+	// Нижняя опора: хвост закрывается одеждой на теле.
 	if(!bodyzone_hit || bodyzone_hit == BODY_ZONE_L_LEG || bodyzone_hit == BODY_ZONE_R_LEG || bodyzone_hit == "feet")
 		var/obj/item/clothing/leg_clothes = null
-		if(w_uniform && ((w_uniform.body_parts_covered & FEET) || (bodyzone_hit != "feet" && (w_uniform.body_parts_covered & LEGS))))
+		var/lower_body_coverage = HAS_TRAIT(src, TRAIT_NAGA_ANATOMY) ? CHEST : (FEET | (bodyzone_hit != "feet" ? LEGS : NONE))
+		if(w_uniform && (w_uniform.body_parts_covered & lower_body_coverage))
 			leg_clothes = w_uniform
-		if(shoes && ((shoes.body_parts_covered & FEET) || (bodyzone_hit != "feet" && (shoes.body_parts_covered & LEGS))))
-			leg_clothes = shoes //shoes (incl. MOD boots) are the outer layer over the uniform's legs
-		if(wear_suit && ((wear_suit.body_parts_covered & FEET) || (bodyzone_hit != "feet" && (wear_suit.body_parts_covered & LEGS))))
+		if(shoes && (shoes.body_parts_covered & lower_body_coverage))
+			leg_clothes = shoes
+		if(wear_suit && (wear_suit.body_parts_covered & lower_body_coverage))
 			leg_clothes = wear_suit
 		if(leg_clothes)
 			if(!(leg_clothes.resistance_flags & UNACIDABLE))
@@ -509,14 +562,14 @@
 				update_inv_w_uniform()
 				update_inv_wear_suit()
 			else
-				to_chat(src, "<span class='notice'>Ваша одежда - [leg_clothes.name] - защищает ваши ноги от кислоты!</span>")
+				to_chat(src, span_notice("Ваша одежда - [leg_clothes.name] - защищает ваш[HAS_TRAIT(src, TRAIT_NAGA_ANATOMY) ? " хвост" : "и ноги"] от кислоты!"))
 		else
 			. = get_bodypart(BODY_ZONE_R_LEG)
 			if(.)
-				damaged += .
+				damaged |= .
 			. = get_bodypart(BODY_ZONE_L_LEG)
 			if(.)
-				damaged += .
+				damaged |= .
 
 
 	//DAMAGE//
@@ -577,6 +630,9 @@
 			to_send += "<span class='notice'><center><b>Вы осматриваете себя</b></span></center><hr>"
 
 			var/list/missing = list(BODY_ZONE_HEAD, BODY_ZONE_CHEST, BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_L_LEG, BODY_ZONE_R_LEG)
+			var/naga_anatomy = HAS_TRAIT(src, TRAIT_NAGA_ANATOMY)
+			if(naga_anatomy)
+				missing -= BODY_ZONE_R_LEG
 			for(var/X in bodyparts)
 				var/obj/item/bodypart/LB = X
 				missing -= LB.body_zone
@@ -647,7 +703,10 @@
 					to_send += "\n\t<a href='?src=[REF(src)];remove_gauze=1;gauze_limb=[REF(LB)]' class='notice'>На вашей [LB.ru_name_v] наложен \a [LB.current_gauze].</a>"
 
 			for(var/t in missing)
-				to_send += "<span class='boldannounce'>Ваша [ru_parse_zone(t)] отсутствует!</span>\n"
+				if(naga_anatomy && t == BODY_ZONE_L_LEG)
+					to_send += span_boldannounce("Ваш опорный хвост оторван!") + "\n"
+				else
+					to_send += span_boldannounce("Ваша [ru_parse_zone(t)] отсутствует!") + "\n"
 
 			if(is_bleeding())
 				var/list/obj/item/bodypart/bleeding_limbs = list()
@@ -843,6 +902,9 @@
 	var/output = "<span class='notice'>Вы осматриваете себя на предмет повреждений.</span><hr>"
 
 	var/list/missing = list(BODY_ZONE_HEAD, BODY_ZONE_CHEST, BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_L_LEG, BODY_ZONE_R_LEG)
+	var/naga_anatomy = HAS_TRAIT(src, TRAIT_NAGA_ANATOMY)
+	if(naga_anatomy)
+		missing -= BODY_ZONE_R_LEG
 
 	for(var/X in bodyparts)
 		var/obj/item/bodypart/LB = X
@@ -920,6 +982,11 @@
 
 		if(LB.current_gauze)
 			output += "\n\t <a href='?src=[REF(src)];remove_gauze=1;gauze_limb=[REF(LB)]' class='notice'>На вашей [LB.ru_name_v] наложен \a [LB.current_gauze].</a>"
+	for(var/zone in missing)
+		if(naga_anatomy && zone == BODY_ZONE_L_LEG)
+			output += "\n" + span_boldannounce("Ваш опорный хвост оторван!")
+		else
+			output += "\n" + span_boldannounce("Ваша [ru_parse_zone(zone)] отсутствует!")
 	to_chat(src, examine_block(output))
 
 /mob/living/carbon/human/damage_clothes(damage_amount, damage_type = BRUTE, damage_flag = 0, def_zone)
@@ -966,14 +1033,15 @@
 		if(arm_clothes)
 			torn_items |= arm_clothes
 
-	//LEGS & FEET//
+	// Нижняя опора: используем ту же область одежды, что и при расчёте брони.
 	if(!def_zone || def_zone == BODY_ZONE_L_LEG || def_zone == BODY_ZONE_R_LEG)
 		var/obj/item/clothing/leg_clothes = null
-		if(w_uniform && ((w_uniform.body_parts_covered & FEET) || (w_uniform.body_parts_covered & LEGS)))
+		var/lower_body_coverage = HAS_TRAIT(src, TRAIT_NAGA_ANATOMY) ? CHEST : (FEET | LEGS)
+		if(w_uniform && (w_uniform.body_parts_covered & lower_body_coverage))
 			leg_clothes = w_uniform
-		if(shoes && ((shoes.body_parts_covered & FEET) || (shoes.body_parts_covered & LEGS)))
-			leg_clothes = shoes //shoes (incl. MOD boots) are the outer layer over the uniform's legs
-		if(wear_suit && ((wear_suit.body_parts_covered & FEET) || (wear_suit.body_parts_covered & LEGS)))
+		if(shoes && (shoes.body_parts_covered & lower_body_coverage))
+			leg_clothes = shoes
+		if(wear_suit && (wear_suit.body_parts_covered & lower_body_coverage))
 			leg_clothes = wear_suit
 		if(leg_clothes)
 			torn_items |= leg_clothes

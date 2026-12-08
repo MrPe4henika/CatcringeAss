@@ -140,10 +140,24 @@
 		return
 	if(!inserted)
 		return
-	to_chat(usr, "<span class='notice'>You remove [inserted] from [src]")
-	inserted.forceMove(drop_location())
+	to_chat(usr, "<span class='notice'>You remove [inserted] from [src]</span>")
 	var/mob/living/user = usr
-	if(istype(user))
+
+	// мобы теперь падают в руку, а не на пол
+	if(ismob(inserted))
+		var/mob/victim = inserted
+		inserted = null
+		update_icon()
+		SStgui.update_uis(src)
+		if(istype(user))
+			var/obj/item/clothing/head/mob_holder/H = new(drop_location(), victim)
+			user.put_in_hands(H)
+		else
+			victim.forceMove(drop_location())
+		return
+
+	inserted.forceMove(drop_location())
+	if(isobj(inserted) && istype(user))
 		user.put_in_hands(inserted)
 	inserted = null
 	update_icon()
@@ -216,7 +230,7 @@
 			active_mode = text2num(params["mode"])
 			return TRUE
 		if("choose_color")
-			var/chosen_color = input(usr, "Choose a color: ", "Colormate color picking", activecolor) as color|null
+			var/chosen_color = tgui_input_color(usr, "Choose a color: ", "Colormate color picking", activecolor)
 			if(chosen_color)
 				activecolor = chosen_color
 			return TRUE

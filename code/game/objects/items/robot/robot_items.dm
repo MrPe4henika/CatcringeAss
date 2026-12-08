@@ -63,6 +63,7 @@
 	var/scooldown = 0
 	var/shockallowed = FALSE//Can it be a stunarm when emagged. Only PK borgs get this by default.
 	var/boop = FALSE
+	var/shock_hug_cooldown = 5 SECONDS
 
 /obj/item/borg/cyborghug/attack_self(mob/living/user)
 	if(iscyborg(user))
@@ -147,7 +148,7 @@
 								"<span class='danger'>You shock [M] to no effect.</span>")
 					playsound(loc, 'sound/effects/sparks2.ogg', 50, 1, -1)
 					user.cell.charge -= 500
-					scooldown = world.time + 20
+					scooldown = world.time + shock_hug_cooldown
 		if(3)
 			if(ccooldown < world.time)
 				if(M.health >= 0)
@@ -159,8 +160,8 @@
 								"<span class='danger'>You crush [M]!</span>")
 					playsound(loc, 'sound/weapons/smash.ogg', 50, 1, -1)
 					M.adjustBruteLoss(15)
-					user.cell.charge -= 300
-					ccooldown = world.time + 10
+					user.cell.charge -= 1000
+					ccooldown = world.time + shock_hug_cooldown
 
 /obj/item/borg/cyborghug/peacekeeper
 	shockallowed = TRUE
@@ -600,6 +601,8 @@
 
 /obj/item/borg/projectile_dampen/Destroy()
 	STOP_PROCESSING(SSfastprocess, src)
+	if(active || dampening_field)
+		deactivate_field()
 	return ..()
 
 /obj/item/borg/projectile_dampen/attack_self(mob/user)
@@ -631,8 +634,12 @@
 
 /obj/item/borg/projectile_dampen/proc/deactivate_field()
 	QDEL_NULL(dampening_field)
-	visible_message("<span class='warning'>\The [src] shuts off!</span>")
-	for(var/P in tracked)
+	if(active)
+		visible_message("<span class='warning'>\The [src] shuts off!</span>")
+	for(var/obj/item/projectile/P in tracked.Copy())
+		if(QDELETED(P))
+			tracked -= P
+			continue
 		restore_projectile(P)
 	active = FALSE
 
@@ -643,7 +650,7 @@
 /obj/item/borg/projectile_dampen/proc/get_host()
 	if(istype(host))
 		return host
-	else
+	else if(host)
 		if(iscyborg(host.loc))
 			return host.loc
 	return null
@@ -815,11 +822,14 @@
 	return FALSE
 
 /obj/item/gripper/proc/takeitem(obj/item/item, silent = FALSE)
+	if(QDELETED(item))
+		return FALSE
 	if(!silent)
 		to_chat(usr, "<span class='notice'>You collect \the [item].</span>")
-	item.loc = src
+	item.forceMove(src)
 	wrapped = item
 	update_appearance()
+	return TRUE
 
 /obj/item/gripper/pre_attack(atom/target, mob/living/silicon/robot/user, params)
 	var/proximity = get_dist(user, target)
@@ -834,15 +844,17 @@
 	if(wrapped) //Already have an item.
 		var/obj/item/item = wrapped
 		drop_held(TRUE)
-		//Temporary put wrapped into user so target's attackby() checks pass.
-		item.loc = user
+		// Move through the normal movement API; target.attackby() expects a mob-held item.
+		if(QDELETED(item) || QDELETED(user))
+			return STOP_ATTACK_PROC_CHAIN
+		item.forceMove(user)
 
 		//Pass the attack on to the target. This might delete/relocate wrapped.
 		var/resolved = target.attackby(item, user, params)
-		if(!resolved && item && target)
+		if(!resolved && !QDELETED(item) && !QDELETED(target))
 			item.afterattack(target, user, proximity, params)
-		//If wrapped was neither deleted nor put into target, put it back into the gripper.
-		if(item && user && (item.loc == user))
+		// If the item was not consumed, restore it to the gripper.
+		if(!QDELETED(item) && !QDELETED(user) && item.loc == user)
 			takeitem(item, TRUE)
 			return
 		else
@@ -970,7 +982,7 @@
 	name = "cyborg plasma cutter"
 	desc = "Базовый вариант плазменного резака, встроенный в шасси киборга. Менее эффективен, чем обычные плазменные резаки."
 	force = 15
-	ammo_type = list(/obj/item/ammo_casing/energy/plasma/weak)
+	ammo_type = list(/obj/item/ammo_casing/energy/plasma/weak/cyborg)
 	can_charge = FALSE
 	selfcharge = EGUN_SELFCHARGE_BORG
 	cell_type = /obj/item/stock_parts/cell/secborg
@@ -1065,26 +1077,17 @@
 	desc = "Для нежных поцелуев."
 	item_flags = NOBLUDGEON
 
-/obj/item/dogborg_tongue/afterattack(atom/target, mob/user, proximity)
+/obj/item/dogborg_tongue/afterattack(mob/living/target, mob/living/silicon/robot/user, proximity)
 	. = ..()
 	if(!proximity || !isliving(target))
 		return
-	var/mob/living/silicon/robot/R = user
-	var/mob/living/L = target
-	// BLUEMOON EDIT START commented P.S. This is not a vore mechanic, the check has been removed by analogy with the living tongue
-	/*
-	if(L.ckey && !(L.client?.prefs.vore_flags & LICKABLE))
-		to_chat(R, "<span class='danger'>ERROR ERROR: Target not lickable. Aborting display-of-affection subroutine.</span>")
-		return
-	*/
-	// BLUEMOON EDIT END commented
 
-	if(check_zone(R.zone_selected) == "head")
-		R.visible_message("<span class='warning'>\the [R] affectionally licks \the [L]'s face!</span>", "<span class='notice'>You affectionally lick \the [L]'s face!</span>")
-		playsound(R, 'sound/effects/attackblob.ogg', 50, 1)
+	if(check_zone(user.zone_selected) == "head")
+		user.visible_message(span_warning("[user] нежно облизывает лицо [target]!"), span_notice("Вы нежно облизываете лицо [target]!"))
 	else
-		R.visible_message("<span class='warning'>\the [R] affectionally licks \the [L]!</span>", "<span class='notice'>You affectionally lick \the [L]!</span>")
-		playsound(R, 'sound/effects/attackblob.ogg', 50, 1)
+		user.visible_message(span_warning("[user] нежно облизывает [target]!"), span_notice("Вы нежно облизываете [target]!"))
+	user.show_message(span_notice("На вкус [target] можно описать как [target.get_taste_message()]."))
+	playsound(user, 'sound/effects/attackblob.ogg', 50, 1)
 
 /obj/item/dogborg_nose
 	name = "boop module"
@@ -1100,3 +1103,6 @@
 		return
 	do_attack_animation(target, null, src)
 	user.visible_message("<span class='notice'>[user] [pick("nuzzles", "pushes", "boops")] \the [target.name] with their nose!</span>")
+	if(isliving(target))
+		var/mob/living/L = target
+		user.show_message(span_notice("Аромат [L] можно описать как [L.get_smell_message()]."))

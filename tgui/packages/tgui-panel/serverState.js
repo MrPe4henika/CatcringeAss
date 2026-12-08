@@ -8,10 +8,16 @@
  * @license MIT
  */
 
-import { backendCreatePayloadQueue, sendMessage } from 'tgui/backend';
+import {
+  backendCreatePayloadQueue,
+  backendRemovePayloadQueue,
+  selectBackend,
+  sendMessage,
+} from 'tgui/backend';
 
 import { selectChat } from './chat/selectors';
-import { selectSettings } from './settings/selectors';
+import { setServerSaveError } from './settings/actions';
+import { selectServerSaveError, selectSettings } from './settings/selectors';
 
 let saveTimer = null;
 let saveCounter = 0;
@@ -22,11 +28,23 @@ let lastStore = null;
 // сохраняется, и молчим, когда сохранять нечего.
 let lastSentBody = null;
 const DEBOUNCE_MS = 3000;
+// Предел сервера (tgui_panel.dm, panel/state_set): length() в BYOND - байты UTF-8.
+export const PANEL_STATE_MAX_BYTES = 16384;
 const DIRECT_TOPIC_URL_LIMIT = 2048;
 // Тот же бюджет, что и в tgui/backend.ts: чанк едет внутри JSON и кодируется в URL повторно,
 // поэтому 512 давали реальный URL около 840 при лимите 2048 - половина бюджета простаивала,
 // а раундтрипов (каждый ждёт подтверждения сервера) было вдвое больше нужного.
 const CHUNK_ENCODED_SIZE = 900;
+const PAYLOAD_ID_PREFIX = 'panel-state-';
+// Сервер бросает передачу через 30 с без чанков и теперь об этом сообщает; этот срок
+// страхует потерянный запрос, на который сервер не ответит вовсе.
+const IN_FLIGHT_STALE_MS = 35000;
+const MAX_SAVE_RETRIES = 3;
+// Передача по чанкам, которая ещё едет: { id, startedAt }. Пока она не кончилась, новое
+// сохранение ждёт - иначе передачи копились на сервере, упирались в его лимит в три
+// одновременные, и всё следующее он отвергал.
+let inFlight = null;
+let failedSaves = 0;
 
 const splitIntoChunks = (str) => {
   const charSeq = Array.from(str);
@@ -50,6 +68,27 @@ const splitIntoChunks = (str) => {
   return chunks;
 };
 
+export const utf8Length = text => {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    }
+    else if (code < 0x800) {
+      bytes += 2;
+    }
+    else if (code >= 0xd800 && code < 0xdc00 && i + 1 < text.length) {
+      bytes += 4;
+      i++;
+    }
+    else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+};
+
 const getTopicUrlLength = params => Object.entries(params).reduce(
   (url, [key, value], i) => {
     const encodedValue = value === null || value === undefined ? '' : value;
@@ -70,11 +109,11 @@ const sendStateDirectly = (stateJson) => {
 };
 
 const sendStateInChunks = (store, stateJson) => {
-  const payload = JSON.stringify({
-    state: stateJson,
-  });
-  const chunks = splitIntoChunks(payload);
-  const id = `panel-state-${Date.now()}-${saveCounter}`;
+  // Состояние уже JSON - чанки везут его как есть. Обёртка {state: "..."} экранировала
+  // каждую кавычку, и чанков выходило заметно больше.
+  const chunks = splitIntoChunks(stateJson);
+  const id = `${PAYLOAD_ID_PREFIX}${Date.now()}-${saveCounter}`;
+  inFlight = { id, startedAt: Date.now() };
   store.dispatch(backendCreatePayloadQueue({
     id,
     chunks,
@@ -103,6 +142,25 @@ export const getLastSavedAt = () => saveCounter;
  */
 export const forgetSentState = () => {
   lastSentBody = null;
+};
+
+const isTransferPending = store => {
+  if (!inFlight) {
+    return false;
+  }
+  const queues = selectBackend(store.getState()).outgoingPayloadQueues;
+  if (!queues?.[inFlight.id]) {
+    inFlight = null;
+    return false;
+  }
+  if (Date.now() - inFlight.startedAt > IN_FLIGHT_STALE_MS) {
+    store.dispatch(backendRemovePayloadQueue({ id: inFlight.id }));
+    inFlight = null;
+    // Брошенная передача не доехала: то же состояние нужно отправить заново.
+    lastSentBody = null;
+    return false;
+  }
+  return true;
 };
 
 /**
@@ -178,6 +236,10 @@ const buildStateJson = (store) => {
  * Sends the current panel state to the server immediately.
  */
 const doSaveToServer = (store) => {
+  if (isTransferPending(store)) {
+    queueSave(store);
+    return;
+  }
   // buildStateJson marks the body as sent before the transport actually runs. If the
   // transport throws, that bookkeeping has to come back or the identical state is
   // suppressed as a duplicate forever and never reaches the server.
@@ -187,6 +249,16 @@ const doSaveToServer = (store) => {
     const stateJson = buildStateJson(store);
     if (stateJson === null) {
       return;
+    }
+    // Не влезет - сервер всё равно отвергнет: показываем игроку и не шлём.
+    const size = utf8Length(stateJson);
+    if (size > PANEL_STATE_MAX_BYTES) {
+      lastSentBody = null;
+      store.dispatch(setServerSaveError(size));
+      return;
+    }
+    if (selectServerSaveError(store.getState())) {
+      store.dispatch(setServerSaveError(0));
     }
     // Send state as a direct href parameter to avoid double-JSON-encoding.
     // Previously: payload=JSON.stringify({state: stateJson}) caused the inner
@@ -214,11 +286,7 @@ const doSaveToServer = (store) => {
   }
 };
 
-/**
- * Schedules a debounced save of panel state to the server.
- * Multiple calls within DEBOUNCE_MS collapse into one.
- */
-export const scheduleSaveToServer = (store) => {
+const queueSave = store => {
   lastStore = store;
   if (saveTimer) {
     clearTimeout(saveTimer);
@@ -227,6 +295,15 @@ export const scheduleSaveToServer = (store) => {
     saveTimer = null;
     doSaveToServer(store);
   }, DEBOUNCE_MS);
+};
+
+/**
+ * Schedules a debounced save of panel state to the server.
+ * Multiple calls within DEBOUNCE_MS collapse into one.
+ */
+export const scheduleSaveToServer = (store) => {
+  failedSaves = 0;
+  queueSave(store);
 };
 
 /**
@@ -242,4 +319,29 @@ export const flushSaveToServer = (store) => {
   if (targetStore) {
     doSaveToServer(targetStore);
   }
+};
+
+/**
+ * Сервер отверг или бросил сохранение панели. Тело уже помечено отправленным, и без
+ * повтора последние изменения не доезжали до сервера, пока игрок не поменяет что-то ещё.
+ */
+export const serverStateMiddleware = store => next => action => {
+  const { type, payload } = action;
+  // Срок считается от последнего подтверждённого чанка, а не от начала передачи.
+  if (type === 'acknowlegePayloadChunk' && inFlight?.id === payload?.id) {
+    inFlight.startedAt = Date.now();
+  }
+  const rejected = (type === 'oversizePayloadResponse' && !payload?.allow)
+    || type === 'payloadDropped';
+  if (rejected && String(payload?.id).startsWith(PAYLOAD_ID_PREFIX)) {
+    if (inFlight?.id === payload.id) {
+      inFlight = null;
+    }
+    lastSentBody = null;
+    failedSaves += 1;
+    if (failedSaves <= MAX_SAVE_RETRIES) {
+      queueSave(store);
+    }
+  }
+  return next(action);
 };

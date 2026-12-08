@@ -39,7 +39,7 @@ Difficulty: Medium
 	attack_verb_continuous = "chomps"
 	attack_verb_simple = "chomp"
 	attack_sound = 'sound/magic/demon_attack1.ogg'
-	icon = 'icons/mob/lavaland/64x64megafauna.dmi'
+	icon = 'icons/mob/lavaland/96x96megafauna.dmi'
 	icon_state = "dragon"
 	icon_living = "dragon"
 	icon_dead = "dragon_dead"
@@ -82,7 +82,7 @@ Difficulty: Medium
 		return FALSE
 	return ..()
 
-/mob/living/simple_animal/hostile/megafauna/dragon/visible_message(message, self_message, blind_message, vision_distance = DEFAULT_MESSAGE_RANGE, list/ignored_mobs, mob/target, target_message, omni = FALSE, runechat_popup, rune_msg, visible_message_flags)
+/mob/living/simple_animal/hostile/megafauna/dragon/visible_message(message, self_message, blind_message, vision_distance = DEFAULT_MESSAGE_RANGE, list/ignored_mobs, mob/target, target_message, omni = FALSE, runechat_popup, rune_msg, visible_message_flags = NONE, separation = " ")
 	if(swooping & SWOOP_INVULNERABLE) //to suppress attack messages without overriding every single proc that could send a message saying we got hit
 		return
 	return ..()
@@ -136,7 +136,7 @@ Difficulty: Medium
 /mob/living/simple_animal/hostile/megafauna/dragon/proc/fire_wall(dir)
 	var/list/hit_things = list(src)
 	var/turf/E = get_edge_target_turf(src, dir)
-	var/range = 10
+	var/range = DRAKE_FIRE_WALL_RANGE
 	var/turf/previousturf = get_turf(src)
 	for(var/turf/J in getline(src,E))
 		if(!range || (J != previousturf && (!previousturf.atmos_adjacent_turfs || !previousturf.atmos_adjacent_turfs[J])))
@@ -163,7 +163,8 @@ Difficulty: Medium
 		return
 	if(manual_target)
 		GiveTarget(manual_target)
-	if(!target)
+	var/turf/target_turf = get_turf(target)
+	if(!target_turf || target_turf.z != z)
 		return
 	swoop_cooldown = world.time + 200
 	stop_automated_movement = TRUE
@@ -201,11 +202,13 @@ Difficulty: Medium
 	sleep(7)
 	var/list/flame_hit = list()
 	while(swoop_duration > 0)
-		if(!target)
-			break //we lost our target while chasing it down; the controller reacquires after the swoop
+		target_turf = get_turf(target)
+		//get_dir() ignores z: a target on another floor would be chased to the tile under it
+		if(!target_turf || target_turf.z != z)
+			break
 		if(swoop_duration < 7)
 			fire_rain = FALSE //stop raining fire near the end of the swoop
-		if(loc == get_turf(target))
+		if(loc == target_turf)
 			if(!fire_rain)
 				break //we're not spewing fire at our target, slam they
 			if(isliving(target))
@@ -214,7 +217,7 @@ Difficulty: Medium
 					break //target is dead and we're on em, slam they
 		if(fire_rain)
 			new /obj/effect/temp_visual/target(loc, flame_hit)
-		forceMove(get_step(src, get_dir(src, target)))
+		forceMove(get_step(src, get_dir(src, target_turf)))
 		if(loc == get_turf(target))
 			if(!fire_rain)
 				break

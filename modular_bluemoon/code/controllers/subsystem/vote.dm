@@ -10,7 +10,6 @@
 	 * Right now it is working only with PLURALITY_VOTING and APPROVAL_VOTING.
 	 *  */
 	var/use_vote_power = FALSE
-	var/vote_power = VOTE_WEIGHT_NORMAL
 	/**
 	 * Users' ckeys and their current vote power will be stored here to prevent messing with vote powers when user is ghosting or changing roles.
 	 * Resets every vote reset.
@@ -18,12 +17,14 @@
 	var/list/users_vote_power = list()
 
 /datum/controller/subsystem/vote/initiate_vote(vote_type, initiator_key, display, votesystem, forced, vote_time, UseVotePower = FALSE, roundtype_runoff_second_ballot = FALSE, replacing_active_vote = FALSE)
-	use_vote_power = UseVotePower
 	. = ..(vote_type, initiator_key, display, votesystem, forced, vote_time, roundtype_runoff_second_ballot, replacing_active_vote)
+	// Только для начатого голосования: отказ не должен снимать вес голосов идущему
+	if(.)
+		use_vote_power = UseVotePower
 
 /datum/controller/subsystem/vote/reset()
 	. = ..()
-	vote_power = initial(vote_power)
+	use_vote_power = FALSE
 	users_vote_power = list()
 
 /datum/controller/subsystem/vote/proc/get_vote_power_by_role(client/C) //taken from TauCetiClassic

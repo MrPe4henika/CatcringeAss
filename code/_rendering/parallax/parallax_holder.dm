@@ -69,33 +69,62 @@
 	layers = null
 	vis = null
 	last = null
-	forced_eye = cached_eye = null
+	set_cached_eye(null)
+	forced_eye = null
 	owner = null
 	parallax = null
 	parallax_is_template = FALSE
 	return ..()
 
 /datum/parallax_holder/proc/Reset(auto_z_change, force)
-	if(!(cached_eye = Eye()))
+	set_cached_eye(Eye())
+	if(!cached_eye)
 		// if no eye, tear down
-		last = cached_eye = last_area = null
+		last = last_area = null
 		SetParallax(null, null, auto_z_change)
 		return
 	// first, check loc
 	var/turf/T = get_turf(cached_eye)
 	if(!T)
 		// if in nullspace, tear down
-		last = cached_eye = last_area = null
+		set_cached_eye(null)
+		last = last_area = null
 		SetParallax(null, null, auto_z_change)
+		return
+	var/datum/parallax/template = SSparallax.get_parallax_template(T.z)
+	//Этаж той же стопки с той же сценой: слоям хватает новой позиции без пересборки.
+	if(!force && parallax_is_template && template && template == parallax && last && last.z != T.z)
+		last = T
+		last_area = T.loc
+		for(var/atom/movable/screen/parallax_layer/L in layers)
+			L.ResetPosition(T.x, T.y)
+		UpdateMotion(auto_z_change)
 		return
 	// set last loc and eye
 	last = T
 	last_area = T.loc
 	// rebuild parallax
-	SetParallax(SSparallax.get_parallax_template(T.z), null, auto_z_change, force, TRUE)
+	SetParallax(template, null, auto_z_change, force, TRUE)
 	// hard reset positions to correct positions
 	for(var/atom/movable/screen/parallax_layer/L in layers)
 		L.ResetPosition(T.x, T.y)
+
+/// Клиент, ушедший в лобби, параллакс больше не пересчитывает: без сброса по удалению
+/// прежний глаз (призрак после респавна) держался здесь, пока игрок не войдёт в моба.
+/datum/parallax_holder/proc/set_cached_eye(atom/new_eye)
+	if(cached_eye == new_eye)
+		return
+	// Турф при ChangeTurf шлёт удаление, оставаясь тем же глазом клиента: на него не подписываемся
+	if(cached_eye && !isturf(cached_eye))
+		UnregisterSignal(cached_eye, COMSIG_PARENT_QDELETING)
+	cached_eye = new_eye
+	if(new_eye && !isturf(new_eye))
+		RegisterSignal(new_eye, COMSIG_PARENT_QDELETING, PROC_REF(on_cached_eye_deleted))
+
+/datum/parallax_holder/proc/on_cached_eye_deleted(datum/source)
+	SIGNAL_HANDLER
+	if(source == cached_eye)
+		set_cached_eye(null)
 
 // better updates via client_mobs_in_contents can be created again when important recursive contents is ported!
 /datum/parallax_holder/proc/Update(full, anim_time = 0)
@@ -148,7 +177,7 @@
  * Gets the base parallax planemaster for things like turning
  */
 /datum/parallax_holder/proc/GetPlaneMaster()
-	return planemaster_override || (owner && (locate(/atom/movable/screen/plane_master/parallax) in owner?.screen))
+	return planemaster_override || owner?.mob?.hud_used?.get_plane_master(PLANE_SPACE_PARALLAX)
 
 /**
  * Syncs us to our parallax objects. Does NOT check if we should have those objects, that's Reset()'s job.
@@ -233,11 +262,11 @@
 			animate(alpha = base_alpha, time = L.twinkle_time, easing = SINE_EASING)
 		if(L.drift_time > 0 && !L.drifting)
 			L.StartDrift()
+		L.OnApplied()
 		. |= L
 	C.screen |= .
 	if(!secondary_map && (effective_parallax != PARALLAX_DISABLE))
-		var/atom/movable/screen/plane_master/parallax_white/PM = locate() in C.screen
-		if(PM)
+		for(var/atom/movable/screen/plane_master/PM as anything in C.mob?.hud_used?.get_true_plane_masters(PLANE_SPACE))
 			PM.color =  list(
 				0, 0, 0, 0,
 				0, 0, 0, 0,
@@ -251,8 +280,7 @@
 		return
 	C.screen -= layers
 	if(!secondary_map)
-		var/atom/movable/screen/plane_master/parallax_white/PM = locate() in C.screen
-		if(PM)
+		for(var/atom/movable/screen/plane_master/PM as anything in C.mob?.hud_used?.get_true_plane_masters(PLANE_SPACE))
 			PM.color =  initial(PM.color)
 
 /**

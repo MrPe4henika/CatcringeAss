@@ -160,6 +160,15 @@
 /proc/html_encode_readable(t)
 	return readd_quotes(html_encode(t))
 
+// Записи персонажа хранятся экранированными. Ограничиваем длину до кодирования.
+/proc/encode_character_record(text)
+	if(!istext(text))
+		return ""
+	return html_encode_readable(strip_control_chars(copytext_char(text, 1, MAX_FLAVOR_LEN)))
+
+/proc/normalize_character_record(text)
+	return istext(text) ? encode_character_record(html_decode(text)) : ""
+
 /// Shared finalizer for stripped_* input procs: sanitize then bound to max_length.
 /// Returns null on null input so callers can distinguish Cancel from empty text.
 /proc/finalize_stripped_input(name, max_length, no_trim)
@@ -578,9 +587,14 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 		t = replacetext(t, "\\))", "$8")
 		t = replacetext(t, "\\|", "$9")
 		t = replacetext(t, "\\%", "$0")
+		t = replacetext(t, "\\!", "$a")
 
-	// Escape  single characters that will be used
+		// Разбираем !текст! до того, как разметка из звёздочек использует ! как служебный маркер.
+		if(findtextEx(t, "!"))
+			var/static/regex/bold_exclamation = regex(@"!(?!\s)([^!\r\n]+?)(?<!\s)!", "g")
+			t = replacetext(t, bold_exclamation, "<b>$1</b>")
 
+	// Сохраняем обычные восклицательные знаки.
 	t = replacetext(t, "!", "$a")
 
 	// Parse colour (Twilight Axis style: -=RRGGBB text =- )
@@ -951,6 +965,10 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 /proc/random_capital_letter()
 	return uppertext(pick(GLOB.alphabet))
 
+/// Регэксп, в котором body стоит целым словом. \b в BYOND не считает кириллицу буквами. body уже экранирован (REGEX_QUOTE).
+/proc/whole_word_regex(body, flags)
+	return regex(@"(?<![\wа-яёА-ЯЁ])" + body + @"(?![\wа-яёА-ЯЁ])", flags)
+
 /proc/unintelligize(message)
 	var/regex/word_boundaries = regex(@"\b[\S]+\b", "g")
 	var/prefix = message[1]
@@ -984,7 +1002,8 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 		if(!replace_whitespace && (char in whitespace))
 			out += char
 			continue
-		if(replace_letters_only && (!ISINRANGE(char, 65, 90) && !ISINRANGE(char, 97, 122)))
+		var/code = text2ascii(char)
+		if(replace_letters_only && (!ISINRANGE(code, 65, 90) && !ISINRANGE(code, 97, 122)))
 			out += char
 			continue
 		out += prob(replaceprob)? pick(replacementchars) : char
@@ -1073,7 +1092,7 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 		BODY_ZONE_R_LEG = "правой ноге",
 		BODY_ZONE_PRECISE_L_FOOT = "левой ступне",
 		BODY_ZONE_PRECISE_R_FOOT = "правой ступне",
-		"chest" = "груди",
+		"chest" = "туловище",
 		"mouth" = "ротовой полости",
 		"groin" = "паховой области",
 		"head" = "голове",
@@ -1090,7 +1109,7 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 		"правая нога" = "правой ноги",
 		"левая ступня" = "левой ступни",
 		"правая ступня" = "правой ступни",
-		"грудь" = "груди",
+		"туловище" = "туловища",
 		"рот" = "ротовой полости",
 		"пах" = "паховой области",
 		"голова" = "головы",
@@ -1107,7 +1126,7 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 		"правая нога" = "правой ногой",
 		"левая ступня" = "левой ступней",
 		"правая ступня" = "правой ступней",
-		"грудь" = "грудью",
+		"туловище" = "туловищем",
 		"рот" = "ртом",
 		"пах" = "пахом",
 		"голова" = "головой",
@@ -1116,7 +1135,8 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 
 /proc/ru_exam_parse_zone(zone)
 	var/static/list/zone_names = list(
-		"chest" = "грудь",
+		"грудь" = "туловище",
+		"chest" = "туловище",
 		"mouth" = "рот",
 		"groin" = "пах",
 		"head" = "голова",

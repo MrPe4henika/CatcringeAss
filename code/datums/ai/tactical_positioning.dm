@@ -21,7 +21,8 @@
 ///Тактическая ценность огневого тайла: чистая линия огня доминирует, дальше -
 ///держим боевую дистанцию, дальше от ближайшей угрозы, под прикрытием стен и не
 ///толкаясь со своими стрелками. allies - свои AI-мобы для разноса позиций.
-/proc/ai_score_fire_tile(mob/living/simple_animal/hostile/shooter, turf/tile, atom/target, list/threats, ideal_min, ideal_max, list/allies, atom/cover_from)
+///lane_state - уже снятая с этого тайла трасса линии огня, чтобы не трассировать дважды.
+/proc/ai_score_fire_tile(mob/living/simple_animal/hostile/shooter, turf/tile, atom/target, list/threats, ideal_min, ideal_max, list/allies, atom/cover_from, lane_state)
 	if(!tile)
 		return -INFINITY
 	. = 0
@@ -36,7 +37,9 @@
 	//линия огня по реальной трассе снаряда из гипотетического тайла: чистая линия
 	//доминирует, стрельба через дальнее пробиваемое укрытие ценится, но меньше
 	if(istype(shooter) && target)
-		switch(shooter.CheckRangedFireLaneStateFrom(target, tile))
+		if(isnull(lane_state))
+			lane_state = shooter.CheckRangedFireLaneStateFrom(target, tile)
+		switch(lane_state)
 			if(AI_FIRE_LANE_CLEAR)
 				. += AI_FIRE_TILE_LANE_BONUS
 			if(AI_FIRE_LANE_COVER)
@@ -52,6 +55,9 @@
 	var/nearest = ai_nearest_threat_distance(tile, threats)
 	if(nearest != INFINITY)
 		. += nearest
+	//здесь только что дальним огнём убили своего (pack_morale.dm)
+	if(shooter?.ai_controller?.in_death_zone(tile))
+		. -= AI_DEATH_ZONE_FIRE_PENALTY
 	//враги вплотную к тайлу - плохо (в шаге от нового окружения)
 	for(var/mob/living/threat as anything in threats)
 		if(QDELETED(threat))
@@ -80,12 +86,19 @@
 	var/mob/living/living_pawn = pawn
 	if(isliving(living_pawn))
 		var/datum/targeting_strategy/strategy = GET_TARGETING_STRATEGY(blackboard[BB_AI_TARGETING_STRATEGY])
+		//в орде пул грида - сплошь союзники, их отказы стая уже знает (см. pack_scan.dm)
+		var/datum/ai_pack_scan/pack_scan = ai_pack_scan_for(living_pawn, strategy)
+		var/alist/pack_rejected = pack_scan?.rejected
+		var/hunter_ref = pack_scan ? REF(living_pawn) : null
 		for(var/mob/living/candidate as anything in SSspatial_grid.orthogonal_range_search(living_pawn, SPATIAL_GRID_CONTENTS_TYPE_AI_TARGETS, radius))
 			if(candidate == living_pawn || QDELETED(candidate))
 				continue
 			if(get_dist(living_pawn, candidate) > radius)
 				continue
+			if(pack_rejected && pack_rejected[candidate])
+				continue
 			if(strategy && !strategy.can_attack(living_pawn, candidate, radius))
+				pack_scan?.note_rejection(candidate, hunter_ref)
 				continue
 			threats |= candidate
 	//текущая цель всегда входит в набор угроз, даже вне грида
@@ -94,6 +107,7 @@
 		threats |= current
 	blackboard[BB_AI_THREAT_CACHE] = threats
 	blackboard[BB_AI_THREAT_CACHE_AT] = world.time
+	queue_tactical_cache_flush()
 	return threats
 
 ///Ближние союзники (свои AI-мобы одной фракции) для разноса огневых позиций:
@@ -118,7 +132,25 @@
 	blackboard[BB_AI_ALLY_CACHE] = allies
 	blackboard[BB_AI_ALLY_CACHE_AT] = world.time
 	blackboard[BB_AI_ALLY_CACHE_RANGE] = radius
+	queue_tactical_cache_flush()
 	return allies
+
+/// Кэши угроз и союзников блэкборд не отслеживает, поэтому они живут не дольше тика
+GLOBAL_LIST_EMPTY(ai_tactical_cache_owners)
+GLOBAL_VAR_INIT(ai_tactical_cache_flush_queued, FALSE)
+
+/datum/ai_controller/proc/queue_tactical_cache_flush()
+	GLOB.ai_tactical_cache_owners[src] = TRUE
+	if(GLOB.ai_tactical_cache_flush_queued)
+		return
+	GLOB.ai_tactical_cache_flush_queued = TRUE
+	addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(flush_ai_tactical_caches)), world.tick_lag)
+
+/proc/flush_ai_tactical_caches()
+	GLOB.ai_tactical_cache_flush_queued = FALSE
+	for(var/datum/ai_controller/controller as anything in GLOB.ai_tactical_cache_owners)
+		controller.blackboard -= list(BB_AI_THREAT_CACHE, BB_AI_ALLY_CACHE)
+	GLOB.ai_tactical_cache_owners.Cut()
 
 ///Лучший огневой тайл среди 8 соседей плюс текущий; текущий держится, если
 ///проигрывает лидеру меньше AI_HOLD_TOLERANCE (анти-джиттер / удержание позиции).
@@ -150,9 +182,10 @@
 		var/turf/candidate = get_step(current_turf, direction)
 		if(!candidate || !can_enter_turf(candidate) || candidate.is_blocked_turf(source_atom = pawn))
 			continue
-		if(want_lane && istype(shooter) && target && shooter.CheckRangedFireLaneFrom(target, candidate))
+		var/lane_state = (istype(shooter) && target) ? shooter.CheckRangedFireLaneStateFrom(target, candidate) : null
+		if(want_lane && lane_state == AI_FIRE_LANE_BLOCKED)
 			continue
-		var/candidate_score = ai_score_fire_tile(shooter, candidate, target, threats, ideal_min, ideal_max, allies, cover_from)
+		var/candidate_score = ai_score_fire_tile(shooter, candidate, target, threats, ideal_min, ideal_max, allies, cover_from, lane_state)
 		if(candidate_score > best_score + AI_HOLD_TOLERANCE)
 			best = candidate
 			best_score = candidate_score

@@ -5,7 +5,7 @@
 	icon_state = "hardsuit0-engineering"
 	item_state = "eng_helm"
 	max_integrity = 300
-	armor = list(MELEE = 10, BULLET = 15, LASER = 15, ENERGY = 15, BOMB = 10, BIO = 100, RAD = 75, FIRE = 50, ACID = 75, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_standard
 	var/basestate = "hardsuit"
 	var/brightness_on = 4 //luminosity when on
 	var/on = FALSE
@@ -115,7 +115,7 @@
 	item_state = "eng_hardsuit"
 	tail_state = "atmos"
 	max_integrity = 300
-	armor = list(MELEE = 10, BULLET = 15, LASER = 15, ENERGY = 15, BOMB = 10, BIO = 100, RAD = 75, FIRE = 50, ACID = 75, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_standard
 	allowed = list(/obj/item/flashlight, /obj/item/tank/internals, /obj/item/t_scanner, /obj/item/construction/rcd, /obj/item/pipe_dispenser)
 	siemens_coefficient = 0
 	var/obj/item/clothing/head/helmet/space/hardsuit/helmet
@@ -123,6 +123,13 @@
 	var/helmettype = /obj/item/clothing/head/helmet/space/hardsuit
 	var/obj/item/tank/jetpack/suit/jetpack = null
 	var/hardsuit_type
+	/// Negative means no assisted pull. Nonnegative is the weight slowdown for a superheavy target.
+	var/rig_superheavy_pull_slowdown = -1
+	/// No pull modifiers for one passively grabbed living patient, never for a chain or aggressive grab.
+	var/rig_patient_transport = FALSE
+	var/rig_bulwark = FALSE
+	var/rig_water_grip = FALSE
+	var/mob/living/carbon/human/rig_support_wearer
 	brc_mitigation_bonus = 0  // BLUEMOON ADD - BRC бонус брони хардсьюта
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_ALL_TAURIC //bluemood add
 
@@ -163,6 +170,10 @@
 
 /obj/item/clothing/suit/space/hardsuit/equipped(mob/user, slot)
 	..()
+	if(slot == ITEM_SLOT_OCLOTHING && ishuman(user))
+		apply_rig_support(user)
+	else if(rig_support_wearer)
+		clear_rig_support()
 	// BLUEMOON ADD START
 	if(slot == ITEM_SLOT_OCLOTHING && brc_mitigation_bonus > 0 && isliving(user))
 		user.brc_mitigation += brc_mitigation_bonus
@@ -175,6 +186,7 @@
 				A.Grant(user)
 
 /obj/item/clothing/suit/space/hardsuit/dropped(mob/user)
+	clear_rig_support()
 	..()
 	// BLUEMOON ADD START
 	if(brc_worn && isliving(user))
@@ -186,6 +198,43 @@
 			var/datum/action/A = X
 			A.Remove(user)
 
+/obj/item/clothing/suit/space/hardsuit/proc/apply_rig_support(mob/living/carbon/human/user)
+	if(QDELETED(user) || user.wear_suit != src || loc != user || rig_support_wearer == user)
+		return
+	clear_rig_support()
+	if(!rig_bulwark && !rig_water_grip && rig_superheavy_pull_slowdown < 0 && !rig_patient_transport)
+		return
+	rig_support_wearer = user
+	if(rig_bulwark)
+		apply_bulwark_protection(user)
+	if(rig_water_grip)
+		ADD_TRAIT(user, TRAIT_NOSLIPWATER, REF(src))
+	RegisterSignal(src, COMSIG_MOVABLE_MOVED, PROC_REF(on_rig_support_moved), override = TRUE)
+	user.update_pull_movespeed()
+
+/obj/item/clothing/suit/space/hardsuit/proc/on_rig_support_moved(datum/source)
+	SIGNAL_HANDLER
+	if(rig_support_wearer && loc != rig_support_wearer)
+		clear_rig_support()
+
+/obj/item/clothing/suit/space/hardsuit/proc/clear_rig_support()
+	var/mob/living/carbon/human/user = rig_support_wearer
+	if(!user)
+		return
+	rig_support_wearer = null
+	UnregisterSignal(src, COMSIG_MOVABLE_MOVED)
+	if(QDELETED(user))
+		return
+	if(rig_bulwark)
+		remove_bulwark_protection(user)
+	if(rig_water_grip)
+		REMOVE_TRAIT(user, TRAIT_NOSLIPWATER, REF(src))
+	var/mob/target = user.pulling
+	if(rig_superheavy_pull_slowdown >= 0 && ismob(target) && target.mob_weight > MOB_WEIGHT_HEAVY && !user.can_pull_superheavy_mob())
+		user.stop_pulling()
+	else
+		user.update_pull_movespeed()
+
 /obj/item/clothing/suit/space/hardsuit/item_action_slot_check(slot, mob/user, datum/action/A)
 	if(slot == ITEM_SLOT_OCLOTHING) //we only give the mob the ability to toggle the helmet if he's wearing the hardsuit.
 		return TRUE
@@ -196,19 +245,20 @@
 	desc = "A special helmet designed for work in a hazardous, low-pressure environment. Has radiation shielding."
 	icon_state = "hardsuit0-engineering"
 	item_state = "eng_helm"
-	armor = list(MELEE = 30, BULLET = 15, LASER = 15, ENERGY = 10, BOMB = 25, BIO = 100, RAD = 75, FIRE = 100, ACID = 25, WOUND = 10)
+	armor_type = /datum/armor/engine
 	hardsuit_type = "engineering"
 	resistance_flags = FIRE_PROOF
 
 /obj/item/clothing/suit/space/hardsuit/engine
 	name = "engineering hardsuit"
-	desc = "A special suit that protects against hazardous, low pressure environments. Has radiation shielding."
+	desc = "A lightweight suit that protects against hazardous, low pressure environments. Has radiation shielding and tool mounts."
 	icon_state = "hardsuit-engineering"
 	item_state = "eng_hardsuit"
 	tail_state = "engineer"
 	slowdown = 0.25
-	armor = list(MELEE = 30, BULLET = 15, LASER = 15, ENERGY = 10, BOMB = 25, BIO = 100, RAD = 75, FIRE = 100, ACID = 25, WOUND = 10)
+	armor_type = /datum/armor/engine
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/engine
+	allowed = list(/obj/item/flashlight, /obj/item/tank/internals, /obj/item/t_scanner, /obj/item/construction/rcd, /obj/item/pipe_dispenser, /obj/item/multitool, /obj/item/weldingtool, /obj/item/analyzer)
 	resistance_flags = FIRE_PROOF
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_ALL_TAURIC
 
@@ -219,40 +269,80 @@
 	icon_state = "hardsuit0-atmospherics"
 	item_state = "atmo_helm"
 	hardsuit_type = "atmospherics"
-	armor = list(MELEE = 30, BULLET = 15, LASER = 15, ENERGY = 15, BOMB = 25, BIO = 100, RAD = 25, FIRE = 100, ACID = 75, WOUND = 10)
-	heat_protection = HEAD												//Uncomment to enable firesuit protection
+	armor_type = /datum/armor/hardsuit_atmos
+	heat_protection = HEAD
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
+	resistance_flags = FIRE_PROOF | ACID_PROOF
 
 /obj/item/clothing/suit/space/hardsuit/engine/atmos
+	resistance_flags = FIRE_PROOF | ACID_PROOF
+	rig_water_grip = TRUE
 	name = "atmospherics hardsuit"
-	desc = "A special suit that protects against hazardous, low pressure environments. Has thermal shielding."
+	desc = "A special suit that protects against hazardous, low pressure environments. Has thermal shielding, an acid-resistant shell and non-slip soles."
 	icon_state = "hardsuit-atmospherics"
 	item_state = "atmo_hardsuit"
 	tail_state = "atmos"
-	armor = list(MELEE = 30, BULLET = 15, LASER = 15, ENERGY = 15, BOMB = 25, BIO = 100, RAD = 25, FIRE = 100, ACID = 75, WOUND = 10)
-	heat_protection = CHEST|GROIN|LEGS|FEET|ARMS|HANDS					//Uncomment to enable firesuit protection
+	armor_type = /datum/armor/hardsuit_atmos
+	heat_protection = CHEST|GROIN|LEGS|FEET|ARMS|HANDS
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/engine/atmos
 
 	//Chief Engineer's hardsuit
 /obj/item/clothing/head/helmet/space/hardsuit/engine/elite
+	brightness_on = 7
+	resistance_flags = FIRE_PROOF | ACID_PROOF
+	var/mob/living/carbon/human/meson_wearer
 	name = "advanced hardsuit helmet"
-	desc = "An advanced helmet designed for work in a hazardous, low pressure environment. Shines with a high polish."
+	desc = "An advanced helmet designed for work in a hazardous, low pressure environment. Shines with a high polish. Features meson optics and a powerful lamp."
 	icon_state = "hardsuit0-white"
 	item_state = "ce_helm"
 	hardsuit_type = "white"
-	armor = list(MELEE = 40, BULLET = 15, LASER = 25, ENERGY = 15, BOMB = 50, BIO = 100, RAD = 100, FIRE = 100, ACID = 90, WOUND = 10)
+	armor_type = /datum/armor/elite
 	heat_protection = HEAD
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
 
+/obj/item/clothing/head/helmet/space/hardsuit/engine/elite/equipped(mob/user, slot)
+	clear_rig_mesons()
+	. = ..()
+	if(slot == ITEM_SLOT_HEAD && ishuman(user))
+		meson_wearer = user
+		ADD_TRAIT(user, TRAIT_MESON_VISION, REF(src))
+		RegisterSignal(src, COMSIG_MOVABLE_MOVED, PROC_REF(on_meson_helmet_moved), override = TRUE)
+		user.update_sight()
+
+/obj/item/clothing/head/helmet/space/hardsuit/engine/elite/dropped(mob/user)
+	clear_rig_mesons()
+	return ..()
+
+/obj/item/clothing/head/helmet/space/hardsuit/engine/elite/Destroy()
+	clear_rig_mesons()
+	return ..()
+
+/obj/item/clothing/head/helmet/space/hardsuit/engine/elite/proc/on_meson_helmet_moved(datum/source)
+	SIGNAL_HANDLER
+	if(meson_wearer && loc != meson_wearer)
+		clear_rig_mesons()
+
+/obj/item/clothing/head/helmet/space/hardsuit/engine/elite/proc/clear_rig_mesons()
+	var/mob/living/carbon/human/user = meson_wearer
+	if(!user)
+		return
+	meson_wearer = null
+	UnregisterSignal(src, COMSIG_MOVABLE_MOVED)
+	if(!QDELETED(user))
+		REMOVE_TRAIT(user, TRAIT_MESON_VISION, REF(src))
+		user.update_sight()
+
 /obj/item/clothing/suit/space/hardsuit/engine/elite
+	resistance_flags = FIRE_PROOF | ACID_PROOF
+	rig_superheavy_pull_slowdown = 1.5
 	icon_state = "hardsuit-white"
 	name = "advanced hardsuit"
-	desc = "An advanced suit that protects against hazardous, low pressure environments. Shines with a high polish."
+	desc = "An advanced suit that protects against hazardous, low pressure environments. Shines with a high polish. Its reinforced frame assists with heavy rescues."
 	item_state = "ce_hardsuit"
 	tail_state = "ce"
 	slowdown = 0
-	armor = list(MELEE = 40, BULLET = 15, LASER = 25, ENERGY = 15, BOMB = 50, BIO = 100, RAD = 100, FIRE = 100, ACID = 90, WOUND = 10)
+	armor_type = /datum/armor/elite
 	heat_protection = CHEST|GROIN|LEGS|FEET|ARMS|HANDS
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/engine/elite
@@ -265,11 +355,10 @@
 	icon_state = "hardsuit0-mining"
 	item_state = "mining_helm"
 	hardsuit_type = "mining"
-	slowdown = 0.25
 	max_heat_protection_temperature = FIRE_SUIT_MAX_TEMP_PROTECT
 	resistance_flags = FIRE_PROOF
 	heat_protection = HEAD
-	armor = list(MELEE = 20, BULLET = 15, LASER = 15, ENERGY = 15, BOMB = 30, BIO = 100, RAD = 50, FIRE = 100, ACID = 75, WOUND = 15)
+	armor_type = /datum/armor/mining_suit
 	brightness_on = 7
 	allowed = list(/obj/item/flashlight, /obj/item/tank/internals, /obj/item/resonator, /obj/item/mining_scanner, /obj/item/t_scanner/adv_mining_scanner, /obj/item/gun/energy/kinetic_accelerator)
 
@@ -295,14 +384,15 @@
 /obj/item/clothing/suit/space/hardsuit/mining
 	icon_state = "hardsuit-mining"
 	name = "mining hardsuit"
-	desc = "A special suit that protects against hazardous, low pressure environments. Has reinforced plating for wildlife encounters."
+	desc = "A lightweight suit that protects against hazardous, low pressure environments. Has reinforced plating for wildlife encounters, further reinforced with goliath hides if needed."
 	item_state = "mining_hardsuit"
 	hardsuit_type = "mining"
 	tail_state = "engineer"
-	flags_inv = HIDEGLOVES | HIDEJUMPSUIT | HIDESHOES | HIDETAUR
+	slowdown = 0.25
+	flags_inv = HIDEGLOVES | HIDEJUMPSUIT | HIDESHOES | HIDETAUR | HIDETAIL
 	max_heat_protection_temperature = FIRE_SUIT_MAX_TEMP_PROTECT
 	resistance_flags = FIRE_PROOF
-	armor = list(MELEE = 30, BULLET = 15, LASER = 15, ENERGY = 15, BOMB = 30, BIO = 100, RAD = 50, FIRE = 100, ACID = 75, WOUND = 15)
+	armor_type = /datum/armor/mining_suit
 	allowed = list(/obj/item/flashlight, /obj/item/tank/internals, /obj/item/storage/bag/ore, /obj/item/pickaxe, /obj/item/resonator, /obj/item/gun/energy/kinetic_accelerator)
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/mining
 	heat_protection = CHEST|GROIN|LEGS|FEET|ARMS|HANDS
@@ -337,7 +427,7 @@
 	icon_state = "hardsuit1-syndi"
 	item_state = "syndie_helm"
 	hardsuit_type = "syndi"
-	armor = list(MELEE = 50, BULLET = 50, LASER = 40, ENERGY = 50, BOMB = 40, BIO = 100, RAD = 100, FIRE = 50, ACID = 90, WOUND = 25)
+	armor_type = /datum/armor/hardsuit_syndi
 	on = FALSE
 	var/obj/item/clothing/suit/space/hardsuit/syndi/linkedsuit = null
 	actions_types = list(/datum/action/item_action/toggle_helmet_mode)
@@ -420,8 +510,9 @@
 	item_state = "syndie_hardsuit"
 	tail_state = "syndicate-blood"
 	hardsuit_type = "syndi"
+	slowdown = 0.5
 	w_class = WEIGHT_CLASS_NORMAL
-	armor = list(MELEE = 50, BULLET = 50, LASER = 40, ENERGY = 50, BOMB = 40, BIO = 100, RAD = 100, FIRE = 50, ACID = 90, WOUND = 25)
+	armor_type = /datum/armor/hardsuit_syndi
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
 	allowed = list(/obj/item/gun, /obj/item/ammo_box,/obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/melee/transforming/energy/sword/saber, /obj/item/restraints/handcuffs, /obj/item/tank/internals)
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/syndi
@@ -435,7 +526,7 @@
 	alt_desc = "An elite version of the syndicate helmet, with improved armour and fireproofing. It is in combat mode. Property of Gorlex Marauders."
 	icon_state = "hardsuit0-syndielite"
 	hardsuit_type = "syndielite"
-	armor = list(MELEE = 60, BULLET = 60, LASER = 50, ENERGY = 50, BOMB = 55, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 25)
+	armor_type = /datum/armor/carp_and_syndicate_elite
 	heat_protection = HEAD
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
 	resistance_flags = FIRE_PROOF | ACID_PROOF
@@ -454,7 +545,7 @@
 	tail_state = "syndicate-elite"
 	hardsuit_type = "syndielite"
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/syndi/elite
-	armor = list(MELEE = 60, BULLET = 60, LASER = 50, ENERGY = 50, BOMB = 55, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 25)
+	armor_type = /datum/armor/carp_and_syndicate_elite
 	brc_mitigation_bonus = 20  // BLUEMOON ADD
 	heat_protection = CHEST|GROIN|LEGS|FEET|ARMS|HANDS
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
@@ -529,7 +620,7 @@
 	item_state = "wiz_helm"
 	hardsuit_type = "wiz"
 	resistance_flags = FIRE_PROOF | ACID_PROOF //No longer shall our kind be foiled by lone chemists with spray bottles!
-	armor = list(MELEE = 40, BULLET = 40, LASER = 40, ENERGY = 40, BOMB = 35, BIO = 100, RAD = 50, FIRE = 100, ACID = 100, WOUND = 30)
+	armor_type = /datum/armor/wizard
 	var/magic_flags = SPELL_WIZARD_HAT|SPELL_CULT_HELMET
 
 	heat_protection = HEAD
@@ -544,14 +635,14 @@
 /obj/item/clothing/suit/space/hardsuit/wizard
 	icon_state = "hardsuit-wiz"
 	name = "gem-encrusted hardsuit"
-	desc = "A bizarre gem-encrusted suit that radiates magical energies."
+	desc = "A bizarre gem-encrusted suit that radiates magical energies. Enchanted fastenings hold a spellbook or wand close at hand."
 	item_state = "wiz_hardsuit"
 	tail_state = "wizard"
 	slowdown = -0.5
 	w_class = WEIGHT_CLASS_NORMAL
-	armor = list(MELEE = 40, BULLET = 40, LASER = 40, ENERGY = 40, BOMB = 35, BIO = 100, RAD = 50, FIRE = 100, ACID = 100, WOUND = 30)
+	armor_type = /datum/armor/wizard
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
-	allowed = list(/obj/item/teleportation_scroll, /obj/item/tank/internals)
+	allowed = list(/obj/item/teleportation_scroll, /obj/item/tank/internals, /obj/item/spellbook, /obj/item/gun/magic/wand)
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/wizard
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_ALL_TAURIC
 	var/magic_flags = SPELL_WIZARD_ROBE|SPELL_CULT_ARMOR
@@ -567,13 +658,14 @@
 
 	//Medical hardsuit
 /obj/item/clothing/head/helmet/space/hardsuit/medical
+	equip_delay_other = 3 SECONDS
 	name = "medical hardsuit helmet"
 	desc = "A special helmet designed for work in a hazardous, low pressure environment. Built with lightweight materials for extra comfort, but does not protect the eyes from intense light."
 	icon_state = "hardsuit0-medical"
 	item_state = "medical_helm"
 	hardsuit_type = "medical"
 	flash_protect = 0
-	armor = list(MELEE = 15, BULLET = 15, LASER = 15, ENERGY = 15, BOMB = 10, BIO = 100, RAD = 60, FIRE = 60, ACID = 75, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_medical
 	flags_inv = HIDEMASK|HIDEEARS|HIDEEYES|HIDEFACE|HIDEHAIR|HIDEFACIALHAIR
 	clothing_flags = STOPSPRESSUREDAMAGE | THICKMATERIAL | BLOCK_GAS_SMOKE_EFFECT | ALLOWINTERNALS | SCAN_REAGENTS
 
@@ -590,14 +682,17 @@
 		DHUD.remove_hud_from(user)
 
 /obj/item/clothing/suit/space/hardsuit/medical
+	rig_superheavy_pull_slowdown = 5
+	rig_patient_transport = TRUE
+	equip_delay_other = 3 SECONDS
 	icon_state = "hardsuit-medical"
 	name = "medical hardsuit"
-	desc = "A special suit that protects against hazardous, low pressure environments. Built with lightweight materials for easier movement."
+	desc = "A special suit that protects against hazardous, low pressure environments. Built with lightweight materials, quick-fit fastenings and servos to move even the heaviest patients with ease."
 	item_state = "medical_hardsuit"
 	tail_state = "syndicate-winter"
 	slowdown = 0.25
 	allowed = list(/obj/item/flashlight, /obj/item/tank/internals, /obj/item/storage/firstaid, /obj/item/healthanalyzer, /obj/item/stack/medical, /obj/item/gun/medbeam)
-	armor = list(MELEE = 15, BULLET = 15, LASER = 15, ENERGY = 15, BOMB = 10, BIO = 100, RAD = 60, FIRE = 60, ACID = 75, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_medical
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/medical
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_ALL_TAURIC
 
@@ -609,7 +704,7 @@
 	hardsuit_type = "rd"
 	resistance_flags = ACID_PROOF | FIRE_PROOF
 	max_heat_protection_temperature = FIRE_SUIT_MAX_TEMP_PROTECT
-	armor = list(MELEE = 20, BULLET = 15, LASER = 15, ENERGY = 15, BOMB = 100, BIO = 100, RAD = 60, FIRE = 100, ACID = 100, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_rd
 	var/obj/machinery/doppler_array/integrated/bomb_radar
 	clothing_flags = STOPSPRESSUREDAMAGE | THICKMATERIAL | BLOCK_GAS_SMOKE_EFFECT | ALLOWINTERNALS | SCAN_REAGENTS
 	actions_types = list(/datum/action/item_action/toggle_helmet_light, /datum/action/item_action/toggle_research_scanner)
@@ -637,7 +732,7 @@
 /obj/item/clothing/suit/space/hardsuit/rd
 	icon_state = "hardsuit-rd"
 	name = "prototype hardsuit"
-	desc = "A prototype suit that protects against hazardous, low pressure environments. Fitted with extensive plating for handling explosives and dangerous research materials."
+	desc = "A lightweight prototype suit that protects against hazardous, low pressure environments. Fitted with extensive plating for handling explosives and dangerous research materials."
 	item_state = "hardsuit-rd"
 	tail_state = "rd"
 	slowdown = 0.25
@@ -645,7 +740,7 @@
 	max_heat_protection_temperature = FIRE_SUIT_MAX_TEMP_PROTECT //Same as an emergency firesuit. Not ideal for extended exposure.
 	allowed = list(/obj/item/flashlight, /obj/item/tank/internals, /obj/item/gun/energy/wormhole_projector,
 	/obj/item/hand_tele, /obj/item/aicard)
-	armor = list(MELEE = 20, BULLET = 15, LASER = 15, ENERGY = 15, BOMB = 100, BIO = 100, RAD = 60, FIRE = 100, ACID = 100, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_rd
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/rd
 
 	//Blue Shield hardsuit
@@ -655,12 +750,14 @@
 	icon_state = "hardsuit0-blueshield"
 	item_state = "hardsuit0-blueshield"
 	hardsuit_type = "blueshield"
-	armor = list(MELEE = 40, BULLET = 50, LASER = 50, ENERGY = 60, BOMB = 50, BIO = 100, RAD = 50, FIRE = 100, ACID = 100, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_blueshield_and_captain
 	unique_reskin = null
 
 /obj/item/clothing/suit/space/hardsuit/blue_shield
+	rig_bulwark = TRUE
+	rig_superheavy_pull_slowdown = 0.75
 	name = "Blue Shield hardsuit"
-	desc = "A special suit that protects against hazardous, low pressure environments. Made from light matrials with layer of armor"
+	desc = "A special suit that protects against hazardous, low pressure environments. Made from light materials with a layer of armor and a stabilizing frame for evacuations."
 	icon_state = "hardsuit-blueshield"
 	item_state = "hardsuit-blueshield"
 	hardsuit_type = "blueshield"
@@ -668,7 +765,7 @@
 	slowdown = 0.5
 	w_class = WEIGHT_CLASS_NORMAL
 	jetpack = /obj/item/tank/jetpack/suit
-	armor = list(MELEE = 40, BULLET = 50, LASER = 50, ENERGY = 60, BOMB = 50, BIO = 100, RAD = 50, FIRE = 100, ACID = 100, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_blueshield_and_captain
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/blue_shield
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_ALL_TAURIC
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
@@ -685,7 +782,7 @@
 	icon_state = "hardsuit0-sec"
 	item_state = "sec_helm"
 	hardsuit_type = "sec"
-	armor = list(MELEE = 35, BULLET = 20, LASER = 40, ENERGY = 40, BOMB = 25, BIO = 100, RAD = 50, FIRE = 100, ACID = 75, WOUND = 20)
+	armor_type = /datum/armor/hardsuit_security
 	// BLUEMOON ADD START - RESKINS-ICON-FILE-ADDITION - ACRADORS - версия шлема для ушей акрадоров
 	unique_reskin = list(
 		"Acrador/Long-Eared" = list(
@@ -705,10 +802,10 @@
 /obj/item/clothing/suit/space/hardsuit/security
 	icon_state = "hardsuit-sec"
 	name = "security hardsuit"
-	desc = "A special suit that protects against hazardous, low pressure environments. Has an additional layer of armor."
+	desc = "A special suit that protects against hazardous, low pressure environments. Has an additional layer of armor and a stabilizing frame for handling heavy detainees."
 	item_state = "sec_hardsuit"
 	tail_state = "sec"
-	armor = list(MELEE = 35, BULLET = 20, LASER = 40, ENERGY = 40, BOMB = 25, BIO = 100, RAD = 50, FIRE = 100, ACID = 75, WOUND = 20)
+	armor_type = /datum/armor/hardsuit_security
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/security
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_ALL_TAURIC
@@ -717,6 +814,8 @@
 		"Alt" = list(RESKIN_ICON_STATE = "hardsuit-sec2"),
 		"Blue Variation" = list(RESKIN_ICON_STATE = "hardsuit-sec3")
 	)
+	rig_bulwark = TRUE
+	rig_superheavy_pull_slowdown = 1.5
 
 /obj/item/clothing/suit/space/hardsuit/security/reskin_obj(mob/user)
 	if(current_skin == "Alt")
@@ -745,15 +844,15 @@
 	desc = "A special bulky helmet designed for work in a hazardous, low pressure environment. Has an additional layer of armor."
 	icon_state = "hardsuit0-hos"
 	hardsuit_type = "hos"
-	armor = list(MELEE = 45, BULLET = 25, LASER = 50, ENERGY = 50, BOMB = 40, BIO = 100, RAD = 50, FIRE = 100, ACID = 100, WOUND = 25)
+	armor_type = /datum/armor/hardsuit_ert_and_hos
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_NO_ANTHRO_ICON
 
 /obj/item/clothing/suit/space/hardsuit/security/hos
 	name = "Head of Security's Hardsuit"
-	desc = "A special bulky suit that protects against hazardous, low pressure environments. Has an additional layer of armor."
+	desc = "A special bulky suit that protects against hazardous, low pressure environments. Has an additional layer of armor and a reinforced stabilizing frame for handling heavy detainees."
 	icon_state = "hardsuit-hos"
 	tail_state = "hos"
-	armor = list(MELEE = 45, BULLET = 25, LASER = 50, ENERGY = 50, BOMB = 40, BIO = 100, RAD = 50, FIRE = 100, ACID = 100, WOUND = 25)
+	armor_type = /datum/armor/hardsuit_ert_and_hos
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/security/hos
 	jetpack = /obj/item/tank/jetpack/suit
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
@@ -761,6 +860,7 @@
 		"Standart Variation" = list(RESKIN_ICON_STATE = "hardsuit-hos"),
 		"OTA Variation" = list(RESKIN_ICON_STATE = "hardsuit-alliance")
 	)
+	rig_superheavy_pull_slowdown = 0.75
 
 /obj/item/clothing/suit/space/hardsuit/security/hos/reskin_obj(mob/user)
 	if(current_skin == "OTA Variation")
@@ -784,7 +884,7 @@
 	icon_state = "capspace"
 	item_state = "capspacehelmet"
 	desc = "A tactical SWAT helmet MK.II boasting better protection and a horrible fashion sense."
-	armor = list(MELEE = 40, BULLET = 50, LASER = 50, ENERGY = 60, BOMB = 50, BIO = 100, RAD = 50, FIRE = 100, ACID = 100, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_blueshield_and_captain
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 	flags_inv = HIDEEARS|HIDEEYES|HIDEFACE|HIDEHAIR //we want to see the mask
 	heat_protection = HEAD
@@ -796,11 +896,11 @@
 
 /obj/item/clothing/suit/space/hardsuit/captain
 	name = "captain's SWAT suit"
-	desc = "A MK.II SWAT suit with streamlined joints and armor made out of superior materials, insulated against intense heat. The most advanced tactical armor available Usually reserved for heavy hitter corporate security, this one has a regal finish in Nanotrasen company colors. Better not let the assistants get a hold of it."
+	desc = "A MK.II SWAT suit with streamlined joints and armor made out of superior materials, insulated against intense heat. The most advanced tactical armor available Usually reserved for heavy hitter corporate security, this one has a regal finish in Nanotrasen company colors. Better not let the assistants get a hold of it. Its articulated joints allow greater freedom of movement."
 	icon_state = "caparmor"
 	item_state = "capspacesuit"
 	tail_state = "captain"
-	armor = list(MELEE = 40, BULLET = 50, LASER = 50, ENERGY = 60, BOMB = 50, BIO = 100, RAD = 50, FIRE = 100, ACID = 100, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_blueshield_and_captain
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 	heat_protection = CHEST|GROIN|LEGS|FEET|ARMS|HANDS
@@ -817,7 +917,7 @@
 	desc = "A special helmet designed for work in a hazardous, low-humor environment. Has radiation shielding."
 	icon_state = "hardsuit0-clown"
 	item_state = "hardsuit0-clown"
-	armor = list(MELEE = 25, BULLET = 5, LASER = 20, ENERGY = 20, BOMB = 10, BIO = 100, RAD = 75, FIRE = 60, ACID = 30, WOUND = 5)
+	armor_type = /datum/armor/clown
 	hardsuit_type = "clown"
 
 /obj/item/clothing/suit/space/hardsuit/clown
@@ -827,7 +927,7 @@
 	item_state = "clown_hardsuit"
 	tail_state = "wizard"
 	slowdown = 0.25
-	armor = list(MELEE = 25, BULLET = 5, LASER = 20, ENERGY = 20, BOMB = 10, BIO = 100, RAD = 75, FIRE = 60, ACID = 30, WOUND = 5)
+	armor_type = /datum/armor/clown
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/clown
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_ALL_TAURIC
 
@@ -845,17 +945,18 @@
 	desc = "Early prototype RIG hardsuit helmet, designed to quickly shift over a user's head. Design constraints of the helmet mean it has no inbuilt cameras, thus it restricts the users visability."
 	icon_state = "hardsuit0-ancient"
 	item_state = "anc_helm"
-	armor = list(MELEE = 40, BULLET = 5, LASER = 10, ENERGY = 10, BOMB = 75, BIO = 100, RAD = 100, FIRE = 100, ACID = 75, WOUND = 5)
+	armor_type = /datum/armor/ancient
 	hardsuit_type = "ancient"
 	resistance_flags = FIRE_PROOF
 
 /obj/item/clothing/suit/space/hardsuit/ancient
+	rig_superheavy_pull_slowdown = 1.5
 	name = "prototype RIG hardsuit"
-	desc = "Prototype powered RIG hardsuit. Provides excellent protection from the elements of space while being comfortable to move around in, thanks to the powered locomotives. Remains very bulky however."
+	desc = "Prototype powered RIG hardsuit. Provides excellent protection from the elements of space while being comfortable to move around in, thanks to the powered locomotives, which also assist in moving heavy casualties. Remains very bulky however."
 	icon_state = "hardsuit-ancient"
 	item_state = "anc_hardsuit"
 	tail_state = "atmos"
-	armor = list(MELEE = 40, BULLET = 5, LASER = 10, ENERGY = 10, BOMB = 75, BIO = 100, RAD = 100, FIRE = 100, ACID = 75, WOUND = 5)
+	armor_type = /datum/armor/ancient
 	slowdown = 1
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/ancient
 	resistance_flags = FIRE_PROOF
@@ -864,12 +965,14 @@
 	var/mob/listeningTo
 
 /obj/item/clothing/suit/space/hardsuit/ancient/mason
+	rig_superheavy_pull_slowdown = 0.75
+	rig_bulwark = TRUE
 	name = "M.A.S.O.N RIG"
-	desc = "The Multi-Augmented Severe Operations Networked Resource Integration Gear is an man-portable tank designed for extreme environmental situations. It is excessively bulky, but rated for all but the most atomic of hazards. The specialized armor is surprisingly weak to conventional weaponry. The exo slot can attach most storage bags on to the suit."
+	desc = "The Multi-Augmented Severe Operations Networked Resource Integration Gear is an man-portable tank designed for extreme environmental situations. Its reinforced frame steadies the wearer and assists with heavy rescues. It is excessively bulky, but rated for all but the most atomic of hazards. The specialized armor is surprisingly weak to conventional weaponry. The exo slot can attach most storage bags on to the suit."
 	icon_state = "hardsuit-ancient"
 	item_state = "anc_hardsuit"
 	tail_state = "atmos"
-	armor = list(MELEE = 50, BULLET = 15, LASER = 15, ENERGY = 45, BOMB = 100, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 15)
+	armor_type = /datum/armor/mason
 	brc_mitigation_bonus = 5  // BLUEMOON ADD
 	slowdown = 2
 	allowed = list(/obj/item/flashlight, /obj/item/tank/internals, /obj/item/storage, /obj/item/construction/rcd, /obj/item/pipe_dispenser)
@@ -883,7 +986,7 @@
 	desc = "The M.A.S.O.N RIG helmet is complimentary to the rest of the armor. It features a very large, high powered flood lamp and robust flash protection."
 	icon_state = "hardsuit0-ancient"
 	item_state = "anc_helm"
-	armor = list(MELEE = 50, BULLET = 15, LASER = 15, ENERGY = 45, BOMB = 100, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 15)
+	armor_type = /datum/armor/mason
 	hardsuit_type = "ancient"
 	brightness_on = 16
 	flash_protect = 5 //We will not be flash by bombs
@@ -953,7 +1056,7 @@
 	item_state = "rig0-soviet"
 	hardsuit_type = "soviet"
 	icon_state = "rig0-soviet"
-	armor = list(MELEE = 40, BULLET = 30, LASER = 30, ENERGY = 15, BOMB = 35, BIO = 100, RAD = 20, FIRE = 50, ACID = 75, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_soviet
 	mutantrace_variation = STYLE_MUZZLE
 
 /obj/item/clothing/suit/space/hardsuit/soviet
@@ -963,7 +1066,7 @@
 	icon_state = "rig-soviet"
 	tail_state = "syndicate-blood" // Этот костюм вообще не используется на самом деле в игре, ну да ладно
 	slowdown = 0.25
-	armor = list(MELEE = 40, BULLET = 30, LASER = 30, ENERGY = 15, BOMB = 35, BIO = 100, RAD = 20, FIRE = 50, ACID = 75, WOUND = 15)
+	armor_type = /datum/armor/hardsuit_soviet
 	brc_mitigation_bonus = 10  // BLUEMOON ADD
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/soviet
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_ALL_TAURIC
@@ -980,7 +1083,7 @@
 	icon_state = "hardsuit-hos"
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/security/hos
 	allowed = null
-	armor = list(MELEE = 30, BULLET = 15, LASER = 30, ENERGY = 10, BOMB = 10, BIO = 100, RAD = 50, FIRE = 100, ACID = 100, WOUND = 20)
+	armor_type = /datum/armor/shielded_suit
 	brc_mitigation_bonus = 5  // BLUEMOON ADD
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 	var/max_charges = 3 //How many charges total the shielding has
@@ -1011,7 +1114,6 @@
 	tail_state = "ert_medical"
 	hardsuit_type = "ert_gmedical"
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/shielded/ctf
-	armor = list(MELEE = 0, BULLET = 30, LASER = 30, ENERGY = 30, BOMB = 50, BIO = 100, RAD = 100, FIRE = 95, ACID = 95, WOUND = 30)
 	brc_mitigation_bonus = 10  // BLUEMOON ADD
 	slowdown = 0
 	max_charges = 5
@@ -1043,7 +1145,6 @@
 	icon_state = "hardsuit0-ert_medical"
 	item_state = "hardsuit0-ert_medical"
 	hardsuit_type = "ert_medical"
-	armor = list(MELEE = 0, BULLET = 30, LASER = 30, ENERGY = 30, BOMB = 50, BIO = 100, RAD = 100, FIRE = 95, ACID = 95, WOUND = 30)
 
 /obj/item/clothing/head/helmet/space/hardsuit/shielded/ctf/red
 	icon_state = "hardsuit0-ert_security"
@@ -1066,7 +1167,7 @@
 	item_state = "syndie_hardsuit"
 	tail_state = "syndicate-blood"
 	hardsuit_type = "syndi"
-	armor = list(MELEE = 40, BULLET = 50, LASER = 30, ENERGY = 15, BOMB = 35, BIO = 100, RAD = 50, FIRE = 100, ACID = 100, WOUND = 30)
+	armor_type = /datum/armor/hardsuit_syndi
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
 	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/melee/transforming/energy/sword/saber, /obj/item/restraints/handcuffs, /obj/item/tank/internals)
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/shielded/syndi
@@ -1084,7 +1185,7 @@
 	icon_state = "hardsuit1-syndi"
 	item_state = "syndie_helm"
 	hardsuit_type = "syndi"
-	armor = list(MELEE = 40, BULLET = 50, LASER = 30, ENERGY = 15, BOMB = 35, BIO = 100, RAD = 50, FIRE = 100, ACID = 100, WOUND = 30)
+	armor_type = /datum/armor/hardsuit_syndi
 
 ///SWAT version
 /obj/item/clothing/suit/space/hardsuit/shielded/swat
@@ -1096,7 +1197,7 @@
 	hardsuit_type = "syndi"
 	max_charges = 4
 	recharge_delay = 15
-	armor = list(MELEE = 80, BULLET = 80, LASER = 50, ENERGY = 50, BOMB = 100, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 50)
+	armor_type = /datum/armor/deathsquad_and_officer
 	brc_mitigation_bonus = 25  // BLUEMOON ADD
 	strip_delay = 130
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
@@ -1109,7 +1210,7 @@
 	icon_state = "deathsquad"
 	item_state = "deathsquad"
 	hardsuit_type = "syndi"
-	armor = list(MELEE = 80, BULLET = 80, LASER = 50, ENERGY = 50, BOMB = 100, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 50)
+	armor_type = /datum/armor/deathsquad_and_officer
 	strip_delay = 130
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
 	actions_types = list()
@@ -1127,7 +1228,7 @@
 	max_heat_protection_temperature = FIRE_SUIT_MAX_TEMP_PROTECT
 	resistance_flags = FIRE_PROOF | LAVA_PROOF
 	heat_protection = HEAD
-	armor = list(melee = 50, bullet = 10, laser = 10, energy = 10, bomb = 50, bio = 100, rad = 50, fire = 100, acid = 100, WOUND = 30)
+	armor_type = /datum/armor/lavaknight
 	brightness_on = 7
 	allowed = list(/obj/item/flashlight, /obj/item/tank/internals, /obj/item/resonator, /obj/item/mining_scanner, /obj/item/t_scanner/adv_mining_scanner, /obj/item/gun/energy/kinetic_accelerator)
 	var/energy_color = "#35FFF0"
@@ -1160,7 +1261,7 @@
 	. = ..()
 	if(!isinhands)
 		var/mutable_appearance/energy_overlay = mutable_appearance(icon_file, "knight_cydonia_overlay", EMISSIVE_LAYER)
-		energy_overlay.plane = EMISSIVE_PLANE
+		SET_PLANE_EXPLICIT(energy_overlay, EMISSIVE_PLANE, src)
 		energy_overlay.color = energy_color
 		. += energy_overlay
 
@@ -1173,7 +1274,7 @@
 	slowdown = 0.25
 	max_heat_protection_temperature = FIRE_SUIT_MAX_TEMP_PROTECT
 	resistance_flags = FIRE_PROOF | LAVA_PROOF
-	armor = list(melee = 50, bullet = 10, laser = 10, energy = 10, bomb = 50, bio = 100, rad = 50, fire = 100, acid = 100, WOUND = 30)
+	armor_type = /datum/armor/lavaknight
 	brc_mitigation_bonus = 5  // BLUEMOON ADD
 	allowed = list(/obj/item/flashlight, /obj/item/tank/internals, /obj/item/storage/bag/ore, /obj/item/pickaxe)
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/lavaknight
@@ -1194,7 +1295,7 @@
 	. = ..()
 	if(!isinhands)
 		var/mutable_appearance/energy_overlay = mutable_appearance(icon_file, "knight_cydonia_overlay", EMISSIVE_LAYER)
-		energy_overlay.plane = EMISSIVE_PLANE
+		SET_PLANE_EXPLICIT(energy_overlay, EMISSIVE_PLANE, src)
 		energy_overlay.color = energy_color
 		. += energy_overlay
 
@@ -1207,7 +1308,7 @@
 		return TRUE
 
 	if(alert("Are you sure you want to recolor your armor stripes?", "Confirm Repaint", "Yes", "No") == "Yes")
-		var/energy_color_input = input(usr,"","Choose Energy Color",energy_color) as color|null
+		var/energy_color_input = tgui_input_color(usr,"","Choose Energy Color",energy_color)
 		if(energy_color_input)
 			energy_color = sanitize_hexcolor(energy_color_input, desired_format=6, include_crunch=1)
 			user.update_inv_wear_suit()

@@ -71,13 +71,15 @@
 //Updates canmove, lying and icons. Could perhaps do with a rename but I can't think of anything to describe it.
 //Robots, animals and brains have their own version so don't worry about them
 /mob/living/proc/update_mobility()
+	if(HAS_TRAIT_FROM(src, TRAIT_MUTE, TIMESTOP_TRAIT)) //нельзя падать, будучи замороженным
+		return
 	var/stat_softcrit = stat == SOFT_CRIT
 	var/stat_conscious = (stat == CONSCIOUS) || stat_softcrit
 
 	var/conscious = !IsUnconscious() && stat_conscious && !HAS_TRAIT(src, TRAIT_DEATHCOMA)
 
 	var/has_arms = get_num_arms()
-	var/has_legs = get_num_legs()
+	var/has_legs = get_num_supporting_limbs()
 	var/ignore_legs = get_leg_ignore()
 	var/stun = IsStun()
 	var/paralyze = IsParalyzed()
@@ -110,6 +112,9 @@
 	if(buckled)
 		if(buckled.buckle_lying != -1)
 			should_be_lying = buckled.buckle_lying
+
+	if(HAS_TRAIT(src, TRAIT_FORCED_STANDING))
+		should_be_lying = FALSE
 
 	if(should_be_lying)
 		set_body_position(LYING_DOWN)
@@ -148,7 +153,7 @@
 	else
 		mobility_flags |= MOBILITY_UI|MOBILITY_PULL
 
-	var/canitem_general = !paralyze && !stun && conscious && !(stat_softcrit) && !chokehold && !restrained && has_arms && !(combat_flags & COMBAT_FLAG_HARD_STAMCRIT)
+	var/canitem_general = !paralyze && !stun && conscious && !(stat_softcrit) && !chokehold && !restrained && has_arms && !HAS_TRAIT(src, TRAIT_HANDS_BLOCKED) && !(combat_flags & COMBAT_FLAG_HARD_STAMCRIT)
 	if(canitem_general)
 		mobility_flags |= (MOBILITY_USE | MOBILITY_PICKUP | MOBILITY_STORAGE | MOBILITY_HOLD)
 	else
@@ -165,7 +170,9 @@
 		mobility_flags &= ~(MOBILITY_USE)
 
 	//Handle update-effects.
-	if(!CHECK_MOBILITY(src, MOBILITY_HOLD))
+	// BLUEMOON EDIT - флаг mesa_no_disarm запрещает выбивание предметов из рук
+	// при потере MOBILITY_HOLD (удар/камень танка Мезы: стан есть, оружие остаётся).
+	if(!CHECK_MOBILITY(src, MOBILITY_HOLD) && !mesa_no_disarm)
 		drop_all_held_items()
 	if(!CHECK_MOBILITY(src, MOBILITY_PULL))
 		if(pulling)
@@ -179,13 +186,20 @@
 
 	//Handle lying down, voluntary or involuntary
 	update_density()
+	var/old_layer = layer
 	if(lying)
 		set_resting(TRUE, TRUE, FALSE)
-		if(layer == initial(layer)) //to avoid special cases like hiding larvas.
+		if(get_unshifted_layer() == initial(layer)) //to avoid special cases like hiding larvas.
 			layer = LYING_MOB_LAYER //so mob lying always appear behind standing mobs
 	else
-		if(layer == LYING_MOB_LAYER)
+		if(get_unshifted_layer() == LYING_MOB_LAYER)
 			layer = initial(layer)
+	if(layer != old_layer)
+		if(isliving(pulledby))
+			var/mob/living/puller = pulledby
+			puller.update_pull_layer(src)
+		if(isliving(pulling))
+			update_pull_layer(pulling)
 	update_transform()
 	lying_prev = lying
 

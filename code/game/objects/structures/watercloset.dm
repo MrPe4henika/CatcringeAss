@@ -466,7 +466,7 @@
 						H.AdjustUnconscious(20)
 						H.AdjustConfused(40 SECONDS)
 						H.Jitter(30)
-						H.emote("real_agony")
+						H.emote("realagony")
 
 			if(H.wear_suit)
 				washgloves = !(H.wear_suit.flags_inv & HIDEGLOVES)
@@ -713,6 +713,21 @@
 		G.use(1)
 		return
 
+	// BLUEMOON ADD START - отмываем использованный бинт до импровизированной марли
+	if(istype(O, /obj/item/trash/gauze))
+		to_chat(user, "<span class='notice'>You start washing [O]...</span>")
+		busy = TRUE
+		if(!do_after(user, 4 SECONDS, src))
+			busy = FALSE
+			return TRUE
+		busy = FALSE
+		var/obj/item/trash/gauze/gauze_to_wash = O
+		user.visible_message("<span class='notice'>[user] washes [gauze_to_wash] using [src], turning it into improvised gauze.</span>", \
+							"<span class='notice'>You wash [gauze_to_wash] using [src], turning it into improvised gauze.</span>")
+		gauze_to_wash.wash_into_improvised(user)
+		return TRUE
+	// BLUEMOON ADD END
+
 	if(istype(O, /obj/item/stack/ore/glass))
 		new /obj/item/stack/sheet/sandblock(loc)
 		to_chat(user, "<span class='notice'>You wet the sand in the sink and form it into a block.</span>")
@@ -892,6 +907,7 @@
 	opacity = 0
 	density = FALSE
 	var/open = FALSE
+	var/interact_side = NONE
 
 /obj/structure/curtain/Initialize()
 	. = ..()
@@ -918,7 +934,9 @@
 
 /obj/structure/curtain/attackby(obj/item/W, mob/user)
 	if (istype(W, /obj/item/toy/crayon))
-		color = input(user,"","Choose Color",color) as color
+		var/new_color = tgui_input_color(user,"","Choose Color",color)
+		if(!isnull(new_color))
+			color = new_color
 	else
 		return ..()
 
@@ -939,6 +957,10 @@
 	return TRUE
 
 /obj/structure/curtain/on_attack_hand(mob/user, act_intent = user.a_intent, unarmed_attack_flags)
+	if(interact_side != NONE && isliving(user))
+		if(!(get_dir(loc, user) & interact_side))
+			to_chat(user, span_notice("Шторку с этой стороны не дёрнуть."))
+			return
 	playsound(loc, 'sound/effects/curtain.ogg', 50, 1)
 	toggle()
 

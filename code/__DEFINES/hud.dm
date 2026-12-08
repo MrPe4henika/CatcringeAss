@@ -9,6 +9,9 @@
 /// Used in show_hud(); Please ensure this is the same as the maximum index.
 #define HUD_VERSIONS 3
 
+// Основа куклы здоровья наги и состояния хвоста хранятся в общем атласе.
+#define NAGA_DOLL_ICON 'icons/mob/naga_healthdoll.dmi'
+
 // Consider these images/atoms as part of the UI/HUD (apart of the appearance_flags)
 /// Used for progress bars and chat messages
 #define APPEARANCE_UI_IGNORE_ALPHA (RESET_COLOR|RESET_TRANSFORM|NO_CLIENT_COLOR|RESET_ALPHA|PIXEL_SCALE)
@@ -36,6 +39,9 @@
 
 // Центр для уи
 #define around_player "CENTER-1,CENTER-1"
+
+/// Картинка 15x15 с центром на тайле CENTER. Тайл якоря - сам CENTER, а не CENTER-7: якорь вне вьюпорта раздувает экран, и плиты рендера съезжают.
+#define ui_fullscreen "CENTER:-224,CENTER:-224"
 
 /proc/ui_hand_position(i, pixel_x = 0, pixel_y = 0) //values based on old hand ui positions (CENTER:-/+16,SOUTH:5)
 	var/x_off = -(!(i % 2))
@@ -98,6 +104,7 @@
 #define ui_palette_scroll_offset(north_offset) ("WEST+1:8,NORTH-[6+north_offset]:28")
 
 //Middle right (status indicators)
+#define ui_swarmer_core "EAST-1:28,CENTER-3:15"
 #define ui_healthdoll "EAST-1:28,CENTER-2:17"
 #define ui_health "EAST-1:28,CENTER-1:19"
 #define ui_internal "EAST-1:28,CENTER+1:21" // RIP, although nobody will remember this, unsmart coders have used this for other stuff. DO NOT REMOVE UNLESS RENAMING OR REPLACING.
@@ -175,6 +182,8 @@
 #define ui_ai_pda_log "BOTTOM:6,RIGHT"
 #define ui_ai_pda_send "BOTTOM+1:6,RIGHT"
 #define ui_ai_language_menu "BOTTOM+1:8,RIGHT-2:30"
+#define ui_ai_floor_indicator "BOTTOM+2:6,RIGHT"
+#define ui_ai_floor_changer "BOTTOM+2:6,RIGHT-1"
 
 #define ui_ai_crew_monitor "BOTTOM:6,CENTER-1"
 #define ui_ai_crew_manifest "BOTTOM:6,CENTER"

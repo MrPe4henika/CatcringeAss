@@ -83,7 +83,7 @@
 		var/candidate_distance = get_dist(candidate, target_turf)
 		if(candidate_distance >= best_distance)
 			continue
-		if(controller.cover_quality(candidate, shooter) != AI_COVER_FULL)
+		if(controller.cover_quality(candidate, shooter) != AI_COVER_FULL || controller.in_death_zone(candidate))
 			continue
 		best = candidate
 		best_distance = candidate_distance
@@ -139,13 +139,15 @@
 		var/turf/tile = get_step(target_turf, direction)
 		if(!tile)
 			continue
-		if(!controller.can_enter_turf(tile) || tile.is_blocked_turf(source_atom = pawn))
+		if(!ai_approach_tile_open(controller, tile))
 			continue
 		var/tile_score = -get_dist(pawn_turf, tile) * 2
 		if(direction & dir_to_pawn)
 			tile_score += 1 //своя сторона цели - меньше крюк
 		if(weaving && direction == dir_to_pawn)
 			tile_score -= 4 //лобовая клетка на линии огня - предпочесть фланг
+		if(controller.in_death_zone(tile))
+			tile_score -= AI_DEATH_ZONE_APPROACH_PENALTY //здесь только что застрелили своего
 		if(!isnull(best_score) && tile_score <= best_score)
 			continue
 		best = tile

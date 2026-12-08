@@ -40,6 +40,13 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 	///Icon file for right inhand overlays
 	var/righthand_file = 'icons/mob/inhands/items_righthand.dmi'
 
+	/// Угол иконки для колющих и режущих анимаций атаки, по часовой от спрайта, смотрящего на восток
+	var/icon_angle = 0
+	/// Файл альтернативной иконки для анимации атаки
+	var/attack_icon
+	/// Стейт альтернативной иконки для анимации атаки
+	var/attack_icon_state
+
 	///Icon file for mob worn overlays.
 	///no var for state because it should *always* be the same as icon_state
 	var/icon/mob_overlay_icon
@@ -180,6 +187,11 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 	//Grinder vars
 	var/list/grind_results //A reagent list containing the reagents this item produces when ground up in a grinder - this can be an empty list to allow for reagent transferring only
 	var/list/juice_results //A reagent list containing blah blah... but when JUICED in a grinder!
+	///If TRUE, the mortar and pestle (and the plumbing grinder) grind this item instead of juicing it, even when it has juice_results.
+	var/prefer_grind = FALSE
+
+	///Path to an atom this item turns into when fed into a recycler. When set, the item is consumed and the atom is spawned instead of any material sheets.
+	var/recycle_result
 
 	/* Our block parry data. Should be set in init, or something if you are using it.
 	 * This won't be accessed without ITEM_CAN_BLOCK or ITEM_CAN_PARRY so do not set it unless you have to to save memory.
@@ -260,7 +272,7 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 
 	updateEmbedding()
 
-	if(GLOB.rpg_loot_items)
+	if(GLOB.rpg_loot_items && !(item_flags & ABSTRACT))
 		AddComponent(/datum/component/fantasy)
 
 	if(sharpness && force > 5) //give sharp objects butchering functionality, for consistency
@@ -312,10 +324,8 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 /obj/item/examine(mob/user) //This might be spammy. Remove?
 	. = ..()
 	var/is_plural = (gender == PLURAL)
-	. += "[is_plural ? "Это вещи" : "Это предмет"] [weight_class_to_text(w_class)] размера."
-
+	var/resistance_text
 	if(resistance_flags)
-		var/resistance_text = ""
 		if(resistance_flags & INDESTRUCTIBLE)
 			resistance_text = "Выгляд[is_plural ? "я" : "и"]т особенно прочным[is_plural ? "и" : ""]. Скорее всего, выдерж[is_plural ? "а" : "и"]т что угодно."
 		else
@@ -331,8 +341,8 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 
 			if(length(resistance_list))
 				resistance_text += "Устойчиво к [english_list(resistance_list)]."
-		if(resistance_text)
-			. += "[is_plural ? "Эти вещи устойчивы" : "Этот предмет устойчив"] к повреждениям. [span_tooltip_fast(resistance_text)]"
+	. += "[is_plural ? "Это вещи" : "Это предмет"] [weight_class_to_text(w_class)] размера\
+	[resistance_text ? ", [is_plural ? "устойчивые" : "устойчивый"] к повреждениям [span_tooltip_fast(resistance_text)]" : ""]."
 
 	if(item_flags & (ITEM_CAN_BLOCK | ITEM_CAN_PARRY))
 		var/datum/block_parry_data/data = return_block_parry_datum(block_parry_data)
@@ -354,7 +364,7 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 			. += "<span class='notice'>[src] выглядит очень ухоженно. Видимо, этот предмет кому-то ценен...</span>"
 	// BLUEMOON ADD END
 
-	if(!user.research_scanner)
+	if(!HAS_TRAIT(user, TRAIT_RESEARCH_SCANNER))
 		return
 
 	// Research prospects, including boostable nodes and point values.
@@ -404,6 +414,8 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 	if(.)
 		return
 	if(!user)
+		return
+	if(ismob(user) && user.GetComponent(/datum/component/virtual_entity) && is_protected_bitrunning_objective(src, user))
 		return
 	if(anchored)
 		return
@@ -469,6 +481,8 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 
 /obj/item/attack_paw(mob/user)
 	if(!user)
+		return
+	if(ismob(user) && user.GetComponent(/datum/component/virtual_entity) && is_protected_bitrunning_objective(src, user))
 		return
 	if(anchored)
 		return
@@ -740,6 +754,7 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 	SEND_SIGNAL(M, COMSIG_ADD_MOOD_EVENT, "eye_stab", /datum/mood_event/eye_stab)
 
 	log_combat(user, M, "attacked", "[src.name]", "(INTENT: [uppertext(user.a_intent)])")
+	SEND_SIGNAL(src, COMSIG_ITEM_MELEE_IMPACT, M, user)
 
 	var/obj/item/organ/eyes/eyes = M.getorganslot(ORGAN_SLOT_EYES)
 	if (!eyes)
@@ -790,7 +805,8 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 
 /obj/item/throw_impact(atom/hit_atom, datum/thrownthing/throwingdatum)
 	if(hit_atom && !QDELETED(hit_atom))
-		SEND_SIGNAL(src, COMSIG_MOVABLE_IMPACT, hit_atom, throwingdatum)
+		if(SEND_SIGNAL(src, COMSIG_MOVABLE_IMPACT, hit_atom, throwingdatum) & COMPONENT_MOVABLE_IMPACT_NEVERMIND)
+			return
 		if(get_temperature() && isliving(hit_atom))
 			var/mob/living/L = hit_atom
 			L.IgniteMob()
@@ -896,6 +912,162 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 
 /obj/item/proc/get_sharpness()
 	return sharpness
+
+/obj/item/proc/animate_attack(atom/movable/attacker, atom/attacked_atom, animation_type)
+	var/list/image_override = list()
+	var/list/animation_override = list()
+	var/used_icon_angle = icon_angle
+	var/list/angle_override = list()
+	SEND_SIGNAL(src, COMSIG_ITEM_ATTACK_ANIMATION, attacker, attacked_atom, animation_type, image_override, animation_override, angle_override)
+	var/image/attack_image = null
+	if(!length(image_override))
+		attack_image = isnull(attack_icon) ? image(icon = src) : image(icon = attack_icon, icon_state = attack_icon_state)
+	else
+		attack_image = image_override[1]
+
+	if(length(animation_override))
+		animation_type = animation_override[1]
+	else if(!animation_type)
+		switch(get_sharpness())
+			if(SHARP_EDGED)
+				animation_type = ATTACK_ANIMATION_SLASH
+			if(SHARP_POINTY)
+				animation_type = ATTACK_ANIMATION_PIERCE
+			else
+				animation_type = ATTACK_ANIMATION_BLUNT
+
+	if(length(angle_override))
+		used_icon_angle = angle_override[1]
+
+	attack_image.plane = attacked_atom.plane + 1
+	attack_image.pixel_w = attacker.base_pixel_x - attacked_atom.base_pixel_x
+	attack_image.pixel_z = attacker.base_pixel_y - attacked_atom.base_pixel_y
+	attack_image.transform *= 0.5
+	attack_image.appearance_flags = APPEARANCE_UI
+
+	var/atom/movable/flick_visual/attack = attacked_atom.flick_overlay_view(attack_image, 1 SECONDS)
+	var/matrix/copy_transform = new(attacker.transform)
+	var/x_sign = 0
+	var/y_sign = 0
+	var/direction = get_dir(attacker, attacked_atom)
+	if(direction & NORTH)
+		y_sign = -1
+	else if(direction & SOUTH)
+		y_sign = 1
+
+	if(direction & EAST)
+		x_sign = -1
+	else if(direction & WEST)
+		x_sign = 1
+
+	if(!direction)
+		y_sign = 1
+		x_sign = 0.25 * (prob(50) ? 1 : -1)
+		direction = SOUTH
+
+	switch(animation_type)
+		if(ATTACK_ANIMATION_BLUNT)
+			attack.pixel_x = 14 * x_sign
+			attack.pixel_y = 12 * y_sign
+			animate(attack, alpha = 175, transform = copy_transform.Scale(0.75), pixel_x = 4 * x_sign, pixel_y = 3 * y_sign, time = 0.2 SECONDS)
+			animate(time = 0.1 SECONDS)
+			animate(alpha = 0, time = 0.1 SECONDS, easing = CIRCULAR_EASING|EASE_OUT)
+
+		if(ATTACK_ANIMATION_PIERCE)
+			var/attack_angle = dir2angle(direction) + rand(-7, 7)
+			var/anim_angle = attack_angle - 90 - used_icon_angle
+			var/angle_mult = 1
+			if(x_sign && y_sign)
+				angle_mult = 1.4
+			attack.pixel_x = 22 * x_sign * angle_mult
+			attack.pixel_y = 18 * y_sign * angle_mult
+			attack.transform = attack.transform.Turn(anim_angle)
+			copy_transform = copy_transform.Turn(anim_angle)
+			animate(
+				attack,
+				pixel_x = (22 * x_sign - 12 * sin(attack_angle)) * angle_mult,
+				pixel_y = (18 * y_sign - 8 * cos(attack_angle)) * angle_mult,
+				time = 0.1 SECONDS,
+				easing = CUBIC_EASING|EASE_IN,
+			)
+			animate(
+				attack,
+				alpha = 175,
+				transform = copy_transform.Scale(0.75),
+				pixel_x = (22 * x_sign + 26 * sin(attack_angle)) * angle_mult,
+				pixel_y = (18 * y_sign + 22 * cos(attack_angle)) * angle_mult,
+				time = 0.3 SECONDS,
+				easing = CUBIC_EASING|EASE_OUT,
+			)
+			animate(
+				alpha = 0,
+				pixel_x = -3 * -(x_sign + sin(attack_angle)),
+				pixel_y = -2 * -(y_sign + cos(attack_angle)),
+				time = 0.1 SECONDS,
+				easing = CIRCULAR_EASING|EASE_OUT
+			)
+
+		if(ATTACK_ANIMATION_SLASH)
+			attack.pixel_x = 18 * x_sign
+			attack.pixel_y = 14 * y_sign
+			var/x_rot_sign = 0
+			var/y_rot_sign = 0
+			var/attack_dir = (prob(50) ? 1 : -1)
+			var/anim_angle = dir2angle(direction) - 90 - used_icon_angle
+
+			if(x_sign)
+				y_rot_sign = attack_dir
+			if(y_sign)
+				x_rot_sign = attack_dir
+
+			if(x_sign > 0 || y_sign < 0)
+				attack_dir *= -1
+
+			var/anim_dir = attack_dir
+			if(x_sign && y_sign)
+				if(attack_dir < 0)
+					x_rot_sign = -x_sign * 1.4
+					y_rot_sign = 0
+				else
+					x_rot_sign = 0
+					y_rot_sign = -y_sign * 1.4
+
+				if((x_sign < 0 && y_sign > 0) || (x_sign > 0 && y_sign < 0))
+					anim_dir *= -1
+
+			attack.pixel_x += 10 * x_rot_sign
+			attack.pixel_y += 8 * y_rot_sign
+			attack.transform = attack.transform.Turn(anim_angle - 45 * anim_dir)
+			copy_transform = copy_transform.Scale(0.75)
+			animate(attack, alpha = 175, time = 0.3 SECONDS, flags = ANIMATION_PARALLEL)
+			animate(time = 0.1 SECONDS)
+			animate(alpha = 0, time = 0.1 SECONDS, easing = CIRCULAR_EASING|EASE_OUT)
+
+			animate(attack, transform = copy_transform.Turn(anim_angle + 45 * anim_dir), time = 0.3 SECONDS, flags = ANIMATION_PARALLEL)
+
+			var/x_return = 10 * -x_rot_sign
+			var/y_return = 8 * -y_rot_sign
+
+			if(!x_rot_sign)
+				x_return = 18 * x_sign
+			if(!y_rot_sign)
+				y_return = 14 * y_sign
+
+			var/angle_mult = 1
+			if(x_sign && y_sign)
+				angle_mult = 1.4
+				if(attack_dir > 0)
+					x_return = 8 * x_sign
+					y_return = 14 * y_sign
+				else
+					x_return = 18 * x_sign
+					y_return = 6 * y_sign
+
+			animate(attack, pixel_x = 4 * x_sign * angle_mult, time = 0.2 SECONDS, easing = CIRCULAR_EASING | EASE_IN, flags = ANIMATION_PARALLEL)
+			animate(pixel_x = x_return, time = 0.2 SECONDS, easing = CIRCULAR_EASING | EASE_OUT)
+
+			animate(attack, pixel_y = 3 * y_sign * angle_mult, time = 0.2 SECONDS, easing = CIRCULAR_EASING | EASE_IN, flags = ANIMATION_PARALLEL)
+			animate(pixel_y = y_return, time = 0.2 SECONDS, easing = CIRCULAR_EASING | EASE_OUT)
 
 /obj/item/proc/can_dismember()
 	return can_dismember
@@ -1159,7 +1331,7 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 			M.update_inv_hands()
 			M.remove_from_hud_screens(src)
 			layer = initial(layer)
-			plane = initial(plane)
+			RESET_PLANE_EXPLICIT(src, destination)
 			appearance_flags &= ~NO_CLIENT_COLOR
 			dropped(M)
 	return ..()
@@ -1232,6 +1404,47 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 		to_chat(user, span_notice("Ты осторожно кладёшь [src] под себя."))
 		return
 	return src
+
+/obj/item/proc/do_drop_animation(atom/moving_from)
+	if(!istype(loc, /turf))
+		return
+
+	if(!istype(moving_from))
+		return
+
+	var/turf/current_turf = get_turf(src)
+	var/direction = get_dir(moving_from, current_turf)
+	var/from_x = moving_from.base_pixel_x
+	var/from_y = moving_from.base_pixel_y
+
+	if(direction & NORTH)
+		from_y -= 32
+	else if(direction & SOUTH)
+		from_y += 32
+	if(direction & EAST)
+		from_x -= 32
+	else if(direction & WEST)
+		from_x += 32
+	if(!direction)
+		from_y += 10
+		from_x += 6 * (prob(50) ? 1 : -1) //6 to the right or left, helps break up the straight upward move
+
+	//We're moving from these coords to our current ones
+	var/old_x = pixel_x
+	var/old_y = pixel_y
+	var/old_alpha = alpha
+	var/matrix/old_transform = transform
+	var/matrix/animation_matrix = new(old_transform)
+	animation_matrix.Turn(pick(-30, 30))
+	animation_matrix.Scale(0.7) // Shrink to start, end up normal sized
+
+	pixel_x = from_x
+	pixel_y = from_y
+	alpha = 0
+	transform = animation_matrix
+
+	animate(src, alpha = old_alpha, pixel_x = old_x, pixel_y = old_y, transform = old_transform, time = 3, easing = CUBIC_EASING)
+
 
 /**
 
@@ -1392,3 +1605,74 @@ GLOBAL_VAR_INIT(embedpocalypse, FALSE) // if true, all items will be able to emb
 /// Special stuff you want to do when an outfit equips this item.
 /obj/item/proc/on_outfit_equip(mob/living/carbon/human/outfit_wearer, visuals_only, item_slot)
 	return
+
+/obj/item/ammo_box/magazine/m9mm
+	parent_type = /obj/item/ammo_box/magazine/uzim9mm
+
+/obj/item/boulder
+	parent_type = /obj/item/stack/ore/iron
+	name = "boulder"
+	icon = 'icons/obj/mining.dmi'
+	icon_state = "boulder_large"
+	item_state = "boulder_large"
+
+/obj/item/clothing/gloves/latex
+	parent_type = /obj/item/clothing/gloves/color/latex
+
+/obj/item/food/cake/birthday
+	parent_type = /obj/item/reagent_containers/food/snacks/store/cake/birthday
+
+/obj/item/food/grown/banana/bunch
+	parent_type = /obj/item/reagent_containers/food/snacks/grown/banana
+
+/obj/item/food/grown/watermelon
+	parent_type = /obj/item/reagent_containers/food/snacks/grown/watermelon
+
+/obj/item/food/pizza/margherita
+	parent_type = /obj/item/reagent_containers/food/snacks/pizza/margherita
+
+/obj/item/gun/ballistic/rifle/boltaction
+	parent_type = /obj/item/gun/ballistic/shotgun/boltaction
+
+MAPPING_DIRECTIONAL_HELPERS(/obj/item/radio/intercom, 27)
+MAPPING_DIRECTIONAL_HELPERS(/obj/item/radio/intercom/command, 27)
+
+/obj/item/reagent_containers/cup/glass/coffee
+	parent_type = /obj/item/reagent_containers/food/drinks/coffee
+
+/obj/item/reagent_containers/cup/glass/drinkingglass/filled/pina_colada
+	parent_type = /obj/item/reagent_containers/food/drinks/drinkingglass/filled
+	name = "pina colada"
+	list_reagents = list(/datum/reagent/consumable/ethanol/pina_colada = 50)
+
+/obj/item/secateurs
+	parent_type = /obj/item/cultivator
+
+/obj/item/stack/cannonball/four
+
+/obj/item/stack/package_wrap
+	parent_type = /obj/item/stack/wrapping_paper
+
+/obj/item/stack/sheet/iron
+	parent_type = /obj/item/stack/sheet/metal
+
+/obj/item/stack/sheet/iron/fifty
+	parent_type = /obj/item/stack/sheet/metal/fifty
+
+/obj/item/storage/backpack/duffelbag/syndie/c4
+
+/obj/item/storage/belt/security/full
+
+/obj/item/storage/belt/security/webbing
+
+/obj/item/tank/internals/plasma/full
+
+/obj/item/toy/plush/moth
+
+/obj/item/clothing/neck/beads
+
+/obj/structure/closet/secure_closet/bar/lavaland_bartender_clothes/PopulateContents()
+	new /obj/item/clothing/neck/beads(src)
+	new /obj/item/clothing/glasses/sunglasses/reagent(src)
+	new /obj/item/clothing/suit/toggle/jacket/hawaiian(src)
+	new /obj/item/clothing/shoes/sandal(src)

@@ -1,3 +1,43 @@
+// Раньше оно было проками проверки и топиками отдельно для униформы, отдельно для перчаток,
+// отдельно для возможных будущих айтемов других слотов, что могли бы держать аксессуры. Сейчас унифицировано.
+/obj/item/clothing/proc/accessories_examine(mob/user)
+	if(!length(accessories_attached))
+		return ""
+	var/legacy_chat = user?.client?.use_legacy_chat
+	var/list/accessory_icons = list()
+	for(var/obj/item/clothing/accessory/accessory in accessories_attached)
+		var/secondary_link = legacy_chat ? "" : " data-secondary-href='?src=[REF(src)];remove_accessory=[REF(accessory)]'"
+		var/accessory_icon = replacetext(icon2html(accessory, user), "<img ", "<img style='height: 1.5em; min-height: 24px; width: auto;' ")
+		accessory_icons += "<a href='?src=[REF(src)];examine_accessory=[REF(accessory)]'[secondary_link]>[span_tooltip(html_encode(accessory.name), accessory_icon, "", "", "")]</a>"
+	var/hint = legacy_chat ? "ЛКМ по иконке – осмотреть, Alt-клик по одежде – снять аксессуар" : "ЛКМ по иконке – осмотреть, ПКМ – снять"
+	return span_notice("Вы видите [span_tooltip_warning(hint, "<u>аксессуары</u>")]: [accessory_icons.Join(" ")]")
+
+/obj/item/clothing/proc/accessories_topic(mob/user, list/href_list)
+	if(!href_list["examine_accessory"] && !href_list["remove_accessory"])
+		return FALSE
+	if(!user?.client)
+		return TRUE
+	if(href_list["examine_accessory"])
+		// Looking needs sight, not the ability to reach or manipulate the clothing.
+		if(!isobserver(user))
+			if(user.stat != CONSCIOUS || user.is_blind())
+				return TRUE
+			var/list/visible_atoms = view(user.client.view, user)
+			if(!(src in visible_atoms) && !(loc in visible_atoms))
+				return TRUE
+	else if(!isliving(user) || !user.canUseTopic(src, BE_CLOSE, ismonkey(user), TRUE, FALSE) || !can_use(user))
+		return TRUE
+	var/accessory_ref = href_list["examine_accessory"] || href_list["remove_accessory"]
+	var/obj/item/clothing/accessory/accessory = locate(accessory_ref) in accessories_attached
+	if(!istype(accessory))
+		to_chat(user, span_warning("Этот аксессуар уже не прикреплён."))
+		return TRUE
+	if(href_list["examine_accessory"])
+		user.examinate(accessory)
+	else
+		remove_accessory(accessory, user)
+	return TRUE
+
 /obj/item/clothing/accessory //Ties moved to neck slot items, but as there are still things like medals and armbands, this accessory system is being kept as-is
 	name = "Accessory"
 	desc = "Something has gone wrong!"
@@ -55,13 +95,9 @@
 	layer = NECK_LAYER
 	plane = FLOAT_PLANE
 
-	if (islist(cloth.armor) || isnull(cloth.armor)) 										// This proc can run before /obj/Initialize has run for cloth and src,
-		cloth.armor = getArmor(arglist(cloth.armor))	// we have to check that the armor list has been transformed into a datum before we try to call a proc on it
-																					// This is safe to do as /obj/Initialize only handles setting up the datum if actually needed.
-	if (islist(armor) || isnull(armor))
-		armor = getArmor(arglist(armor))
-
-	cloth.armor = cloth.armor.attachArmor(armor)
+	cloth.initialize_armor()
+	initialize_armor()
+	cloth.normal_set_armor(cloth.armor.attachArmor(armor))
 
 	if(isliving(user))
 		on_uniform_equip(cloth, user)
@@ -73,7 +109,7 @@
 		TakeComponent(detached_pockets)
 
 	if(cloth.armor && armor)
-		cloth.armor = cloth.armor.detachArmor(armor)
+		cloth.normal_set_armor(cloth.armor.detachArmor(armor))
 	//SANDSTORM EDIT
 	current_uniform = null
 	//SANDSTORM EDIT END
@@ -134,14 +170,14 @@
 	if(istype(user) && user.canUseTopic(src, BE_CLOSE, ismonkey(user)))
 		if(initial(above_suit))
 			above_suit = !above_suit
-			to_chat(user, "[src] will be worn [above_suit ? "above" : "below"] your suit.")
+			to_chat(user, "[src] будет носиться [above_suit ? "над" : "под"] вашим костюмом.")
 			return TRUE
 
 /obj/item/clothing/accessory/examine(mob/user)
 	. = ..()
-	. += "<span class='notice'>\The [src] can be attached to [istype(src, /obj/item/clothing/accessory/ring) ? "gloves" : "a uniform"]. Alt-click to remove it once attached.</span>"
+	. += span_notice("Можно прикрепить к [istype(src, /obj/item/clothing/accessory/ring) ? "перчаткам" : "униформе"].")
 	if(initial(above_suit))
-		. += "<span class='notice'>\The [src] can be worn above or below your suit. Ctrl-click to toggle.</span>"
+		. += span_notice("\The [src] можно [span_tooltip_warning("Ctrl-клик для переключения", "носить")] над или под костюмом.")
 
 //////////////
 //Waistcoats//
@@ -533,7 +569,7 @@
 /obj/item/clothing/accessory/medal/gold/captain/family
 	name = "old medal of captaincy"
 	desc = "A rustic badge pure gold, has been through hell and back by the looks, the syndcate have been after these by the looks of it for generations..."
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 0, ACID = 10) //Pure gold
+	armor_type = /datum/armor/family
 	custom_materials = list(/datum/material/gold=2000)
 	icon_state = "gold_c"
 
@@ -547,7 +583,7 @@
 	desc = "An eccentric medal made of plasma."
 	icon_state = "plasma"
 	medaltype = "medal-plasma"
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = -10, ACID = 0) //It's made of plasma. Of course it's flammable.
+	armor_type = /datum/armor/accessorie_plasma
 	custom_materials = list(/datum/material/plasma=1000)
 
 /obj/item/clothing/accessory/medal/plasma/temperature_expose(datum/gas_mixture/air, exposed_temperature, exposed_volume)
@@ -560,6 +596,12 @@
 	name = "nobel sciences award"
 	desc = "A plasma medal which represents significant contributions to the field of science or engineering."
 	icon_state = "plasma_b"
+
+/obj/item/clothing/accessory/medal/pawlicker
+	name = "Paw medal"
+	desc = "За любовь к лапам"
+	icon_state = "paw"
+	medaltype = "medal"
 
 ////////////
 //Armbands//
@@ -669,7 +711,7 @@
 	name = "bone talisman"
 	desc = "A hunter's talisman, some say the old gods smile on those who wear it."
 	icon_state = "talisman"
-	armor = list(MELEE = 5, BULLET = 5, LASER = 0, ENERGY = 0, BOMB = 10, BIO = 20, RAD = 5, FIRE = 0, ACID = 25)
+	armor_type = /datum/armor/skullcodpiece_and_talisman
 	restricted_accessory = TRUE // BLUEMOON EDIT - изменение аксессуаров
 
 /obj/item/clothing/accessory/skullcodpiece
@@ -677,7 +719,7 @@
 	desc = "A skull shaped ornament, intended to protect the important things in life."
 	icon_state = "skull"
 	above_suit = TRUE
-	armor = list(MELEE = 5, BULLET = 5, LASER = 0, ENERGY = 0, BOMB = 10, BIO = 20, RAD = 5, FIRE = 0, ACID = 25)
+	armor_type = /datum/armor/skullcodpiece_and_talisman
 	restricted_accessory = TRUE // BLUEMOON EDIT - изменение аксессуаров
 
 /obj/item/clothing/accessory/skullcodpiece/fake
@@ -685,7 +727,7 @@
 	desc = "A plastic ornament, intended to protect the important things in life. It's not very good at it."
 	icon_state = "skull"
 	above_suit = TRUE
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 0, ACID = 0)
+	armor_type = /datum/armor/none
 	restricted_accessory = TRUE // BLUEMOON EDIT - изменение аксессуаров
 
 /////////////////////
@@ -696,7 +738,7 @@
 	name = "protective padding"
 	desc = "A soft padding meant to cushion the wearer from melee harm."
 	icon_state = "padding"
-	armor = list(MELEE = 10, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 5, BIO = 0, RAD = 0, FIRE = -20, ACID = 45) // BLUEMOON CHANGE нёрф защиты в два раза
+	armor_type = /datum/armor/padding // BLUEMOON CHANGE нёрф защиты в два раза
 	flags_inv = HIDEACCESSORY //hidden from indiscrete mob examines.
 	restricted_accessory = TRUE // BLUEMOON EDIT - изменение аксессуаров
 
@@ -704,7 +746,7 @@
 	name = "kevlar padding"
 	desc = "A layered kevlar padding meant to cushion the wearer from ballistic harm."
 	icon_state = "padding"
-	armor = list(MELEE = 0, BULLET = 10, LASER = 0, ENERGY = 0, BOMB = 10, BIO = 0, RAD = 0, FIRE = 0, ACID = 25) // BLUEMOON CHANGE нёрф защиты в два раза
+	armor_type = /datum/armor/kevlar // BLUEMOON CHANGE нёрф защиты в два раза
 	flags_inv = HIDEACCESSORY
 	restricted_accessory = TRUE // BLUEMOON EDIT - изменение аксессуаров
 
@@ -712,7 +754,7 @@
 	name = "ablative padding"
 	desc = "A thin ultra-refractory composite padding meant to cushion the wearer from energy lasers harm."
 	icon_state = "plastics"
-	armor = list(MELEE = 5, BULLET = 0, LASER = 10, ENERGY = 10, BOMB = 0, BIO = 0, RAD = 0, FIRE = 20, ACID = -40) // BLUEMOON CHANGE нёрф защиты в два раза
+	armor_type = /datum/armor/plastics // BLUEMOON CHANGE нёрф защиты в два раза
 	flags_inv = HIDEACCESSORY
 	restricted_accessory = TRUE // BLUEMOON EDIT - изменение аксессуаров
 

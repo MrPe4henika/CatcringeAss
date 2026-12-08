@@ -5,12 +5,12 @@
 
 /datum/brain_trauma
 	var/name = "Brain Trauma"
-	var/desc = "A trauma caused by brain damage, which causes issues to the patient."
-	var/scan_desc = "generic brain trauma" //description when detected by a health scanner
+	var/desc = "Травма, вызванная повреждением мозга и приводящая к проблемам у пациента."
+	var/scan_desc = "общая мозговая травма" //description when detected by a health scanner
 	var/mob/living/carbon/owner //the poor bastard
 	var/obj/item/organ/brain/brain //the poor bastard's brain
-	var/gain_text = "<span class='notice'>You feel traumatized.</span>"
-	var/lose_text = "<span class='notice'>You no longer feel traumatized.</span>"
+	var/gain_text = "<span class='notice'>Вы чувствуете себя травмированно.</span>"
+	var/lose_text = "<span class='notice'>Вы больше не чувствуете себя травмированно.</span>"
 	var/can_gain = TRUE
 	var/random_gain = TRUE //can this be gained through random traumas?
 	var/resilience = TRAUMA_RESILIENCE_BASIC //how hard is this to cure?
@@ -54,6 +54,10 @@
 //Called when hearing a spoken message
 /datum/brain_trauma/proc/handle_hearing(datum/source, list/hearing_args)
 	UnregisterSignal(owner, COMSIG_MOVABLE_HEAR)
+
+/// Только правки текста услышанного, без последствий: их получает и речь галлюцинаций.
+/datum/brain_trauma/proc/mark_heard_text(list/hearing_args)
+	return
 
 //Called when speaking
 /datum/brain_trauma/proc/handle_speech(datum/source, list/speech_args)

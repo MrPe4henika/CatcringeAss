@@ -26,6 +26,7 @@
 	var/shoes_type = null
 	/// What type of MOD the unit starts with when spawned.
 	var/mod_type = null
+	var/pending_suit_choice = FALSE
 	/// What type of additional item the unit starts with when spawned.
 	var/storage_type = null
 
@@ -63,6 +64,7 @@
 	suit_type = /obj/item/clothing/suit/space/eva
 	helmet_type = /obj/item/clothing/head/helmet/space/eva
 	mask_type = /obj/item/clothing/mask/breath
+	mod_type = /obj/item/mod/control/pre_equipped
 
 /obj/machinery/suit_storage_unit/captain
 	suit_type = /obj/item/clothing/suit/space/hardsuit/captain
@@ -232,6 +234,7 @@
 		shoes = new shoes_type(src)
 	if(mod_type)
 		mod = new mod_type(src)
+	pending_suit_choice = suit && mod
 	if(storage_type)
 		storage = new storage_type(src)
 	update_icon()
@@ -290,7 +293,16 @@
 		dump_contents()
 	update_icon()
 
+// SSU FIX v2: randomize the unclaimed suit before content ejection.
+// open_machine(drop = TRUE) calls dropContents() before dump_contents(), so the
+// initial suit choice must be resolved here while both objects are still inside.
+// Normal player selections have already cleared pending_suit_choice.
+/obj/machinery/suit_storage_unit/dropContents(list/subset = null)
+	resolve_suit_choice_for_release()
+	return ..(subset)
+
 /obj/machinery/suit_storage_unit/proc/dump_contents()
+	resolve_suit_choice_for_release()
 	dropContents()
 	helmet = null
 	suit = null
@@ -349,9 +361,38 @@
 		new /obj/item/stack/sheet/metal(loc, 2)
 	qdel(src)
 
+// For a forced release without an earlier choice, leave exactly ONE suit.
+// When both are available MOD and hardsuit each have a 50% chance.
+// If another code path already removed one option, preserve the remaining one.
+/obj/machinery/suit_storage_unit/proc/resolve_suit_choice_for_release()
+	if(!pending_suit_choice)
+		return FALSE
+	if(suit && mod)
+		return resolve_suit_choice(prob(50))
+	return resolve_suit_choice(!suit)
+
+/obj/machinery/suit_storage_unit/proc/resolve_suit_choice(use_mod = TRUE)
+	if(!pending_suit_choice)
+		return FALSE
+	pending_suit_choice = FALSE
+	if(use_mod)
+		QDEL_NULL(suit)
+	else
+		QDEL_NULL(mod)
+	return TRUE
+
+/obj/machinery/suit_storage_unit/proc/choice_type_of_suit(mob/living/user)
+	var/user_choice = tgui_input_list(user, "Выберите тип скафандра:", "МОД или Обычный скафандр", list("MODsuit", "Hardsuit"))
+	if(!user_choice || QDELETED(src) || !user.canUseTopic(src, BE_CLOSE))
+		return FALSE
+	return resolve_suit_choice(user_choice == "MODsuit")
+
 /obj/machinery/suit_storage_unit/interact(mob/living/user)
 	var/static/list/items
-
+	if(pending_suit_choice)
+		var/choice_confirm = choice_type_of_suit(user)
+		if(!choice_confirm)
+			return
 	if (!items)
 		items = list(
 			"suit" = create_silhouette_of(/obj/item/clothing/suit/space/eva),
@@ -419,6 +460,7 @@
 			else
 				if (occupant)
 					var/mob/living/mob_occupant = occupant
+					playsound(src, 'sound/machines/microwave/microwave-end.ogg', 50)
 					to_chat(mob_occupant, span_userdanger("[capitalize(src.name)] confines grow warm, then hot, then scorching. You're being burned [!mob_occupant.stat ? "alive" : "away"]!"))
 				cook()
 		if ("lock", "unlock")
@@ -633,6 +675,21 @@
 	else
 		open_machine()
 		dump_contents()
+
+/obj/machinery/suit_storage_unit/Exited(atom/movable/gone, atom/newloc)
+	. = ..()
+	if(gone == suit)
+		suit = null
+	else if(gone == helmet)
+		helmet = null
+	else if(gone == mask)
+		mask = null
+	else if(gone == shoes)
+		shoes = null
+	else if(gone == mod)
+		mod = null
+	else if(gone == storage)
+		storage = null
 
 /obj/machinery/suit_storage_unit/proc/resist_open(mob/user)
 	if(!state_open && occupant && (user in src) && user.stat == CONSCIOUS) // Check they're still here.

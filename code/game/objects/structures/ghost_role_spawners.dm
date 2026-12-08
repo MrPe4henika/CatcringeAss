@@ -896,10 +896,6 @@ GLOBAL_LIST_EMPTY(ashwalker_spawns)
 	var/endings = strings(PIRATE_NAMES_FILE, "endings")
 	return "[rank] [pick(beggings)] [pick(endings)]"
 
-/obj/effect/mob_spawn/human/pirate/Destroy()
-	new/obj/structure/showcase/machinery/oldpod/used(drop_location())
-	return ..()
-
 /obj/effect/mob_spawn/human/pirate/captain
 	rank = "Captain"
 	outfit = /datum/outfit/pirate/space/captain
@@ -1014,7 +1010,7 @@ GLOBAL_LIST_EMPTY(ashwalker_spawns)
 /obj/effect/mob_spawn/human/ghostcafe/special(mob/living/carbon/human/new_spawn)
 	. = ..()
 	if(new_spawn.client)
-		new_spawn.client.prefs.copy_to(new_spawn)
+		new_spawn.client.prefs.copy_to(new_spawn, initial_spawn = TRUE)
 		var/datum/antagonist/ghost_role/ghost_cafe/GC = new_spawn.mind?.has_antag_datum(/datum/antagonist/ghost_role/ghost_cafe)
 		GC.adittonal_allowed_area = get_area(src)
 		GC.adittonal_allowed_area = GC.adittonal_allowed_area.type
@@ -1114,6 +1110,10 @@ GLOBAL_LIST_EMPTY(ashwalker_spawns)
 
 	antagonist_type = /datum/antagonist/ghost_role/tarkov
 	category = "offstation"
+
+/obj/effect/mob_spawn/human/tarkon/special(mob/living/new_spawn)
+	. = ..()
+	econ_offstation_income_hint(new_spawn, ACCOUNT_TAR)
 
 /datum/outfit/tarkoff
 	name = "Default Port Tarkov Outfit"
@@ -1447,6 +1447,7 @@ GLOBAL_LIST_EMPTY(ashwalker_spawns)
 /obj/effect/mob_spawn/human/ds2/syndicate/special(mob/living/carbon/human/new_spawn)
 	. = ..()
 	new_spawn.grant_language(/datum/language/codespeak, source = LANGUAGE_MIND)
+	econ_offstation_income_hint(new_spawn, ACCOUNT_DS)
 
 	var/obj/item/implant/anchor/ghost_anchor = new
 	ghost_anchor.implant(new_spawn, null, TRUE)
@@ -1454,6 +1455,7 @@ GLOBAL_LIST_EMPTY(ashwalker_spawns)
 /obj/effect/mob_spawn/human/ds2/syndicate_command/special(mob/living/carbon/human/new_spawn)
 	. = ..()
 	new_spawn.grant_language(/datum/language/codespeak, source = LANGUAGE_MIND)
+	econ_offstation_income_hint(new_spawn, ACCOUNT_DS)
 
 	var/obj/item/implant/anchor/ghost_anchor = new
 	ghost_anchor.implant(new_spawn, null, TRUE)
@@ -1528,7 +1530,7 @@ GLOBAL_LIST_EMPTY(ashwalker_spawns)
 	ears = /obj/item/radio/headset/ds2
 	back = /obj/item/storage/backpack/duffelbag/syndie/backpack
 	backpack_contents = list(
-		/obj/item/storage/box/survival = 1,
+		/obj/item/storage/box/survival/syndie = 1,
 		/obj/item/crowbar/red = 1,
 		)
 	id = /obj/item/card/id/syndicate/advanced/ds
@@ -1552,7 +1554,7 @@ GLOBAL_LIST_EMPTY(ashwalker_spawns)
 	head = /obj/item/clothing/head/soft/sec/syndicate
 	back = /obj/item/storage/backpack/duffelbag/syndie/backpack/eng
 	backpack_contents = list(
-		/obj/item/storage/box/survival = 1,
+		/obj/item/storage/box/survival/syndie = 1,
 		)
 	l_pocket = /obj/item/storage/bag/material
 	r_pocket = /obj/item/storage/bag/construction
@@ -1582,7 +1584,7 @@ GLOBAL_LIST_EMPTY(ashwalker_spawns)
 	id = /obj/item/card/id/syndicate/advanced/ds/stationmed
 	id_trim = /datum/id_trim/syndicom/ds2/medicalofficer
 	backpack_contents = list(
-		/obj/item/storage/box/survival = 1,
+		/obj/item/storage/box/survival/syndie = 1,
 		/obj/item/crowbar/red = 1,
 		/obj/item/storage/firstaid/tactical = 1,
 		)
@@ -1613,7 +1615,7 @@ GLOBAL_LIST_EMPTY(ashwalker_spawns)
 	ears = /obj/item/radio/headset/ds2/command
 	back = /obj/item/storage/backpack/duffelbag/syndie/backpack/com
 	backpack_contents = list(
-		/obj/item/storage/box/survival = 1,
+		/obj/item/storage/box/survival/syndie = 1,
 		/obj/item/crowbar/red = 1,
 		/obj/item/lighter/gonzofist = 1)
 	id = /obj/item/card/id/syndicate/advanced/ds/gold/command

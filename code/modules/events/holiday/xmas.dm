@@ -33,11 +33,12 @@
 	return ..()
 
 /obj/item/clothing/head/festive
+	armor_type = /datum/armor/none
 	name = "festive paper hat"
 	icon_state = "xmashat"
 	desc = "A crappy paper hat that you are REQUIRED to wear."
 	flags_inv = 0
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0,ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 0, ACID = 0)
+
 
 /obj/effect/landmark/xmastree
 	name = "christmas tree spawner"
@@ -47,9 +48,9 @@
 
 /obj/effect/landmark/xmastree/Initialize(mapload)
 	..()
-	if((FESTIVE_SEASON in SSholidays.holidays) && festive_tree)
+	if(((NEW_YEAR in SSholidays.holidays) && christmas_tree) || ((CHRISTMAS in SSholidays.holidays)  && christmas_tree))
 		new christmas_tree(get_turf(src))
-	else if(((NEW_YEAR in SSholidays.holidays) && christmas_tree) || ((CHRISTMAS in SSholidays.holidays)  && christmas_tree))
+	else if((FESTIVE_SEASON in SSholidays.holidays) && festive_tree)
 		new festive_tree(get_turf(src))
 	return INITIALIZE_HINT_QDEL
 

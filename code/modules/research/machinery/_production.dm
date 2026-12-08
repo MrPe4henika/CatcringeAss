@@ -17,7 +17,7 @@
 	var/department_tag = "Unidentified"			//used for material distribution among other things.
 	var/datum/techweb/stored_research
 	var/datum/techweb/host_research
-	var/network_id = RND_NETWORK_AUTO			//AUTO: станция — science_tech, иначе — персональная изолированная сеть
+	var/network_id = RND_NETWORK_AUTO			//AUTO: станция — science_tech, иначе — сеть сервера рядом, без него персональная изолированная
 	var/techweb_type = /datum/techweb/isolated	//Тип техвеба нестанционной сети
 	var/last_design_count = 0	// Хранит предшествующее синхронизации количество доступных дизайнов
 
@@ -87,13 +87,11 @@
 		return TRUE
 //BLUEMOON ADD END
 
-/obj/machinery/rnd/production/examine(mob/user)
-	. = ..()
+/obj/machinery/rnd/production/examine_display_content(mob/user)
 	var/datum/component/remote_materials/materials = GetComponent(/datum/component/remote_materials)
-	if(in_range(user, src) || isobserver(user))
-		. += "<span class='notice'>Статус-дисплей сообщает: \n\
-		- Хранится до <b>[materials.local_size]</b> m/u локально.\n\
-		- Затраты материалов: <b>[print_cost_coeff*100]%</b>.</span>"
+	. += "\
+	- Хранится до <b>[materials.local_size]</b> m/u локально.\n\
+	- Затраты материалов: <b>[print_cost_coeff*100]%</b>.</span>"
 
 //we eject the materials upon deconstruction.
 /obj/machinery/rnd/production/on_deconstruction()
@@ -360,7 +358,7 @@
 		manips++
 	print_cost_coeff = STANDARD_PART_LEVEL_LATHE_COEFFICIENT(total_manip_rating / (manips? manips : 1))
 
-/obj/machinery/rnd/production/proc/do_print(path, amount, list/matlist, notify_admins, mob/user)
+/obj/machinery/rnd/production/proc/do_print(path, amount, list/matlist, notify_admins, mob/user, datum/design/design)
 	if(notify_admins)
 		message_admins("[ADMIN_LOOKUPFLW(user)] has built [amount] of [path] at a [src]([type]).")
 	for(var/i in 1 to amount)
@@ -368,6 +366,7 @@
 		if(efficient_with(O.type))
 			O.set_custom_materials(matlist)
 			O.rnd_crafted(src)
+		econ_mark_station_made(O, design?.materials)
 	playsound(src, 'sound/machines/prod_done.ogg', 50)
 	SSblackbox.record_feedback("nested tally", "item_printed", amount, list("[type]", "[path]"))
 	investigate_log("[key_name(user)] built [amount] of [path] at [src]([type]).", INVESTIGATE_RESEARCH)
@@ -396,7 +395,8 @@
 		return FALSE
 	if(istext(amount))
 		amount = text2num(amount)
-	if(amount <= 0)
+	amount = round(amount)
+	if(!(amount > 0))
 		amount = 1
 	if(amount > max_build_amount)
 		if(COOLDOWN_FINISHED(src, cooldown_say))
@@ -465,7 +465,7 @@
 		flick(production_animation, src)
 	var/timecoeff = D.lathe_time_factor * print_cost_coeff
 	addtimer(CALLBACK(src, PROC_REF(reset_busy)), (20 * timecoeff * amount) ** 0.5)
-	addtimer(CALLBACK(src, PROC_REF(do_print), D.build_path, amount, efficient_mats, D.dangerous_construction, usr), (20 * timecoeff * amount) ** lathe_prod_time)
+	addtimer(CALLBACK(src, PROC_REF(do_print), D.build_path, amount, efficient_mats, D.dangerous_construction, usr, D), (20 * timecoeff * amount) ** lathe_prod_time)
 	playsound(src, 'sound/machines/prod.ogg', 50)
 	return TRUE
 

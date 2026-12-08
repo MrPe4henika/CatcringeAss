@@ -2,6 +2,7 @@
 /mob/living/proc/run_armor_check(def_zone = null, attack_flag = MELEE, absorb_text = "Your armor absorbs the blow!", soften_text = "Your armor softens the blow!", armour_penetration, penetrated_text = "Your armor was penetrated!", silent=FALSE)
 	var/armor = getarmor(def_zone, attack_flag)
 
+/*
 	// BLUEMOON ADD START - characters_size_changes - броня хуже работает на персонажей большого размера
 	var/user_size_armor_reduction = get_size(src)
 	if(user_size_armor_reduction > 1)
@@ -9,6 +10,15 @@
 			if(!HAS_TRAIT(src, TRAIT_BLUEMOON_DEVOURER) && mob_weight > MOB_WEIGHT_LIGHT) // у пожирателей и лёгких уже дебаф к ХП, для них исключение
 				user_size_armor_reduction = min(user_size_armor_reduction, 1.75) // Смайли сказал, что убирать всю броню слишком жёстко, потому работает 25% от изначальной брони, если размер более 175%
 				armor = armor * (2 - user_size_armor_reduction) // За каждый % увеличения размера, броня работает на % хуже. Вплоть до того, что персонажи с размером +175% получают только 25% брони. Сделано для компенсации факта, что от увеличения размера уже повышается ХП, которое сродни наличию брони
+	// BLUEMOON ADD END
+*/
+// BLUEMOON ADD START - characters_size_changes - броня хуже работает на персонажей большого размера
+	var/user_size_armor_reduction = get_size(src)
+
+	if(user_size_armor_reduction > 1)
+		if(attack_flag in list(MELEE, BULLET, LASER))
+			if(!HAS_TRAIT(src, TRAIT_BLUEMOON_DEVOURER) && mob_weight > MOB_WEIGHT_LIGHT)
+				armor = armor * (1 - (0.09 * (user_size_armor_reduction - 1)))
 	// BLUEMOON ADD END
 
 	if(silent)
@@ -78,6 +88,8 @@
 			CRASH("Invalid rediretion mode [redirection_mode]")
 
 /mob/living/bullet_act(obj/item/projectile/P, def_zone, piercing_hit = FALSE)
+	// Родитель /atom не вызывается (он зовёт on_hit), поэтому его сигнал шлём здесь, до блоков и урона.
+	SEND_SIGNAL(src, COMSIG_ATOM_BULLET_ACT, P, def_zone)
 	var/totaldamage = P.damage
 	var/final_percent = 0
 	if(P.original != src || P.firer != src)
@@ -94,6 +106,7 @@
 			return BULLET_ACT_BLOCK
 		totaldamage = block_calculate_resultant_damage(totaldamage, returnlist)
 
+	SEND_SIGNAL(src, COMSIG_LIVING_HIT_BY_PROJECTILE, P, def_zone)
 	var/armor = run_armor_check(def_zone, P.flag, null, null, P.armour_penetration, null)
 
 	// BLUEMOON ADD START - больших и тяжёлых существ проблематично нормально оглушить
@@ -104,6 +117,11 @@
 
 	if(P.damage_type == STAMINA && HAS_TRAIT(src, TRAIT_DISABLER_RESISTANCE))
 		totaldamage = -totaldamage
+
+	var/pain_emote_source
+	if(iscarbon(src) && P.damage_type == STAMINA)
+		pain_emote_source = REF(P)
+		ADD_TRAIT(src, TRAIT_SUPPRESS_PAIN_EMOTES, pain_emote_source)
 
 	if(!P.nodamage)
 		// BLUEMOON ADD START - GAMMA two-bucket damage formula with randomization
@@ -215,7 +233,9 @@
 		final_percent += armor_block_portion + brc_block_portion
 		// BLUEMOON EDIT END
 
-	return P.on_hit(src, final_percent, def_zone) ? BULLET_ACT_HIT : BULLET_ACT_BLOCK
+	. = P.on_hit(src, final_percent, def_zone) ? BULLET_ACT_HIT : BULLET_ACT_BLOCK
+	if(pain_emote_source)
+		REMOVE_TRAIT(src, TRAIT_SUPPRESS_PAIN_EMOTES, pain_emote_source)
 
 
 /mob/living/proc/check_projectile_dismemberment(obj/item/projectile/P, def_zone)
@@ -230,6 +250,8 @@
 				return FALSE
 
 /mob/living/hitby(atom/movable/AM, skipcatch, hitpush = TRUE, blocked = FALSE, datum/thrownthing/throwingdatum)
+	if(HAS_TRAIT(src, TRAIT_NO_THROW_HITPUSH))
+		hitpush = FALSE
 	var/zone = ran_zone(BODY_ZONE_CHEST, 65)//Hits a random part of the body, geared towards the chest
 	if(!isitem(AM))
 		// Filled with made up numbers for non-items.
@@ -714,5 +736,6 @@
 /mob/living/proc/set_last_attacker(mob/attacker)
 	lastattacker = attacker.real_name
 	lastattackerckey = attacker.ckey
+	lastattacker_time = world.time
 	SEND_SIGNAL(src, COMSIG_LIVING_ATTACKER_SET, attacker)
 	SEND_SIGNAL(attacker, COMSIG_LIVING_SET_AS_ATTACKER, src)

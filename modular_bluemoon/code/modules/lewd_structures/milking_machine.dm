@@ -106,12 +106,8 @@
 	. += span_notice("[src] can be disassembled by using Ctrl+Shift+Click.")
 
 /obj/structure/chair/milking_machine/Destroy()
-	if(current_mob)
-		if(current_mob.handcuffed)
-			current_mob.handcuffed.dropped(current_mob)
-		current_mob.handcuffed = null
-		current_mob.update_handcuffed()
-		current_mob.layer = initial(current_mob.layer)
+	STOP_PROCESSING(SSobj, src)
+	unbuckle_all_mobs()
 
 	if(beaker)
 		qdel(beaker)
@@ -122,9 +118,6 @@
 	current_breasts = null
 	current_testicles = null
 	current_vagina = null
-
-	STOP_PROCESSING(SSobj, src)
-	unbuckle_all_mobs()
 	return ..()
 
 // formerly NO_DECONSTRUCTION
@@ -385,8 +378,9 @@
 		return FALSE
 
 	if(istype(current_selected_organ, /obj/item/organ/genital/breasts))
-		if(current_selected_organ.fluid_id)
-			target_container.reagents.add_reagent(current_selected_organ.fluid_id, (fluid_retrieve_amount[current_mode] * rand(1,3 * current_breasts.get_lactation_amount_modifier()) * delta_time))
+		if(current_breasts?.fluid_id)
+			var/requested_amount = fluid_retrieve_amount[current_mode] * rand(1, 3 * current_breasts.get_lactation_amount_modifier()) * delta_time
+			current_breasts.transfer_fluid(target_container.reagents, requested_amount)
 	current_mob.last_genital = current_selected_organ
 	current_mob.handle_post_sex(pleasure_amounts[current_mode] * delta_time, null, target_container, current_selected_organ.slot)
 	// else if(current_mob.getPercentAroused() > 80)

@@ -25,7 +25,7 @@
 	opacity = FALSE
 	resistance_flags = FLAMMABLE
 	max_integrity = 200
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 50, ACID = 0)
+	armor_type = /datum/armor/wood_and_bamboo
 	var/state = BOOKCASE_UNANCHORED
 	/// When enabled, books_to_load number of random books will be generated for this bookcase when first interacted with.
 	var/load_random_books = FALSE
@@ -257,6 +257,10 @@
 /obj/item/book/attack_self(mob/user)
 	if(!user.can_read(src))
 		return
+	if(dat && (!istype(src, /obj/item/book/manual) || !unique))
+		ui_interact(user)
+		user.visible_message(span_notice("[user] открывает книгу «[html_encode(html_decode(title || name))]» и начинает читать."))
+		return
 	if(dat)
 		var/book_w = 0
 		var/book_h = 0
@@ -275,6 +279,21 @@
 		// SEND_SIGNAL(user, COMSIG_ADD_MOOD_EVENT, "book_nerd", /datum/mood_event/book_nerd)
 	else
 		to_chat(user, "<span class='notice'>This book is completely blank!</span>")
+
+/obj/item/book/ui_interact(mob/user, datum/tgui/ui)
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(ui)
+		ui.send_full_update()
+		return
+	ui = new(user, src, "LibraryBook", html_decode(title || name))
+	ui.open()
+
+/obj/item/book/ui_static_data(mob/user)
+	return list(
+		"title" = html_decode(title || name),
+		"author" = author ? html_decode(author) : null,
+		"content" = dat,
+	)
 
 
 /obj/item/book/attackby(obj/item/I, mob/user, params)
@@ -360,6 +379,9 @@
 					to_chat(user, "<span class='notice'>[I]'s screen flashes: 'Book stored in buffer. Title added to general inventory.'</span>")
 
 	else if(istype(I, /obj/item/kitchen/knife) || I.tool_behaviour == TOOL_WIRECUTTER)
+		if(flags_1 & HOLOGRAM_1)
+			to_chat(user, span_warning("Голографическую книгу нельзя вырезать."))
+			return
 		to_chat(user, "<span class='notice'>You begin to carve out [title]...</span>")
 		if(do_after(user, 30, target = src))
 			to_chat(user, "<span class='notice'>You carve out the pages from [title]! You didn't want to read it anyway.</span>")

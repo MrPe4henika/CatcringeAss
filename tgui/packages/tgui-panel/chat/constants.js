@@ -4,12 +4,38 @@
  * @license MIT
  */
 
-export const MAX_VISIBLE_MESSAGES = 2500;
+export const MAX_VISIBLE_MESSAGES = 750;
+// Сколько сообщений держим в памяти и поднимаем из истории при входе.
+// Больше - дороже вход и пересборка чата, остальное подгружается по кнопке.
 export const MAX_PERSISTED_MESSAGES = 1000;
-export const MESSAGE_SAVE_INTERVAL = 10000;
+// Сколько хранится в истории между заходами. BYOND держит serverStorage одним
+// файлом и переписывает его целиком на каждый setItem: 5000 обычных сообщений -
+// около 1.5 МБ без сжатия и 220 КБ со сжатием.
+export const HISTORY_MAX_MESSAGES = 5000;
+// Предел истории в символах JSON (UTF-16) до сжатия, для чата из одних длинных строк.
+export const HISTORY_MAX_CHARS = 1536 * 1024;
+// Размер куска истории прежнего формата.
+export const HISTORY_SEGMENT_SIZE = 200;
+export const HISTORY_LOAD_STEP = 500;
+// Историю пишет сигнал сервера, пока игрок без ввода (раз в минуту); это - запас без сигнала.
+export const MESSAGE_SAVE_INTERVAL = 300000;
 export const MESSAGE_PRUNE_INTERVAL = 60000;
 export const COMBINE_MAX_MESSAGES = 5;
 export const COMBINE_MAX_TIME_WINDOW = 5000;
+// Склейка повторов: depth - сколько последних сообщений вкладки смотреть,
+// window - сколько мс после первого такого сообщения (0 - без ограничения).
+export const COMBINE_SCOPES = [
+  { id: 'adjacent', name: 'Только подряд', depth: 1 },
+  { id: 'recent5', name: 'Последние 5', depth: COMBINE_MAX_MESSAGES },
+  { id: 'recent20', name: 'Последние 20', depth: 20 },
+];
+export const COMBINE_WINDOWS = [
+  { id: COMBINE_MAX_TIME_WINDOW, name: '5 секунд' },
+  { id: 30000, name: '30 секунд' },
+  { id: 60000, name: 'Минута' },
+  { id: 0, name: 'Без ограничения' },
+];
+export const COMBINE_DEFAULT_SCOPE = 'recent5';
 export const IMAGE_RETRY_DELAY = 250;
 export const IMAGE_RETRY_MAX_DELAY = 4000;
 export const IMAGE_RETRY_LIMIT = 10;
@@ -69,7 +95,7 @@ export const MESSAGE_TYPES = [
     name: 'Info',
     description: 'Non-urgent messages from the game and items',
     selector:
-      '.notice:not(.pm), .info, .sinister, .cult, .infoplain, .announce, .hear, .smallnotice, .holoparasite, .boldnotice, .votepanel, .eldritch, .eldritch_big, .syndicate, .syndicate_big, .telepathy, .telepathybold, .dream, .thought',
+      '.notice:not(.pm), .info, .sinister, .cult, .infoplain, .announce, .hear, .smallnotice, .holoparasite, .boldnotice, .votepanel, .eldritch, .eldritch_big, .syndicate, .syndicate_big, .telepathy, .telepathybold, .dream, .thought, .hk47',
   },
   {
     type: MESSAGE_TYPE_WARNING,

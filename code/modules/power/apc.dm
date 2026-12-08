@@ -122,7 +122,7 @@
 	integrity_failure = 0.17
 	damage_deflection = 10
 	resistance_flags = FIRE_PROOF
-	armor = list(MELEE = 40, BULLET = 40, LASER = 40, ENERGY = 100, BOMB = 30, BIO = 100, RAD = 100, FIRE = 90, ACID = 50)
+	armor_type = /datum/armor/apc
 	req_access = list(ACCESS_ENGINE_EQUIP)
 	interaction_flags_machine = INTERACT_MACHINE_WIRES_IF_OPEN | INTERACT_MACHINE_ALLOW_SILICON | INTERACT_MACHINE_OPEN_SILICON
 
@@ -334,7 +334,7 @@
 /obj/machinery/power/apc/add_context(atom/source, list/context, obj/item/held_item, mob/living/user)
 	. = ..()
 	if(operating)
-		LAZYSET(context[SCREENTIP_CONTEXT_ALT_LMB], INTENT_ANY, locked ? "Unlock" : "Lock")
+		LAZYSET(context[SCREENTIP_CONTEXT_ALT_LMB], INTENT_ANY, locked ? "Разблокировать" : "Заблокировать")
 		return CONTEXTUAL_SCREENTIP_SET
 
 /obj/machinery/power/apc/Destroy()
@@ -405,7 +405,7 @@
 	else
 		if (machine_stat & MAINT)
 			. += "The cover is closed. Something is wrong with it. It doesn't work."
-		else if (malfhack)
+		else if (malfhack && !(stealth_end_time > world.time))
 			. += "The cover is broken. It may be hard to force it open."
 		else
 			. += "The cover is closed."
@@ -477,18 +477,18 @@
 		return
 
 	. += mutable_appearance(icon, "apcox-[locked]")
-	. += emissive_appearance(icon, "apcox-[locked]")
+	. += emissive_appearance(icon, "apcox-[locked]", offset_spokesman = src)
 	. += mutable_appearance(icon, "apco3-[hijackerreturn() ? "3" : charging]")
-	. += emissive_appearance(icon, "apco3-[hijackerreturn() ? "3" : charging]")
+	. += emissive_appearance(icon, "apco3-[hijackerreturn() ? "3" : charging]", offset_spokesman = src)
 	if(!operating)
 		return
 
 	. += mutable_appearance(icon, "apco0-[equipment]")
-	. += emissive_appearance(icon, "apco0-[equipment]")
+	. += emissive_appearance(icon, "apco0-[equipment]", offset_spokesman = src)
 	. += mutable_appearance(icon, "apco1-[lighting]")
-	. += emissive_appearance(icon, "apco1-[lighting]")
+	. += emissive_appearance(icon, "apco1-[lighting]", offset_spokesman = src)
 	. += mutable_appearance(icon, "apco2-[environ]")
-	. += emissive_appearance(icon, "apco2-[environ]")
+	. += emissive_appearance(icon, "apco2-[environ]", offset_spokesman = src)
 
 /// Checks for what icon updates we will need to handle
 /obj/machinery/power/apc/proc/check_updates()
@@ -508,7 +508,9 @@
 			new_update_state |= UPSTATE_CELL_IN
 
 	else if((obj_flags & EMAGGED) || malfai)
-		new_update_state |= UPSTATE_BLUESCREEN
+		// BLUEMOON ADD malf stealth - прячем синий экран
+		if(!(malfhack && stealth_end_time > world.time))
+			new_update_state |= UPSTATE_BLUESCREEN
 	else if(panel_open)
 		new_update_state |= UPSTATE_WIREEXP
 
@@ -578,6 +580,7 @@
 							"<span class='notice'>You discard the strangely programmed board.</span>")
 						malfai = null
 						malfhack = 0
+						update_appearance() // BLUEMOON FIX: сбросить синий экран после извлечения взломанной платы
 						return
 					else
 						user.visible_message(\
@@ -846,7 +849,7 @@
 		return ..()
 
 /obj/machinery/power/apc/rcd_vals(mob/user, obj/item/construction/rcd/the_rcd)
-	if(the_rcd.upgrade & RCD_UPGRADE_SIMPLE_CIRCUITS)
+	if(the_rcd.construction_upgrades & RCD_UPGRADE_SIMPLE_CIRCUITS)
 		if(!has_electronics)
 			if(machine_stat & BROKEN)
 				to_chat(user, "<span class='warning'>[src]'s frame is too damaged to support a circuit.</span>")
@@ -896,6 +899,7 @@
 	if(!user.canUseTopic(src, !area.hasSiliconAccessInArea(user)) || !isturf(loc))
 		return
 	togglelock(user)
+	balloon_alert(user, "[locked ? "заблокировано" : "разблокировано"]")
 	return TRUE
 
 /obj/machinery/power/apc/proc/togglelock(mob/living/user)
@@ -1059,7 +1063,7 @@
 		"lockdownavail" = cell && cell.percent() >= 35 && abilitiesavail,
 		"powerChannels" = list(
 			list(
-				"title" = "Equipment",
+				"title" = "Оборудование",
 				"powerLoad" = DisplayPower(lastused_equip),
 				"status" = equipment,
 				"topicParams" = list(
@@ -1069,7 +1073,7 @@
 				)
 			),
 			list(
-				"title" = "Lighting",
+				"title" = "Освещение",
 				"powerLoad" = DisplayPower(lastused_light),
 				"status" = lighting,
 				"topicParams" = list(
@@ -1079,7 +1083,7 @@
 				)
 			),
 			list(
-				"title" = "Environment",
+				"title" = "Окружение",
 				"powerLoad" = DisplayPower(lastused_environ),
 				"status" = environ,
 				"topicParams" = list(
@@ -1204,15 +1208,20 @@
 			if(get_malf_status(usr))
 				malfhack(usr)
 		if("drain")
+			var/obj/item/implant/hijack/H = hijack_ability_implant(usr, 85)
+			if(!H)
+				return
 			cell.use(cell.charge)
 			hijacker.toggleSiliconAccessArea(area)
 			hijacker = null
 			set_hijacked_lighting()
 			update_appearance()
-			var/obj/item/implant/hijack/H = usr.getImplant(/obj/item/implant/hijack)
 			H.stealthcooldown = world.time + 2 MINUTES
 			energy_fail(30 SECONDS * (cell.charge / cell.maxcharge))
 		if("lockdown")
+			var/obj/item/implant/hijack/H = hijack_ability_implant(usr, 35)
+			if(!H)
+				return
 			var/celluse = rand(20,35)
 			celluse = celluse /100
 			if(!cell.use(cell.maxcharge*celluse))
@@ -1221,7 +1230,6 @@
 				if (get_area(D) == area)
 					INVOKE_ASYNC(D,TYPE_PROC_REF(/obj/machinery/door, hostile_lockdown),usr, FALSE)
 					addtimer(CALLBACK(D,TYPE_PROC_REF(/obj/machinery/door, disable_lockdown), FALSE), 30 SECONDS)
-			var/obj/item/implant/hijack/H = usr.getImplant(/obj/item/implant/hijack)
 			H.stealthcooldown = world.time + 3 MINUTES
 		if("occupy")
 			if(get_malf_status(usr))
@@ -1252,47 +1260,46 @@
 	update()
 	update_appearance()
 
+/// Имплант взломщика этого APC, если ему сейчас доступна способность с таким запасом заряда ячейки.
+/obj/machinery/power/apc/proc/hijack_ability_implant(mob/user, min_cell_percent)
+	if(!user || user != hijacker || !cell || cell.percent() < min_cell_percent)
+		return null
+	var/obj/item/implant/hijack/H = user.getImplant(/obj/item/implant/hijack)
+	if(!H || H.stealthmode || !H.toggled)
+		return null
+	return H
+
 /obj/machinery/power/apc/proc/hijack(mob/living/L)
 	if (!istype(L))
+		return
+	var/obj/item/implant/hijack/H = L.getImplant(/obj/item/implant/hijack)
+	if (!H)
 		return
 	if(being_hijacked)
 		to_chat(L, "<span class='warning'>This APC is already being hijacked!</span>")
 		return
-	if (hijacker && hijacker != L)
-		var/obj/item/implant/hijack/H = L.getImplant(/obj/item/implant/hijack)
+	var/counter_hijack = hijacker && hijacker != L
+	if (counter_hijack)
 		to_chat(L, "<span class='warning'>Someone already has control of this APC. Beginning counter-hijack.</span>")
-		H.hijacking = TRUE
-		being_hijacked = TRUE
-		if (do_after(L,20 SECONDS,target=src))
-			hijacker.toggleSiliconAccessArea(area)
-			if (L.toggleSiliconAccessArea(area))
-				hijacker = L
-				update_appearance()
-				set_hijacked_lighting()
-			H.hijacking = FALSE
-			being_hijacked = FALSE
-			return
-		else
-			to_chat(L, "<span class='warning'>Aborting.</span>")
-			H.hijacking = FALSE
-			being_hijacked = FALSE
-			return
-	to_chat(L, "<span class='notice'>Beginning hijack of APC.</span>")
-	var/obj/item/implant/hijack/H = L.getImplant(/obj/item/implant/hijack)
+	else
+		to_chat(L, "<span class='notice'>Beginning hijack of APC.</span>")
 	H.hijacking = TRUE
 	being_hijacked = TRUE
-	if (do_after(L,H.stealthmode ? 12 SECONDS : 5 SECONDS,target=src))
+	var/delay = counter_hijack ? 20 SECONDS : (H.stealthmode ? 12 SECONDS : 5 SECONDS)
+	// За время взлома прежний владелец мог отпустить APC, а имплант - быть извлечён.
+	if (!do_after(L, delay, target = src) || QDELETED(H) || H.imp_in != L)
+		to_chat(L, "<span class='warning'>Aborting.</span>")
+	else if (LAZYLEN(L.siliconaccessareas) >= HIJACK_APC_MAX_AMOUNT)
+		to_chat(L, "<span class='warning'>You are connected to too many APCs! Too many more will fry your brain.</span>")
+	else
+		if (hijacker && (area in hijacker.siliconaccessareas))
+			hijacker.toggleSiliconAccessArea(area)
 		if (L.toggleSiliconAccessArea(area))
 			hijacker = L
 			update_appearance()
 			set_hijacked_lighting()
-			H.hijacking = FALSE
-			being_hijacked = FALSE
-	else
-		to_chat(L, "<span class='warning'>Aborting.</span>")
-		H.hijacking = FALSE
-		being_hijacked = FALSE
-		return
+	H.hijacking = FALSE
+	being_hijacked = FALSE
 
 /obj/machinery/power/apc/proc/malfhack(mob/living/silicon/ai/malf)
 	if(!istype(malf))
@@ -1785,10 +1792,25 @@
 	else
 		return FALSE
 
+/// Есть ли в зоне машина с critical_machine: такие зоны не обесточиваются сбоями питания.
+/proc/area_has_critical_machine(area/checked_area)
+	var/static/list/critical_types
+	if(!critical_types)
+		critical_types = list()
+		for(var/obj/machinery/machine_type as anything in subtypesof(/obj/machinery))
+			if(initial(machine_type.critical_machine))
+				critical_types += machine_type
+		// Пульт ускорителя частиц становится критичным только после сборки, в part_scan().
+		critical_types |= typesof(/obj/machinery/particle_accelerator/control_box)
+	for(var/obj/machinery/machine_type as anything in critical_types)
+		for(var/obj/machinery/machine as anything in SSmachines.get_machines_by_type(machine_type))
+			if(machine.critical_machine && get_area(machine) == checked_area)
+				return TRUE
+	return FALSE
+
 /obj/machinery/power/apc/proc/energy_fail(duration)
-	for(var/obj/machinery/M in area.contents)
-		if(M.critical_machine)
-			return
+	if(area_has_critical_machine(area))
+		return
 	for(var/A in GLOB.ai_list)
 		var/mob/living/silicon/ai/I = A
 		if(get_base_area(I) == area)

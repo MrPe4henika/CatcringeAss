@@ -22,7 +22,7 @@ Contains:
 	desc = "An advanced tactical space helmet."
 	icon_state = "deathsquad"
 	item_state = "deathsquad"
-	armor = list(MELEE = 80, BULLET = 80, LASER = 50, ENERGY = 50, BOMB = 100, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 50)
+	armor_type = /datum/armor/deathsquad_and_officer
 	strip_delay = 130
 	actions_types = list()
 
@@ -40,7 +40,7 @@ Contains:
 	item_state = "swat_suit"
 	tail_state = "deathsquad"
 	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/restraints/handcuffs, /obj/item/tank/internals, /obj/item/kitchen/knife/combat)
-	armor = list(MELEE = 80, BULLET = 80, LASER = 50, ENERGY = 50, BOMB = 100, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 30)
+	armor_type = /datum/armor/deathsquad_and_officer
 	brc_mitigation_bonus = BRC_MITIGATION_25  // BLUEMOON ADD
 	strip_delay = 130
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/deathsquad
@@ -59,7 +59,7 @@ Contains:
 	item_state = "swat_suit"
 	tail_state = "atmos"
 	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/restraints/handcuffs, /obj/item/tank/internals, /obj/item/kitchen/knife/combat)
-	armor = list(MELEE = 40, BULLET = 30, LASER = 30,ENERGY = 30, BOMB = 50, BIO = 90, RAD = 20, FIRE = 100, ACID = 100, WOUND = 25)
+	armor_type = /datum/armor/spacesuit_swat
 	brc_mitigation_bonus = 10  // BLUEMOON ADD
 	strip_delay = 120
 	resistance_flags = FIRE_PROOF | ACID_PROOF
@@ -84,7 +84,7 @@ Contains:
 	icon_state = "ertarmor_cmd"
 	item_state = "armor"
 	slowdown = 0
-	flags_inv = HIDEGLOVES|HIDESHOES
+	flags_inv = HIDEGLOVES|HIDESHOES|HIDETAIL
 	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
 
 //Security
@@ -93,7 +93,7 @@ Contains:
 	desc = "A set of armor worn by security members of the Nanotrasen Emergency Response Team. Has red highlights."
 	icon_state = "ertarmor_sec"
 	slowdown = 0
-	flags_inv = HIDEGLOVES|HIDESHOES
+	flags_inv = HIDEGLOVES|HIDESHOES|HIDETAIL
 	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
 
 //Engineer
@@ -102,7 +102,7 @@ Contains:
 	desc = "A set of armor worn by engineering members of the Nanotrasen Emergency Response Team. Has orange highlights."
 	icon_state = "ertarmor_eng"
 	slowdown = 0
-	flags_inv = HIDEGLOVES|HIDESHOES
+	flags_inv = HIDEGLOVES|HIDESHOES|HIDETAIL
 	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
 
 //Medical
@@ -111,7 +111,7 @@ Contains:
 	desc = "A set of armor worn by medical members of the Nanotrasen Emergency Response Team. Has red and white highlights."
 	icon_state = "ertarmor_med"
 	slowdown = 0
-	flags_inv = HIDEGLOVES|HIDESHOES
+	flags_inv = HIDEGLOVES|HIDESHOES|HIDETAIL
 	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
 	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/restraints/handcuffs, /obj/item/tank/internals, /obj/item/kitchen/knife/combat, /obj/item/gun/medbeam, /obj/item/healthanalyzer, /obj/item/stack/medical, /obj/item/storage/firstaid)
 
@@ -121,7 +121,7 @@ Contains:
 	desc = "A set of armor worn by janitorial members of the Nanotrasen Emergency Response Team. Has red and white highlights."
 	icon_state = "ertarmor_jan"
 	slowdown = 0
-	flags_inv = HIDEGLOVES|HIDESHOES
+	flags_inv = HIDEGLOVES|HIDESHOES|HIDETAIL
 	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
 
 /obj/item/clothing/head/helmet/space/beret
@@ -131,7 +131,7 @@ Contains:
 	dynamic_hair_suffix = "+generic"
 	dynamic_fhair_suffix = "+generic"
 	flags_inv = 0
-	armor = list(MELEE = 80, BULLET = 80, LASER = 50, ENERGY = 50, BOMB = 100, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 30)
+	armor_type = /datum/armor/deathsquad_and_officer
 	strip_delay = 130
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
 	resistance_flags = FIRE_PROOF | ACID_PROOF
@@ -147,7 +147,7 @@ Contains:
 	flags_inv = 0
 	w_class = WEIGHT_CLASS_NORMAL
 	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/restraints/handcuffs, /obj/item/tank/internals)
-	armor = list(MELEE = 80, BULLET = 80, LASER = 50, ENERGY = 50, BOMB = 100, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 30)
+	armor_type = /datum/armor/deathsquad_and_officer
 	brc_mitigation_bonus = 25  // BLUEMOON ADD
 	strip_delay = 130
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
@@ -224,7 +224,7 @@ Contains:
 	desc = "A thick, space-proof tricorne from the royal Space Queen. It's lined with a layer of reflective kevlar."
 	icon_state = "pirate"
 	item_state = "pirate"
-	armor = list(MELEE = 20, BULLET = 40, LASER = 30,ENERGY = 15, BOMB = 30, BIO = 30, RAD = 30, FIRE = 60, ACID = 75, WOUND = 30)
+	armor_type = /datum/armor/pirate
 	flags_inv = HIDEHAIR
 	strip_delay = 40
 	equip_delay_other = 20
@@ -247,7 +247,7 @@ Contains:
 	flags_inv = 0
 	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/restraints/handcuffs, /obj/item/tank/internals, /obj/item/melee/transforming/energy/sword/pirate, /obj/item/clothing/glasses/cover/eyepatch, /obj/item/reagent_containers/food/drinks/bottle/rum)
 	slowdown = 0
-	armor = list(MELEE = 20, BULLET = 40, LASER = 30,ENERGY = 15, BOMB = 30, BIO = 30, RAD = 30, FIRE = 60, ACID = 75, WOUND = 30)
+	armor_type = /datum/armor/pirate
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
 	strip_delay = 40
 	equip_delay_other = 20
@@ -273,7 +273,7 @@ Contains:
 	icon_state = "hardsuit0-ert_commander"
 	item_state = "hardsuit0-ert_commander"
 	hardsuit_type = "ert_commander"
-	armor = list(MELEE = 65, BULLET = 50, LASER = 50, ENERGY = 50, BOMB = 50, BIO = 100, RAD = 100, FIRE = 80, ACID = 80, WOUND = 30)
+	armor_type = /datum/armor/hardsuit_ert_and_hos
 	strip_delay = 130
 	brightness_on = 16
 
@@ -286,14 +286,15 @@ Contains:
 	ADD_TRAIT(src, TRAIT_NODROP, LOCKED_HELMET_TRAIT)
 
 /obj/item/clothing/suit/space/hardsuit/ert
+	rig_superheavy_pull_slowdown = 0.75
 	name = "Emergency Response Team suit"
-	desc = "Standard issue command suit for the ERT."
+	desc = "Standard issue command suit for the ERT. A reinforced frame assists with moving heavy casualties and equipment."
 	icon_state = "ert_command"
 	item_state = "ert_command"
 	tail_state = "ert-commander"
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/ert
 	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/restraints/handcuffs, /obj/item/tank/internals)
-	armor = list(MELEE = 65, BULLET = 50, LASER = 50, ENERGY = 50, BOMB = 50, BIO = 100, RAD = 100, FIRE = 80, ACID = 80, WOUND = 30)
+	armor_type = /datum/armor/hardsuit_ert_and_hos
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
 	slowdown = 0
 	strip_delay = 130
@@ -311,7 +312,9 @@ Contains:
 	hardsuit_type = "ert_security"
 
 /obj/item/clothing/suit/space/hardsuit/ert/sec
-	desc = "Standard issue security suit for the ERT."
+	rig_superheavy_pull_slowdown = 1.5
+	rig_bulwark = TRUE
+	desc = "Standard issue security suit for the ERT. A stabilizing frame keeps its wearer steady during physical confrontations and helps move heavy detainees."
 	icon_state = "ert_security"
 	item_state = "ert_security"
 	tail_state = "ert-security"
@@ -323,28 +326,33 @@ Contains:
 	icon_state = "hardsuit0-ert_engineer"
 	item_state = "hardsuit0-ert_engineer"
 	hardsuit_type = "ert_engineer"
-	armor = list(MELEE = 60, BULLET = 45, LASER = 45, ENERGY = 45, BOMB = 50, BIO = 100, RAD = 100, FIRE = 100, ACID = 80, WOUND = 30) // BLUEMOON CHANGE rig rebalance
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT // BLUEMOON CHANGE rig rebalance
 
 /obj/item/clothing/suit/space/hardsuit/ert/engi
-	desc = "Standard issue engineer suit for the ERT."
+	rig_water_grip = TRUE
+	rig_superheavy_pull_slowdown = 0.75
+	desc = "Standard issue engineer suit for the ERT. Reinforced joints, gripping soles and tool mounts assist with emergency repairs."
 	icon_state = "ert_engineer"
 	item_state = "ert_engineer"
 	tail_state = "ert-engineer"
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/ert/engi
-	armor = list(MELEE = 60, BULLET = 45, LASER = 45, ENERGY = 45, BOMB = 50, BIO = 100, RAD = 100, FIRE = 100, ACID = 80, WOUND = 30) // BLUEMOON CHANGE rig rebalance
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT // BLUEMOON CHANGE rig rebalance
+	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/restraints/handcuffs, /obj/item/tank/internals, /obj/item/construction/rcd, /obj/item/pipe_dispenser, /obj/item/t_scanner, /obj/item/flashlight, /obj/item/wrench, /obj/item/crowbar, /obj/item/wirecutters, /obj/item/screwdriver, /obj/item/weldingtool, /obj/item/multitool)
 
 	//ERT Medical
 /obj/item/clothing/head/helmet/space/hardsuit/ert/med
+	equip_delay_other = 30
 	desc = "Standard issue medical helmet for the ERT."
 	icon_state = "hardsuit0-ert_medical"
 	item_state = "hardsuit0-ert_medical"
 	hardsuit_type = "ert_medical"
 
 /obj/item/clothing/suit/space/hardsuit/ert/med
-	desc = "Standard issue medical suit for the ERT."
+	equip_delay_other = 30
+	rig_patient_transport = TRUE
+	rig_superheavy_pull_slowdown = 0
+	desc = "Standard issue medical suit for the ERT. Load-bearing servos and quick-release fittings ease casualty evacuation."
 	icon_state = "ert_medical"
 	item_state = "ert_medical"
 	tail_state = "ert-medical"
@@ -373,7 +381,7 @@ Contains:
 	icon_state = "hardsuit0-ert_commander-alert"
 	item_state = "hardsuit0-ert_commander-alert"
 	hardsuit_type = "ert_commander-alert"
-	armor = list(MELEE = 70, BULLET = 55, LASER = 50, ENERGY = 50, BOMB = 65, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 50)
+	armor_type = /datum/armor/ert_alert
 	brightness_on = 12
 
 	heat_protection = HEAD
@@ -381,13 +389,14 @@ Contains:
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 
 /obj/item/clothing/suit/space/hardsuit/ert/alert
+	rig_superheavy_pull_slowdown = 0.75
 	name = "Emergency Response Team suit"
-	desc = "Red alert command suit for the ERT. This one is more armored than its standard version."
+	desc = "Red alert command suit for the ERT. This one is more armored than its standard version. A reinforced frame assists with moving heavy casualties and equipment."
 	icon_state = "ert_command-alert"
 	item_state = "ert_command-alert"
 	tail_state = "ert-alert"
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/ert/alert
-	armor = list(MELEE = 70, BULLET = 55, LASER = 50, ENERGY = 50, BOMB = 65, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 50)
+	armor_type = /datum/armor/ert_alert
 	brc_mitigation_bonus = 20  // BLUEMOON ADD
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_SNEK_TAURIC|STYLE_PAW_TAURIC
 
@@ -403,7 +412,9 @@ Contains:
 	hardsuit_type = "ert_security-alert"
 
 /obj/item/clothing/suit/space/hardsuit/ert/alert/sec
-	desc = "Red alert security suit for the ERT. This one is more armored than its standard version."
+	rig_superheavy_pull_slowdown = 0.75
+	rig_bulwark = TRUE
+	desc = "Red alert security suit for the ERT. This one is more armored than its standard version. A stabilizing frame keeps its wearer steady during physical confrontations and helps move heavy detainees."
 	icon_state = "ert_security-alert"
 	item_state = "ert_security-alert"
 	tail_state = "ert-alert"
@@ -417,25 +428,33 @@ Contains:
 	hardsuit_type = "ert_engineer-alert"
 
 /obj/item/clothing/suit/space/hardsuit/ert/alert/engi
-	desc = "Red alert engineer suit for the ERT. This one is more armored than its standard version."
+	rig_water_grip = TRUE
+	rig_superheavy_pull_slowdown = 0.75
+	desc = "Red alert engineer suit for the ERT. This one is more armored than its standard version. Reinforced joints, gripping soles and tool mounts assist with emergency repairs."
 	icon_state = "ert_engineer-alert"
 	item_state = "ert_engineer-alert"
 	tail_state = "ert-alert"
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/ert/alert/engi
+	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/restraints/handcuffs, /obj/item/tank/internals, /obj/item/construction/rcd, /obj/item/pipe_dispenser, /obj/item/t_scanner, /obj/item/flashlight, /obj/item/wrench, /obj/item/crowbar, /obj/item/wirecutters, /obj/item/screwdriver, /obj/item/weldingtool, /obj/item/multitool)
 
 	//ERT Medical
 /obj/item/clothing/head/helmet/space/hardsuit/ert/alert/med
+	equip_delay_other = 30
 	desc = "Red alert medical helmet for the ERT. This one is more armored than its standard version."
 	icon_state = "hardsuit0-ert_medical-alert"
 	item_state = "hardsuit0-ert_medical-alert"
 	hardsuit_type = "ert_medical-alert"
 
 /obj/item/clothing/suit/space/hardsuit/ert/alert/med
-	desc = "Red alert medical suit for the ERT. This one is more armored than its standard version."
+	equip_delay_other = 30
+	rig_patient_transport = TRUE
+	rig_superheavy_pull_slowdown = 0
+	desc = "Red alert medical suit for the ERT. This one is more armored than its standard version. Load-bearing servos and quick-release fittings ease casualty evacuation."
 	icon_state = "ert_medical-alert"
 	item_state = "ert_medical-alert"
 	tail_state = "ert-alert"
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/ert/alert/med
+	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/restraints/handcuffs, /obj/item/tank/internals, /obj/item/gun/medbeam, /obj/item/healthanalyzer, /obj/item/stack/medical, /obj/item/storage/firstaid)
 
 /obj/item/clothing/suit/space/eva
 	name = "EVA suit"
@@ -443,7 +462,7 @@ Contains:
 	item_state = "s_suit"
 	tail_state = "syndicate-winter"
 	desc = "A lightweight space suit with the basic ability to protect the wearer from the vacuum of space during emergencies."
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0,ENERGY = 0, BOMB = 0, BIO = 100, RAD = 20, FIRE = 50, ACID = 65, WOUND = 10)
+	armor_type = /datum/armor/space_spacesuit_eva
 
 /obj/item/clothing/head/helmet/space/eva
 	name = "EVA helmet"
@@ -451,7 +470,7 @@ Contains:
 	item_state = "space"
 	desc = "A lightweight space helmet with the basic ability to protect the wearer from the vacuum of space during emergencies."
 	flash_protect = 0
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0,ENERGY = 0, BOMB = 0, BIO = 100, RAD = 20, FIRE = 50, ACID = 65, WOUND = 10)
+	armor_type = /datum/armor/space_spacesuit_eva
 
 //Radiation
 /obj/item/clothing/head/helmet/space/rad
@@ -459,7 +478,7 @@ Contains:
 	desc = "A special helmet that protects against radiation and space. Not much else unfortunately."
 	icon_state = "cespace_helmet"
 	item_state = "nothing"
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 100, RAD = 100, FIRE = 0, ACID = 0, WOUND = 5)
+	armor_type = /datum/armor/rad
 	resistance_flags = FIRE_PROOF
 	rad_flags = RAD_PROTECT_CONTENTS | RAD_NO_CONTAMINATE
 	actions_types = list()
@@ -470,7 +489,7 @@ Contains:
 	icon_state = "hardsuit-rad"
 	item_state = "nothing"
 	tail_state = "ert-engineer"
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 100, RAD = 100, FIRE = 0, ACID = 0, WOUND = 5)
+	armor_type = /datum/armor/rad
 	resistance_flags = FIRE_PROOF
 	rad_flags = RAD_PROTECT_CONTENTS | RAD_NO_CONTAMINATE
 	mutantrace_variation = NONE
@@ -480,7 +499,7 @@ Contains:
 	desc = "An advanced, space-proof helmet. It appears to be modeled after an old-world eagle."
 	icon_state = "griffinhat"
 	item_state = "griffinhat"
-	armor = list(MELEE = 20, BULLET = 40, LASER = 30, ENERGY = 25, BOMB = 100, BIO = 100, RAD = 100, FIRE = 80, ACID = 80, WOUND = 20)
+	armor_type = /datum/armor/freedom
 	strip_delay = 130
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
 	resistance_flags = ACID_PROOF | FIRE_PROOF
@@ -493,7 +512,7 @@ Contains:
 	item_state = "freedom"
 	tail_state = "ert-commander"
 	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/restraints/handcuffs, /obj/item/tank/internals)
-	armor = list(MELEE = 20, BULLET = 40, LASER = 30,ENERGY = 25, BOMB = 100, BIO = 100, RAD = 100, FIRE = 80, ACID = 80, WOUND = 20)
+	armor_type = /datum/armor/freedom
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
 	strip_delay = 130
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
@@ -519,7 +538,7 @@ Contains:
 	desc = "Spaceworthy and it looks like a space carp's head, smells like one too."
 	icon_state = "carp_helm"
 	item_state = "syndicate"
-	armor = list(MELEE = 60, BULLET = 60, LASER = 50, ENERGY = 25, BOMB = 55, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 30) // same as elite InteQ / syndi elite
+	armor_type = /datum/armor/hardsuit_syndi
 	brightness_on = 0 //luminosity when on
 	actions_types = list()
 	heat_protection = HEAD
@@ -527,18 +546,25 @@ Contains:
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 	mutantrace_variation = NONE
 	flags_inv = HIDEEARS|HIDEEYES|HIDEFACE|HIDEHAIR|HIDEFACIALHAIR
+	var/datum/action/innate/lesser_carp_rift/teleport
 
 /obj/item/clothing/head/helmet/space/hardsuit/carp/Initialize(mapload)
 	. = ..()
-	ADD_TRAIT(src, TRAIT_NODROP, LOCKED_HELMET_TRAIT)
+	teleport = new()
 
 /obj/item/clothing/head/helmet/space/hardsuit/carp/equipped(mob/living/carbon/human/user, slot)
 	. = ..()
+	ADD_TRAIT(user, TRAIT_HEALS_FROM_CARP_RIFTS, INNATE_TRAIT)
+	teleport.Grant(user)
+
 	if(slot == ITEM_SLOT_HEAD)
 		user.faction |= "carp"
 
 /obj/item/clothing/head/helmet/space/hardsuit/carp/dropped(mob/living/carbon/human/user)
 	. = ..()
+	REMOVE_TRAIT(user, TRAIT_HEALS_FROM_CARP_RIFTS, INNATE_TRAIT)
+	if(teleport)
+		QDEL_NULL(teleport)
 	if(user.head == src)
 		user.faction -= "carp"
 
@@ -549,7 +575,7 @@ Contains:
 	item_state = "space_suit_syndicate"
 	tail_state = "carp"
 	slowdown = 0	//Space carp magic, never stop believing
-	armor = list(MELEE = 60, BULLET = 60, LASER = 50, ENERGY = 25, BOMB = 55, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 30) // same as elite InteQ / syndi elite
+	armor_type = /datum/armor/hardsuit_syndi
 	brc_mitigation_bonus = 20  // BLUEMOON ADD
 	allowed = list(/obj/item/tank/internals, /obj/item/gun/ballistic/automatic/speargun)	//I'm giving you a hint here
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/carp
@@ -574,7 +600,7 @@ Contains:
 	item_state = "hardsuit0-prt"
 	hardsuit_type = "knight_grey"
 	actions_types = list()
-	armor = list(MELEE = 70, BULLET = 55, LASER = 50, ENERGY = 50, BOMB = 65, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 50)
+	armor_type = /datum/armor/paranormal
 	mutantrace_variation = STYLE_MUZZLE
 	heat_protection = HEAD
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
@@ -593,13 +619,14 @@ Contains:
 	M.show_message("<span class='warning'>\The [src] sparks and fizzles as its psychic wards wane away at last...</span>", MSG_VISUAL)
 
 /obj/item/clothing/suit/space/hardsuit/ert/paranormal
+	rig_superheavy_pull_slowdown = -1
 	name = "paranormal response team suit"
 	desc = "Powerful wards are built into this hardsuit, protecting the user from all manner of paranormal threats."
 	icon_state = "knight_grey"
 	item_state = "knight_grey"
 	tail_state = "syndicate-winter"
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/ert/paranormal
-	armor = list(MELEE = 70, BULLET = 55, LASER = 50, ENERGY = 50, BOMB = 65, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 50)
+	armor_type = /datum/armor/paranormal
 	brc_mitigation_bonus = 20  // BLUEMOON ADD
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_SNEK_TAURIC|STYLE_PAW_TAURIC
 
@@ -620,6 +647,8 @@ Contains:
 	M.show_message("<span class='warning'>\The [src] sparks and fizzles as its anti magic wards wane away at last...</span>", MSG_VISUAL)
 
 /obj/item/clothing/suit/space/hardsuit/ert/paranormal/inquisitor
+	desc = "Powerful wards are built into this hardsuit, protecting the user from all manner of paranormal threats. Its deeply grooved soles offer a firm footing on wet floors."
+	rig_water_grip = TRUE
 	name = "inquisitor's hardsuit"
 	icon_state = "hardsuit-inq"
 	item_state = "hardsuit-inq"
@@ -632,21 +661,23 @@ Contains:
 	item_state = "hardsuit0-inq"
 
 /obj/item/clothing/suit/space/hardsuit/ert/paranormal/inquisitor/old
-	desc = "Powerful wards are built into this hardsuit, protecting the user from all manner of paranormal threats. Alas, this one looks pretty worn out and rusted."
-	armor = list(MELEE = 55, BULLET = 40, LASER = 40, ENERGY = 40, BOMB = 40, BIO = 80, RAD = 80, FIRE = 60, ACID = 60, WOUND = 20)
+	desc = "Powerful wards are built into this hardsuit, protecting the user from all manner of paranormal threats. Alas, this one looks pretty worn out and rusted. Its soles still grip wet surfaces."
+	armor_type = /datum/armor/paranormal_damaged
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
-	slowdown = 0.8
+	slowdown = 0.5
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/ert/paranormal/inquisitor/old
 	charges = 12
 
 /obj/item/clothing/head/helmet/space/hardsuit/ert/paranormal/inquisitor/old
 	desc = "A helmet worn by those who deal with paranormal threats for a living. Alas, this one looks pretty worn out and rusted."
-	armor = list(MELEE = 55, BULLET = 40, LASER = 40, ENERGY = 40, BOMB = 40, BIO = 80, RAD = 80, FIRE = 60, ACID = 60, WOUND = 20)
+	armor_type = /datum/armor/paranormal_damaged
 	charges = 12
 
 /obj/item/clothing/suit/space/hardsuit/ert/paranormal/beserker
+	rig_bulwark = TRUE
+	rig_superheavy_pull_slowdown = 1.5
 	name = "champion's hardsuit"
-	desc = "Voices echo from the hardsuit, driving the user insane."
+	desc = "Voices echo from the hardsuit, driving the user insane. A rigid enchanted frame steadies its wearer and lends strength when hauling heavy burdens."
 	icon_state = "hardsuit-beserker"
 	item_state = "hardsuit-beserker"
 	tail_state = "syndicate-blood"
@@ -660,16 +691,17 @@ Contains:
 	item_state = "hardsuit0-beserker"
 
 /obj/item/clothing/suit/space/hardsuit/ert/paranormal/beserker/old
-	desc = "Voices echo from the hardsuit, driving the user insane. This one is pretty battle-worn, but still fearsome."
-	armor = list(MELEE = 55, BULLET = 40, LASER = 40, ENERGY = 40, BOMB = 40, BIO = 80, RAD = 80, FIRE = 60, ACID = 60, WOUND = 20)
+	rig_bulwark = FALSE
+	desc = "Voices echo from the hardsuit, driving the user insane. This one is pretty battle-worn, but still fearsome. Its battered frame still helps haul heavy burdens."
+	armor_type = /datum/armor/paranormal_damaged
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
-	slowdown = 0.8
+	slowdown = 0.5
 	helmettype = /obj/item/clothing/head/helmet/space/hardsuit/ert/paranormal/beserker/old
 	charges = 6
 
 /obj/item/clothing/head/helmet/space/hardsuit/ert/paranormal/beserker/old
 	desc = "Peering into the eyes of the helmet is enough to seal damnation. This one is pretty battle-worn, but still fearsome."
-	armor = list(MELEE = 55, BULLET = 40, LASER = 40, ENERGY = 40, BOMB = 40, BIO = 80, RAD = 80, FIRE = 60, ACID = 60, WOUND = 20)
+	armor_type = /datum/armor/paranormal_damaged
 	charges = 6
 
 /obj/item/clothing/head/helmet/space/fragile
@@ -677,7 +709,7 @@ Contains:
 	desc = "A bulky, air-tight helmet meant to protect the user during emergency situations. It doesn't look very durable."
 	icon_state = "syndicate-helm-orange"
 	item_state = "syndicate-helm-orange"
-	armor = list(MELEE = 5, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 10, FIRE = 0, ACID = 0, WOUND = 5)
+	armor_type = /datum/armor/fragile
 	strip_delay = 65
 
 /obj/item/clothing/suit/space/fragile
@@ -688,7 +720,7 @@ Contains:
 	item_state = "syndicate-orange"
 	tail_state = "orange"
 	slowdown = 2
-	armor = list(MELEE = 5, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 10, FIRE = 0, ACID = 0, WOUND = 5)
+	armor_type = /datum/armor/fragile
 	strip_delay = 65
 
 /obj/item/clothing/suit/space/fragile/run_block(mob/living/owner, atom/object, damage, attack_text, attack_type, armour_penetration, mob/attacker, def_zone, final_block_chance, list/block_return)
@@ -723,7 +755,7 @@ Contains:
 	item_state = "swat_suit"
 	tail_state = "contractor"
 	allowed = list(/obj/item/gun, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/melee/baton, /obj/item/restraints/handcuffs, /obj/item/tank/internals, /obj/item/kitchen/knife/combat)
-	armor = list(MELEE = 60, BULLET = 40, LASER = 40, ENERGY = 50, BOMB = 100, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 25)
+	armor_type = /datum/armor/spacesuit_hunter
 	brc_mitigation_bonus = 15  // BLUEMOON ADD
 	strip_delay = 130
 	resistance_flags = FIRE_PROOF | ACID_PROOF

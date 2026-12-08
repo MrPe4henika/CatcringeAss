@@ -19,7 +19,7 @@
 	icon_state = "whip"
 
 /obj/item/clothing/suit/hooded/wintercoat/captain/jungle
-	armor = list(MELEE = 5, BULLET = 5, LASER = 5, ENERGY = 0, BOMB = 0, BIO = 10, RAD = 0, FIRE = 0, ACID = 0)
+	armor_type = /datum/armor/jungle
 
 /obj/item/clothing/head/rice_hat/cursed // this was a stupid idea lmao
 	name = "cursed rice hat"
@@ -82,6 +82,12 @@
 
 /turf/open/water/jungle
 	initial_gas_mix = "o2=22;n2=82;TEMP=293.15"
+
+// Variant that uses the standard open-turf atmosphere. Used by the
+// ihategordon awaymission where hundreds of these turfs sit inside a
+// planetary zone - a divergent mix keeps atmospherics churning forever.
+/turf/open/water/jungle/default_atmos
+	initial_gas_mix = OPENTURF_DEFAULT_ATMOS
 
 /turf/open/floor/plating/dirt/jungle
 	initial_gas_mix = "o2=22;n2=82;TEMP=293.15"

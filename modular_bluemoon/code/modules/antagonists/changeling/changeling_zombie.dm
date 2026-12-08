@@ -12,6 +12,8 @@
 		return FALSE
 	if(HAS_TRAIT(host, TRAIT_GENELESS))
 		return FALSE
+	if(is_antag_training_atom(host))
+		return FALSE
 	return TRUE
 
 /proc/try_changeling_zombie_infection(mob/living/carbon/human/host)
@@ -267,7 +269,11 @@
 /obj/item/melee/arm_blade/changeling_zombie
 	name = "warped arm blade"
 	desc = "Неправильно срощенные кости и сухожилия — все ещё голодные."
-	force = 21
+	force = 22
+	armour_penetration = MELEE_AP_COMBAT
+	wound_bonus = 5
+	bare_wound_bonus = 5
+	can_dismember = FALSE
 	COOLDOWN_DECLARE(sound_cooldown)
 
 /obj/item/melee/arm_blade/changeling_zombie/attack(mob/living/target_mob, mob/living/user)
@@ -277,8 +283,8 @@
 		COOLDOWN_START(src, sound_cooldown, 3 SECONDS)
 
 /obj/item/clothing/suit/armor/changeling/weak
-	armor = list(MELEE = 35, BULLET = 30, LASER = 15, ENERGY = 20, BOMB = 5, BIO = 4, RAD = 0, FIRE = 100, ACID = 100)
+	armor_type = /datum/armor/weak
 	brc_mitigation_bonus = 10  // BLUEMOON ADD
 
 /obj/item/clothing/head/helmet/changeling/weak
-	armor = list(MELEE = 35, BULLET = 30, LASER = 15, ENERGY = 20, BOMB = 5, BIO = 4, RAD = 0, FIRE = 100, ACID = 100)
+	armor_type = /datum/armor/weak

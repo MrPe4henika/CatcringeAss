@@ -31,6 +31,8 @@
 	var/AI_Interact		= 0
 
 	var/jobbancache = null //Used to cache this client's jobbans to save on DB queries
+	/// An appearance restriction was changed but could not be read back from SQL yet.
+	var/tmp/appearance_paint_ban_cache_stale = FALSE
 	var/last_message	= "" //Contains the last message sent by this client - used to protect against copy-paste spamming.
 	var/last_message_count = 0 //contins a number of how many times a message identical to last_message was sent.
 	///How many messages sent in the last 10 seconds
@@ -58,12 +60,11 @@
 	/// этого значения - его переставил кто-то ещё (захват, отдача, админ), и
 	/// перебазировать его на смене скорости нельзя. См. movement_reschedule_step().
 	var/last_step_target = 0
-	/// Цена последнего шага, уже кратная тику. Нужна, чтобы на смене скорости
-	/// сдвинуть расписание ровно на разницу цен.
 	var/last_step_cost = 0
 	/// Был ли последний шаг диагональным. Диагональ стоит SQRT_2, и пересчёт
 	/// цены обязан знать, по какой ставке шаг оплачивали.
 	var/last_step_diagonal = FALSE
+	var/datum/fractional_movement_schedule/fractional_movement
 	var/area			= null
 
 	/// Timers are now handled by clients, not by doing a mess on the item and multiple people overwriting a single timer on the object, have fun.
@@ -76,7 +77,35 @@
 		//SOUND STUFF//
 		///////////////
 	var/ambience_playing= null
+	/// Каналы для эмбиента
+	var/sound/ambience_current_sound = null
+	var/sound/ambience_fading_sound = null
+	var/ambience_fade_factor = 1
+	var/ambience_channel = 0
+	var/ambience_previous_channel = 0
+	/// Токен кроссфейда
+	var/ambience_fade_token = 0
 	var/played			= 0
+	/// Токен последнего ducking-таймера
+	var/ambience_duck_token = 0
+	var/ambience_duck_gain = 1
+	/// Текущий и целевой reverb-профиль клиента.
+	var/sound_reverb_room = -10000
+	var/sound_reverb_hf = -10000
+	var/sound_reverb_target_room = -10000
+	var/sound_reverb_target_hf = -10000
+	var/sound_reverb_last_update = 0
+	/// Кэш echo-списка
+	var/list/sound_reverb_echo = null
+	var/sound_reverb_echo_room = null
+	var/sound_reverb_echo_hf = null
+	/// Последняя зона
+	var/sound_reverb_target_environment = null
+	/// Кэш входа refresh_reverb_state: не дёргаем get_area() на каждый звук,
+	/// если слушатель не сдвинулся и настройки не менялись.
+	var/atom/sound_reverb_last_loc = null
+	var/sound_reverb_last_override = null
+	var/sound_reverb_last_use = null
 		////////////
 		//SECURITY//
 		////////////
@@ -139,8 +168,8 @@
 	/// Почему соединение закрыл САМ сервер. null = рвал клиент или сеть между нами.
 	/// Уходит в строку Logout: без неё в логах наш кик неотличим от обрыва канала.
 	var/disconnect_reason
-	/// Какой это по счёту вход этого ckey за раунд. Циклический реконнект видно сразу.
-	var/round_login_index = 1
+	/// Какой это по счёту вход этого ckey за раунд, 0 - соединение не дошло до Login.
+	var/round_login_index = 0
 
 	var/inprefs = FALSE
 	var/list/topiclimiter
@@ -195,6 +224,8 @@
 	var/list/seen_messages
 	/// viewsize datum for holding our view size
 	var/datum/view_data/view_size
+	/// Очередь подгонки вьюпорта, см. queue_fit_viewport()
+	var/datum/viewport_fit_queue/viewport_fit_queue
 
 	/// our current tab
 	var/stat_tab
@@ -278,12 +309,10 @@
 	///Are we locking our movement input?
 	var/movement_locked = FALSE
 
-	// null - Not used at this moment
-	var/show_popup_menus_before_disable
-
 	/// The next point in time at which the client is allowed to send a mousemove() or mousedrag()
 	COOLDOWN_DECLARE(next_mousemove)
 	COOLDOWN_DECLARE(next_mousedrag)
 
 	/// Cooldown for IC chat messages while SSlag_switch SLOWMODE_SAY is active
 	COOLDOWN_DECLARE(say_slowmode)
+	var/listed_turf_switch_pending = FALSE

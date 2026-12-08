@@ -107,6 +107,8 @@
 			return
 
 		var/trans = reagents.trans_to(target, amount_per_transfer_from_this, log = "reagentcontainer-glass afterattack transfer to")
+		if(trans)
+			econ_note_pour(target, user)
 		to_chat(user, "<span class='notice'>Вы перелили [trans] u веществ в [target].</span>")
 
 	else if(target.is_drainable()) //A dispenser. Transfer FROM it TO us.
@@ -119,6 +121,8 @@
 			return
 
 		var/trans = target.reagents.trans_to(src, amount_per_transfer_from_this, log = "reagentcontainer-glass afterattack fill from")
+		if(trans)
+			econ_note_pour(src, user)
 		to_chat(user, "<span class='notice'>Вы заполнили [src] на [trans] u содержимого [target].</span>")
 
 	else if(reagents.total_volume && is_drainable() && spillable)
@@ -131,7 +135,7 @@
 				playsound(splash_turf, 'sound/effects/slosh.ogg', 25, TRUE)
 				var/image/splash_animation = image('modular_splurt/icons/effects/effects.dmi', splash_turf, "splash_hydroponics")
 				splash_animation.color = mix_color_from_reagents(reagents.reagent_list)
-				flick_overlay(splash_animation, GLOB.clients, 1.1 SECONDS)
+				splash_turf.flick_overlay_view(splash_animation, 1.1 SECONDS)
 			if(isturf(target))
 				var/turf/target_turf = target
 				if(target_turf.can_liquid_spill_on_hit())
@@ -342,7 +346,7 @@
 	flags_inv = HIDEHAIR
 	slot_flags = ITEM_SLOT_HEAD
 	resistance_flags = NONE
-	armor = list(MELEE = 10, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 75, ACID = 50) //Weak melee protection, because you can wear it on your head
+	armor_type = /datum/armor/bucket //Weak melee protection, because you can wear it on your head
 	slot_equipment_priority = list( \
 		ITEM_SLOT_BACK, ITEM_SLOT_ID,\
 		ITEM_SLOT_UNDERWEAR,\
@@ -513,7 +517,7 @@
 			to_chat(user, "<span class='notice'>Вы стали перемалывать...</span>")
 			if((do_after(user, 25, target = src)) && grinded)
 				user.adjustStaminaLoss(20)
-				if(grinded.juice_results) //prioritize juicing
+				if(grinded.juice_results && !grinded.prefer_grind) //prioritize juicing
 					grinded.on_juice()
 					reagents.add_reagent_list(grinded.juice_results)
 					to_chat(user, "<span class='notice'>Вы выдавили [grinded] в жидкую форму.</span>")

@@ -1,4 +1,59 @@
 //MAP CONVERTED BY dmm2tgm.py THIS HEADER COMMENT PREVENTS RECONVERSION, DO NOT REMOVE
+"aaa" = (
+/obj/effect/turf_decal/tile/red{
+	dir = 5
+	},
+/obj/effect/turf_decal/tile/red{
+	dir = 1
+	},
+/obj/effect/turf_decal/loading_area{
+	dir = 1;
+	icon_state = "drain";
+	name = "drain"
+	},
+/obj/effect/turf_decal/loading_area{
+	dir = 4;
+	icon_state = "drain";
+	name = "drain"
+	},
+/obj/effect/turf_decal/loading_area{
+	dir = 8;
+	icon_state = "drain_corner";
+	name = "drain"
+	},
+/obj/machinery/light{
+	dir = 1
+	},
+/obj/machinery/computer/brig_assistant_console,
+/turf/open/floor/plasteel{
+	dir = 4;
+	icon_state = "floor_plate"
+	},
+/area/hallway/primary/fore)
+"aab" = (
+/obj/machinery/status_display/ai{
+	pixel_y = 26
+	},
+/obj/effect/turf_decal/stripes/yellow/line{
+	dir = 1
+	},
+/turf/open/floor/plasteel/white,
+/area/command/heads_quarters/rd)
+"aac" = (
+/obj/machinery/light{
+	dir = 1
+	},
+/obj/machinery/atmospherics/components/unary/vent_pump/on/layer4{
+	dir = 4;
+	name = "air vent"
+	},
+/obj/machinery/atmospherics/pipe/simple/scrubbers/hidden/layer2{
+	dir = 4;
+	name = "scrubbers pipe"
+	},
+/obj/machinery/computer/department_budget/science,
+/turf/open/floor/plasteel/white,
+/area/command/heads_quarters/rd)
 "aai" = (
 /obj/machinery/light{
 	dir = 8
@@ -29105,6 +29160,7 @@
 /obj/effect/turf_decal/tile/red{
 	dir = 4
 	},
+/obj/machinery/piratepad/civilian,
 /turf/open/floor/plasteel{
 	icon_state = "floor_plate"
 	},
@@ -40499,7 +40555,6 @@
 /obj/structure/cable{
 	icon_state = "0-8"
 	},
-/obj/machinery/door/firedoor,
 /turf/open/floor/plating,
 /area/medical/virology)
 "fZh" = (
@@ -54193,6 +54248,13 @@
 	},
 /turf/open/floor/plating,
 /area/construction)
+"iaE" = (
+/obj/structure/table/reinforced,
+/obj/machinery/cash_register/bar{
+	dir = 1
+	},
+/turf/open/floor/plasteel/cafeteria,
+/area/service/bar)
 "iaa" = (
 /obj/effect/turf_decal/loading_area{
 	dir = 10;
@@ -55604,6 +55666,13 @@
 /obj/effect/landmark/navigate_destination/eva,
 /turf/open/floor/plasteel,
 /area/ai_monitored/command/storage/eva)
+"ils" = (
+/obj/machinery/vending/custom,
+/turf/open/floor/plasteel/white/side{
+	dir = 1;
+	icon_state = "whitehall_plate"
+	},
+/area/hallway/secondary/entry)
 "ilt" = (
 /obj/structure/chair/office/light,
 /obj/effect/landmark/start/research_director,
@@ -58447,6 +58516,7 @@
 /obj/effect/turf_decal/stripes/yellow/line{
 	dir = 1
 	},
+/obj/machinery/computer/department_budget/science,
 /turf/open/floor/plasteel/white,
 /area/command/heads_quarters/rd)
 "iFn" = (
@@ -66955,9 +67025,6 @@
 	},
 /obj/machinery/atmospherics/pipe/simple/scrubbers/hidden,
 /obj/machinery/door/firedoor,
-/obj/structure/cable{
-	icon_state = "1-2"
-	},
 /turf/open/floor/plasteel/dark{
 	icon_state = "darkfull_whole_alt"
 	},
@@ -69808,7 +69875,6 @@
 /obj/structure/cable{
 	icon_state = "0-8"
 	},
-/obj/machinery/door/firedoor,
 /turf/open/floor/plating,
 /area/medical/virology)
 "kkB" = (
@@ -70441,12 +70507,11 @@
 /area/maintenance/starboard)
 "knV" = (
 /obj/structure/table/reinforced,
-/obj/item/folder/white,
-/obj/item/pen,
 /obj/machinery/door/window/northright{
 	name = "Reception Desk";
 	req_access_txt = "5"
 	},
+/obj/machinery/cash_register/clinic,
 /turf/open/floor/plasteel/white{
 	icon_state = "plaswhite_whole_alt"
 	},
@@ -71384,6 +71449,10 @@
 	},
 /turf/open/floor/plasteel,
 /area/engineering/atmos)
+"kwo" = (
+/obj/machinery/evidence_locker,
+/turf/open/floor/plasteel/dark,
+/area/security)
 "kwp" = (
 /obj/effect/spawner/structure/window/reinforced,
 /obj/machinery/door/firedoor,
@@ -73282,9 +73351,6 @@
 	icon_state = "0-2"
 	},
 /obj/structure/cable,
-/obj/machinery/door/firedoor{
-	dir = 8
-	},
 /turf/open/floor/plating,
 /area/medical/virology)
 "kIz" = (
@@ -75432,6 +75498,21 @@
 /obj/effect/spawner/structure/window/reinforced,
 /turf/open/floor/engine,
 /area/science/xenobiology)
+"lJC" = (
+/obj/structure/table/reinforced,
+/obj/machinery/door/poddoor/shutters/preopen{
+	dir = 8;
+	id = "kitchen2";
+	name = "kitchen shutters"
+	},
+/obj/machinery/door/firedoor{
+	dir = 8
+	},
+/obj/machinery/cash_register/kitchen{
+	dir = 4
+	},
+/turf/open/floor/plasteel,
+/area/service/kitchen)
 "laf" = (
 /obj/effect/turf_decal/loading_area{
 	color = "#55391A";
@@ -81300,7 +81381,6 @@
 /obj/structure/cable{
 	icon_state = "0-4"
 	},
-/obj/machinery/door/firedoor,
 /turf/open/floor/plating,
 /area/medical/virology)
 "lPp" = (
@@ -81911,6 +81991,9 @@
 	},
 /obj/machinery/computer/security/telescreen/cmo{
 	pixel_y = 27
+	},
+/obj/machinery/computer/department_budget/medical{
+	dir = 4
 	},
 /turf/open/floor/plasteel/white/side,
 /area/command/heads_quarters/cmo)
@@ -82979,6 +83062,18 @@
 	icon_state = "darkfull_plate"
 	},
 /area/security/brig)
+"mIp" = (
+/obj/structure/cable{
+	icon_state = "4-8"
+	},
+/obj/machinery/computer/department_budget{
+	dir = 8
+	},
+/turf/open/floor/wood{
+	icon_state = "wood_parquet";
+	name = "parquet"
+	},
+/area/command/heads_quarters/captain)
 "maa" = (
 /obj/machinery/atmospherics/components/binary/valve,
 /obj/machinery/button/door/incinerator_vent_toxmix{
@@ -85010,6 +85105,7 @@
 	icon_state = "siding_wood_line";
 	name = "wood"
 	},
+/obj/machinery/computer/account_database,
 /turf/open/floor/wood{
 	icon_state = "wood_tile";
 	name = "tile"
@@ -91259,6 +91355,10 @@
 	icon_state = "2-4"
 	},
 /obj/effect/turf_decal/stripes/yellow/corner,
+/obj/structure/cable{
+	icon_state = "0-2"
+	},
+/obj/machinery/power/export_node,
 /turf/open/floor/plasteel/dark,
 /area/engineering/engine_smes)
 "nkH" = (
@@ -94214,6 +94314,9 @@
 	dir = 4
 	},
 /obj/effect/decal/cleanable/dirt,
+/obj/machinery/computer/piratepad_control/civilian{
+	dir = 8
+	},
 /turf/open/floor/plasteel{
 	icon_state = "floor_plate"
 	},
@@ -96049,9 +96152,6 @@
 /obj/structure/cable{
 	icon_state = "0-2"
 	},
-/obj/machinery/door/firedoor{
-	dir = 8
-	},
 /turf/open/floor/plating,
 /area/medical/virology)
 "nVw" = (
@@ -97343,9 +97443,6 @@
 	},
 /obj/structure/disposalpipe/segment{
 	dir = 4
-	},
-/obj/structure/cable{
-	icon_state = "4-8"
 	},
 /turf/open/floor/wood,
 /area/security/detectives_office)
@@ -101784,6 +101881,9 @@
 	dir = 4
 	},
 /obj/effect/decal/cleanable/dirt,
+/obj/machinery/computer/stock_terminal{
+	dir = 8
+	},
 /turf/open/floor/plasteel{
 	icon_state = "floor_plate"
 	},
@@ -107008,7 +107108,7 @@
 /turf/open/floor/plasteel,
 /area/hallway/primary/starboard)
 "pDy" = (
-/obj/machinery/mineral/equipment_vendor,
+/obj/machinery/equipment_vendor,
 /obj/effect/turf_decal/tile/brown{
 	dir = 4
 	},
@@ -107902,9 +108002,6 @@
 	},
 /area/command/heads_quarters/captain)
 "pKI" = (
-/obj/structure/cable{
-	icon_state = "1-2"
-	},
 /obj/structure/cable{
 	icon_state = "1-2"
 	},
@@ -109319,6 +109416,9 @@
 /obj/machinery/atmospherics/pipe/simple/supply/hidden/layer4{
 	name = "air supply pipe"
 	},
+/obj/machinery/computer/department_budget/security{
+	dir = 8
+	},
 /turf/open/floor/plasteel/dark,
 /area/command/heads_quarters/hos)
 "pWt" = (
@@ -109595,9 +109695,6 @@
 	},
 /obj/structure/disposalpipe/segment{
 	dir = 4
-	},
-/obj/structure/cable{
-	icon_state = "4-8"
 	},
 /turf/open/floor/plasteel/dark{
 	icon_state = "darkfull_whole_alt"
@@ -110365,6 +110462,16 @@
 	icon_state = "plaswhite_traction_trim"
 	},
 /area/medical/medbay/central)
+"qdL" = (
+/obj/effect/turf_decal/tile/blue{
+	dir = 9
+	},
+/obj/machinery/vending/custom,
+/turf/open/floor/plasteel{
+	dir = 1;
+	icon_state = "floor_plate"
+	},
+/area/hallway/secondary/entry)
 "qdb" = (
 /obj/effect/turf_decal/tile/red,
 /obj/effect/turf_decal/tile/red{
@@ -112539,7 +112646,6 @@
 	icon_state = "0-8"
 	},
 /obj/structure/cable,
-/obj/machinery/door/firedoor,
 /turf/open/floor/plating,
 /area/medical/virology)
 "qwI" = (
@@ -118300,9 +118406,6 @@
 /obj/structure/cable{
 	icon_state = "2-8"
 	},
-/obj/structure/cable{
-	icon_state = "1-2"
-	},
 /turf/open/floor/plating,
 /area/maintenance/port/aft)
 "roE" = (
@@ -121372,6 +121475,8 @@
 /obj/machinery/light_switch{
 	pixel_x = 23
 	},
+/obj/item/folder/white,
+/obj/item/pen,
 /turf/open/floor/plasteel/white{
 	icon_state = "plaswhite_whole_alt"
 	},
@@ -131567,9 +131672,6 @@
 	name = "air supply pipe"
 	},
 /obj/structure/disposalpipe/segment,
-/obj/structure/cable{
-	icon_state = "1-2"
-	},
 /obj/machinery/door/poddoor/preopen{
 	id = "hos"
 	},
@@ -152713,6 +152815,9 @@
 	dir = 4;
 	name = "scrubbers pipe"
 	},
+/obj/machinery/computer/department_budget/cargo{
+	dir = 8
+	},
 /turf/open/floor/plasteel/dark,
 /area/cargo/qm)
 "wkX" = (
@@ -152947,9 +153052,6 @@
 	req_access_txt = "19"
 	},
 /obj/effect/turf_decal/delivery,
-/obj/structure/cable{
-	icon_state = "1-2"
-	},
 /obj/structure/cable{
 	icon_state = "1-2"
 	},
@@ -155673,6 +155775,9 @@
 	dir = 8;
 	name = "air vent"
 	},
+/obj/machinery/computer/department_budget/engineering{
+	dir = 8
+	},
 /turf/open/floor/plasteel/dark,
 /area/command/heads_quarters/ce)
 "wGu" = (
@@ -156941,6 +157046,9 @@
 	id = "hop";
 	name = "privacy shutters"
 	},
+/obj/machinery/cash_register{
+	dir = 1
+	},
 /turf/open/floor/plasteel/dark{
 	icon_state = "darkfull_whole_alt"
 	},
@@ -157476,6 +157584,9 @@
 /area/maintenance/disposal/incinerator)
 "wTS" = (
 /obj/effect/decal/cleanable/dirt,
+/obj/structure/sign/ticker_board{
+	pixel_y = -32
+	},
 /turf/open/floor/plasteel{
 	dir = 8;
 	icon_state = "floor_whole_alt"
@@ -160192,36 +160303,6 @@
 	icon_state = "floor_plate"
 	},
 /area/hallway/primary/central)
-"xpq" = (
-/obj/effect/turf_decal/tile/red{
-	dir = 5
-	},
-/obj/effect/turf_decal/tile/red{
-	dir = 1
-	},
-/obj/effect/turf_decal/loading_area{
-	dir = 1;
-	icon_state = "drain";
-	name = "drain"
-	},
-/obj/effect/turf_decal/loading_area{
-	dir = 4;
-	icon_state = "drain";
-	name = "drain"
-	},
-/obj/effect/turf_decal/loading_area{
-	dir = 8;
-	icon_state = "drain_corner";
-	name = "drain"
-	},
-/obj/machinery/light{
-	dir = 1
-	},
-/turf/open/floor/plasteel{
-	dir = 4;
-	icon_state = "floor_plate"
-	},
-/area/hallway/primary/fore)
 "xpr" = (
 /obj/structure/cable{
 	icon_state = "0-4"
@@ -160961,9 +161042,6 @@
 	},
 /obj/structure/cable{
 	icon_state = "1-8"
-	},
-/obj/structure/cable{
-	icon_state = "1-2"
 	},
 /obj/machinery/atmospherics/pipe/simple/supply/hidden/layer4{
 	name = "air supply pipe"
@@ -162264,6 +162342,7 @@
 	icon_state = "siding_wood_line";
 	name = "wood"
 	},
+/obj/machinery/computer/department_budget/service,
 /turf/open/floor/wood{
 	icon_state = "wood_tile";
 	name = "tile"
@@ -196316,7 +196395,7 @@ gXY
 gXY
 gnP
 gnP
-gnP
+lJC
 gnP
 gXY
 gXY
@@ -204293,7 +204372,7 @@ mdC
 ouc
 kyc
 muU
-iFg
+aab
 iKc
 vsC
 muU
@@ -205321,7 +205400,7 @@ tFo
 ouc
 hZz
 muU
-kWS
+aac
 iGp
 xfO
 ilt
@@ -254147,7 +254226,7 @@ pmb
 rja
 wSC
 rja
-qFw
+ils
 vkZ
 iAf
 oyE
@@ -254404,7 +254483,7 @@ pmb
 pmb
 wSC
 rja
-pJJ
+qdL
 hLb
 ndq
 xjT
@@ -260814,7 +260893,7 @@ dpc
 qbL
 xxz
 rsN
-gRD
+iaE
 jLA
 bar
 uJL
@@ -261808,7 +261887,7 @@ ewo
 ezU
 lsk
 oES
-bQj
+kwo
 mmw
 tLF
 pcU
@@ -263352,7 +263431,7 @@ cJi
 cJi
 cJi
 iFq
-xpq
+aaa
 iko
 aVn
 wro
@@ -274212,7 +274291,7 @@ jdU
 qzk
 kMt
 eTJ
-rHw
+mIp
 cHN
 dbV
 uwQ

@@ -74,7 +74,6 @@
 		else
 			item_image = new /mutable_appearance(to_reskin)
 		items += list("[reskin_option]" = item_image)
-	items = sort_list(items)
 
 	// Display to the user
 	var/pick = show_radial_menu(user, to_reskin, items, custom_check = CALLBACK(src, PROC_REF(check_reskin_menu), user, to_reskin), radius = 38, require_near = TRUE)
@@ -126,7 +125,7 @@
 
 	switch(source.reskin_binding)
 		if(COMSIG_CLICK_CTRL_SHIFT)
-			LAZYSET(context[SCREENTIP_CONTEXT_CTRL_SHIFT_LMB], INTENT_ANY, "Reskin PDA")
+			LAZYSET(context[SCREENTIP_CONTEXT_CTRL_SHIFT_LMB], INTENT_ANY, "Сменить вид КПК")
 		else
-			LAZYSET(context[SCREENTIP_CONTEXT_ALT_LMB], INTENT_ANY, "Reskin [source]")
+			LAZYSET(context[SCREENTIP_CONTEXT_ALT_LMB], INTENT_ANY, "Сменить вид: [source]")
 	return CONTEXTUAL_SCREENTIP_SET

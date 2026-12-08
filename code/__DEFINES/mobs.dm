@@ -22,6 +22,11 @@
 #define BLOOD_VOLUME_BAD			336
 #define BLOOD_VOLUME_SURVIVE		183
 
+/// Leave the blood group to the usual random roll when creating the character.
+#define BLOOD_TYPE_RANDOM "Random"
+#define BLOOD_TYPE_A_VIRUS_RESISTANCE 2
+#define BLOOD_TYPE_B_STAMINA_BONUS 5
+
 // Sizes of mobs, used by mob/living/var/mob_size
 #define MOB_SIZE_TINY 0
 #define MOB_SIZE_SMALL 1
@@ -174,6 +179,7 @@
 // Nutrition levels for humans
 #define NUTRITION_LEVEL_FAT		 600
 #define NUTRITION_LEVEL_FULL	 550
+#define SYNTH_GQ_PER_NUTRITION	 154 // фиксированный расход синтетика: 1 nutrition = 154 GQ, независимо от ёмкости батареи
 #define NUTRITION_LEVEL_WELL_FED 450
 #define NUTRITION_LEVEL_FED		 350
 #define NUTRITION_LEVEL_HUNGRY	 250
@@ -336,6 +342,7 @@
 // Roundstart trait system
 
 #define MAX_QUIRKS 6 // The maximum amount of quirks one character can have at roundstart
+#define BASE_QUIRK_BALANCE 3 // Базовый минимум очков выдаваемый без каких-либо условий
 
 #define MAX_REVIVE_FIRE_DAMAGE  180
 #define MAX_REVIVE_BRUTE_DAMAGE 180
@@ -354,6 +361,8 @@
 #define GRAB_PIXEL_SHIFT_PASSIVE	6
 #define GRAB_PIXEL_SHIFT_AGGRESSIVE	12
 #define GRAB_PIXEL_SHIFT_NECK		16
+/// Насколько тащимый выше или ниже тянущего: южный рисуется поверх северного
+#define PULL_LAYER_STEP			0.001
 
 #define SLEEP_CHECK_DEATH(X) sleep(X); if(QDELETED(src) || stat == DEAD) return;
 #define INTERACTING_WITH(X, Y) (Y in X.do_afters)
@@ -381,6 +390,7 @@
 #define EMISSIVE_DARKSIGHT_RANGE	8
 
 #define SILENCE_RANGED_MESSAGE	(1<<0)
+#define SIMPLE_MOB_PROJECTILE_ARMOR (1<<1)
 
 // Body position defines.
 /// Mob is standing up, usually associated with lying_angle value of 0.
@@ -447,9 +457,15 @@
 
 // Уровни искажения речи (текста) в проценте если рот прикрыт
 #define MUFFLE_NONE 0 // Нет искажений
-#define MUFFLE_LOW 45 // Речь разборчивая, но приглушенная
-#define MUFFLE_MEDIUM 75 // Явно невнятная, слова узнаваемы
-#define MUFFLE_HIGH 90 // Почти не разборчиво
+#define MUFFLE_LOW 30 // Речь разборчивая, но приглушенная
+#define MUFFLE_MEDIUM 60 // Явно невнятная, слова узнаваемы
+#define MUFFLE_HIGH 75 // Почти не разборчиво
 
 // Специальная константа для полной немоты
 #define MUFFLE_MUTE 255 // Запрещает издавать любые звуки
+
+// Уровни сенсорной депривации слуха
+#define HEARING_DEPRIV_NONE 0
+#define HEARING_DEPRIV_LOW 25 // Стандарт для виспера
+#define HEARING_DEPRIV_MEDIUM 50
+#define HEARING_DEPRIV_HIGH 75

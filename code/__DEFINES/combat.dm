@@ -123,6 +123,7 @@
 #define CLICK_CD_BREAKOUT 100
 #define CLICK_CD_RESIST 20
 #define CLICK_CD_GRABBING 10
+#define CLICK_CD_LOOK_UP 5
 
 //Cuff resist speeds
 #define FAST_CUFFBREAK 1
@@ -139,6 +140,7 @@
 #define ATTACK_EFFECT_KICK		"kick"
 #define ATTACK_EFFECT_SMASH		"smash"
 #define ATTACK_EFFECT_CLAW		"claw"
+#define ATTACK_EFFECT_SLASH		"slash"
 #define ATTACK_EFFECT_DISARM	"disarm"
 #define ATTACK_EFFECT_ASS_SLAP  "ass_slap"
 #define ATTACK_EFFECT_FACE_SLAP "face_slap"
@@ -146,6 +148,14 @@
 #define ATTACK_EFFECT_MECHFIRE	"mech_fire"
 #define ATTACK_EFFECT_MECHTOXIN	"mech_toxin"
 #define ATTACK_EFFECT_BOOP		"boop" //Honk
+#define ATTACK_EFFECT_VOID		"void"
+
+/// Анимация взмаха для режущего оружия
+#define ATTACK_ANIMATION_SLASH	"slash"
+/// Анимация выпада для колющего оружия
+#define ATTACK_ANIMATION_PIERCE	"pierce"
+/// Анимация удара для дробящего оружия
+#define ATTACK_ANIMATION_BLUNT	"blunt"
 
 //intent defines
 #define INTENT_HELP   "help"
@@ -160,6 +170,8 @@
 //the define for visible message range in combat
 #define COMBAT_MESSAGE_RANGE 3
 #define DEFAULT_MESSAGE_RANGE 7
+// Отправляет видимое сообщение только ближайшим получателям без ретрансляции.
+#define LOCAL_ONLY_MESSAGE (1<<2)
 
 //Shove knockdown lengths (deciseconds)
 #define SHOVE_KNOCKDOWN_SOLID 30
@@ -288,3 +300,4 @@
   */
 #define FEEBLE_ATTACK_MSG_THRESHOLD 0.5
 
+#define PROJECTILE_DEFAULT_ACCURACY_FALLOFF 7

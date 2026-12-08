@@ -8,7 +8,7 @@
 	light_range = 3
 
 	var/obj/item/assembly/signaler/anomaly/aSignal = /obj/item/assembly/signaler/anomaly
-	var/obj/item/raw_anomaly_core/raw_core = /obj/item/raw_anomaly_core
+	var/obj/item/raw_anomaly_core/raw_core
 	var/area/impact_area
 
 	var/lifespan = ANOMALY_COUNTDOWN_TIMER
@@ -77,6 +77,12 @@
 
 /obj/effect/anomaly/proc/detonate()
 	return
+
+///Аномалия - поле, а не предмет: этажом ниже она не падает, независимо от якоря и гравитации.
+/obj/effect/anomaly/can_z_move(direction, turf/start, turf/destination, z_move_flags = ZMOVE_FLIGHT_FLAGS, mob/living/rider)
+	if(z_move_flags & ZMOVE_FALL_CHECKS)
+		return FALSE
+	return ..()
 
 /obj/effect/anomaly/ex_act(severity, target)
 	if(severity >= EXPLODE_DEVASTATE)

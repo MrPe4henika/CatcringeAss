@@ -119,7 +119,20 @@ describe('settingsReducer', () => {
     const nextState = settingsReducer(undefined, loadSettings(payload));
 
     expect(nextState.chatStyle).toBe('bubbles');
-    expect(nextState.highlightText).toBe('hello');
-    expect(nextState.highlightSoundEnabled).toBe(false);
+    expect(nextState.highlightSets[0].text).toBe('hello');
+    expect(nextState.highlightSets[0].sound).toBe(false);
+  });
+
+  test('loads v6 payload with v7 defaults', () => {
+    const state = settingsReducer(undefined, loadSettings({
+      version: 6,
+      chatStyle: 'retro',
+    }));
+    expect(state.version).toBe(8);
+    expect(state.chatStyle).toBe('retro');
+    expect(state.typeOverrides).toEqual({});
+    expect(state.gameEffectsEnabled).toBe(true);
+    expect(state.gameEffects).toEqual({});
+    expect(state.settleOldAnimations).toBe(true);
   });
 });

@@ -712,8 +712,15 @@
 /// Проверяет применение config/director.json к профилю: известные ключи (в т.ч. минутные) применяются,
 /// неизвестный ключ фиксируется в config_error, а не рантаймит.
 /datum/unit_test/director_config_apply
+	var/datum/director_profile/saved_profile
+
+/datum/unit_test/director_config_apply/Destroy()
+	SSdirector.profile = saved_profile
+	saved_profile = null
+	return ..()
 
 /datum/unit_test/director_config_apply/Run()
+	saved_profile = SSdirector.profile
 	var/datum/director_profile/profile = new /datum/director_profile/medium
 	SSdirector.profile = profile
 	SSdirector.apply_profile_config(profile, list("base_drip" = 2.5, "max_quiet_time" = 5, "repeat_penalty" = 0.7, "global_spacing" = 4, "family_spacing" = 20))
@@ -739,7 +746,6 @@
 	SSdirector.apply_action_config(action, list("no_such_key" = 1))
 	TEST_ASSERT_NOTNULL(SSdirector.config_error, "Неизвестный ключ действия должен фиксироваться как ошибка")
 	SSdirector.config_error = null
-	SSdirector.profile = null
 
 /// Проверяет тегирование severity/cost/intensity у всех действий директора.
 /// Цикл 1 проходит живой SSdirector.actions: в этом тестовом мире Box Station реально стартует
@@ -768,7 +774,7 @@
 	// от событийных seen_names, чтобы диагностика коллизии ruleset-vs-ruleset не путалась с event-vs-ruleset.
 	// test_pool_isolation и test_roundstart_intensity - фикстуры других тестов в этом же файле,
 	// не реальный игровой контент; требования тегирования на них не распространяются.
-	var/list/tagging_test_fixtures = list(/datum/dynamic_ruleset/midround/test_pool_isolation, /datum/dynamic_ruleset/latejoin/test_pool_isolation, /datum/dynamic_ruleset/roundstart/test_roundstart_intensity, /datum/dynamic_ruleset/midround/from_ghosts/test_assigned_minds)
+	var/list/tagging_test_fixtures = list(/datum/dynamic_ruleset/midround/test_pool_isolation, /datum/dynamic_ruleset/latejoin/test_pool_isolation, /datum/dynamic_ruleset/roundstart/test_roundstart_intensity, /datum/dynamic_ruleset/midround/from_ghosts/test_assigned_minds, /datum/dynamic_ruleset/midround/test_afk_filter)
 	var/list/ruleset_names = list()
 	for(var/datum/dynamic_ruleset/midround/ruleset_path as anything in subtypesof(/datum/dynamic_ruleset/midround))
 		if(!initial(ruleset_path.name) || (ruleset_path in tagging_test_fixtures))
@@ -974,7 +980,8 @@
 		var/min_reachable_cost
 		var/list/reachable_names = list()
 		for(var/datum/round_event_control/control as anything in SSdirector.event_controls())
-			if(control.severity != DIRECTOR_SEVERITY_GHOST || !control.enabled || control.admin_only || control.weight <= 0)
+			// Нулевой вес с weight_can_change растит лежащий диск (оперативник, защитник диска)
+			if(control.severity != DIRECTOR_SEVERITY_GHOST || !control.enabled || control.admin_only || (control.weight <= 0 && !control.weight_can_change))
 				continue
 			if(control.antag_heavy && !profile.antag_heavy_enabled)
 				continue
@@ -1727,6 +1734,10 @@
 		quiet.stat = DEAD
 		SSdirector.tally_ruleset_intensity(rule)
 		var/antag_wallets = SSdirector.budgets[DIRECTOR_SEVERITY_ANTAG] + SSdirector.budgets[DIRECTOR_SEVERITY_GHOST]
+		TEST_ASSERT_EQUAL(antag_wallets, 0, "Свежая потеря ждёт отсрочку: роль ещё может вернуться")
+		SSdirector.time_override += DIRECTOR_ANTAG_LOSS_GRACE
+		SSdirector.tally_ruleset_intensity(rule)
+		antag_wallets = SSdirector.budgets[DIRECTOR_SEVERITY_ANTAG] + SSdirector.budgets[DIRECTOR_SEVERITY_GHOST]
 		TEST_ASSERT_EQUAL(round(antag_wallets, 0.1), 8.5, "Тихая потеря одного из двух трейторов должна вернуть половину цены 17")
 		SSdirector.tally_ruleset_intensity(rule)
 		antag_wallets = SSdirector.budgets[DIRECTOR_SEVERITY_ANTAG] + SSdirector.budgets[DIRECTOR_SEVERITY_GHOST]
@@ -1750,6 +1761,8 @@
 		SSdirector.time_override += profile.antag_loss_refund_window + 1
 		late.stat = DEAD
 		SSdirector.tally_ruleset_intensity(late_rule)
+		SSdirector.time_override += DIRECTOR_ANTAG_LOSS_GRACE
+		SSdirector.tally_ruleset_intensity(late_rule)
 		antag_wallets = SSdirector.budgets[DIRECTOR_SEVERITY_ANTAG] + SSdirector.budgets[DIRECTOR_SEVERITY_GHOST]
 		TEST_ASSERT_EQUAL(round(antag_wallets, 0.1), 8.5, "Потеря после окна страховки не должна возвращать бюджет")
 
@@ -1767,6 +1780,8 @@
 		SSdirector.confirm_action_success(cryo_rule)
 		var/before_cryo = antag_wallets
 		cryo_mind.set_current(null)
+		SSdirector.tally_ruleset_intensity(cryo_rule)
+		SSdirector.time_override += DIRECTOR_ANTAG_LOSS_GRACE
 		SSdirector.tally_ruleset_intensity(cryo_rule)
 		antag_wallets = SSdirector.budgets[DIRECTOR_SEVERITY_ANTAG] + SSdirector.budgets[DIRECTOR_SEVERITY_GHOST]
 		TEST_ASSERT_EQUAL(round(antag_wallets - before_cryo, 0.1), 6, "Ранняя потеря роли через крио должна вернуть её стоимость")
@@ -1786,10 +1801,31 @@
 		var/before_removed = SSdirector.budgets[DIRECTOR_SEVERITY_ANTAG] + SSdirector.budgets[DIRECTOR_SEVERITY_GHOST]
 		removed.mind.remove_antag_datum(removed_marker.type)
 		SSdirector.tally_ruleset_intensity(removed_rule)
+		SSdirector.time_override += DIRECTOR_ANTAG_LOSS_GRACE
+		SSdirector.tally_ruleset_intensity(removed_rule)
 		antag_wallets = SSdirector.budgets[DIRECTOR_SEVERITY_ANTAG] + SSdirector.budgets[DIRECTOR_SEVERITY_GHOST]
 		TEST_ASSERT_EQUAL(round(antag_wallets - before_removed, 0.1), 7, "Раннее снятие antagonist datum должно вернуть стоимость роли")
 		SSdirector.tally_ruleset_intensity(removed_rule)
 		TEST_ASSERT_EQUAL(round(SSdirector.budgets[DIRECTOR_SEVERITY_ANTAG] + SSdirector.budgets[DIRECTOR_SEVERITY_GHOST] - before_removed, 0.1), 7, "Повторный подсчёт снятой роли не должен возвращать стоимость повторно")
+	catch(var/exception/e)
+		SSdirector.restore_simulation_state(saved)
+		throw e
+	SSdirector.restore_simulation_state(saved)
+
+/// Регрессия: world.time бывает дробным (404.84), и в float разность (T + отсрочка) - T
+/// выходит чуть меньше отсрочки - полис не закрывался ровно через DIRECTOR_ANTAG_LOSS_GRACE.
+/datum/unit_test/director_antag_loss_grace_fractional_time
+
+/datum/unit_test/director_antag_loss_grace_fractional_time/Run()
+	var/list/saved = SSdirector.capture_simulation_state()
+	try
+		for(var/step in 1 to 100)
+			var/base = 1000 + step * 0.01
+			SSdirector.time_override = base
+			var/list/policy = list()
+			TEST_ASSERT(!SSdirector.antag_loss_grace_over(policy, TRUE), "Свежая потеря на [base] не должна сразу закрывать полис")
+			SSdirector.time_override += DIRECTOR_ANTAG_LOSS_GRACE
+			TEST_ASSERT(SSdirector.antag_loss_grace_over(policy, TRUE), "Потеря на [base] должна закрыть полис ровно через отсрочку")
 	catch(var/exception/e)
 		SSdirector.restore_simulation_state(saved)
 		throw e
@@ -1893,15 +1929,15 @@
 /// cost/intensity и метаданными точного preflight. После спавна вклад переводится на живой
 /// трекинг созданного моба, поэтому фиксированный долгий linger больше не нужен.
 /// Исключения: wizard-события (пул Summon Events), праздничные (holidayID) и осознанно
-/// не-антагские (sentience - дружелюбная, qareen - джинн не гарантированно враждебен).
+/// не-антагские (sentience - дружелюбная, qareen - джинн не гарантированно враждебен, туристы и этапированный заключённый - мирные MINOR-роли).
 /datum/unit_test/director_ghost_event_classification
 
 /datum/unit_test/director_ghost_event_classification/Run()
 	// По именам, не тайп-пасам: qareen живёт в modular_splurt и не входит в текущую сборку -
 	// ссылка на его тип не компилируется, а событие при подключении обязано остаться исключением.
-	var/list/exempt_names = list("Random Human-level Intelligence", "Station-wide Human-level Intelligence", "Spawn Qareen")
+	var/list/exempt_names = list("Random Human-level Intelligence", "Station-wide Human-level Intelligence", "Spawn Qareen", "Tour Group", "Prisoner Transfer")
 	for(var/datum/round_event_control/control as anything in SSdirector.event_controls())
-		if(control.wizardevent || control.holidayID || (control.name in exempt_names))
+		if(control.wizardevent || control.holidayID || (control.name in exempt_names) || control.family == "crew_relief")
 			continue
 		if(!ispath(control.typepath, /datum/round_event/ghost_role))
 			continue
@@ -1910,7 +1946,9 @@
 		TEST_ASSERT(control.cost > 0, "[control_name]: гост-антаг событие без cost")
 		TEST_ASSERT(control.intensity > 0, "[control_name]: гост-антаг событие без intensity")
 		TEST_ASSERT(control.director_ghost_minimum > 0, "[control_name]: preflight гост-роли не знает минимального числа кандидатов")
-		TEST_ASSERT(control.director_ghost_preference, "[control_name]: preflight гост-роли не знает требуемый preference")
+		// Часть ролей опрашивает призраков без be_special, но с jobban-проверкой - для них
+		// достаточно любого из двух фильтров, которые понимает ghost_event_preflight().
+		TEST_ASSERT(control.director_ghost_preference || control.director_ghost_jobban, "[control_name]: preflight гост-роли не знает ни preference, ни jobban")
 	// Пираты и рейдеры реализованы обычными событиями (не ghost_role), но поллят призраков.
 	var/datum/round_event_control/pirates/pirates_control = locate() in SSdirector.actions
 	TEST_ASSERT_NOTNULL(pirates_control, "Событие Space Pirates должно быть зарегистрировано у директора")
@@ -1945,6 +1983,11 @@
 	TEST_ASSERT(!(ROUNDTYPE_DYNAMIC_LIGHT in changeling_control.required_round_type), "Changeling Meteor должен быть исключён из Dynamic Light")
 	TEST_ASSERT(!(ROUNDTYPE_DYNAMIC_LIGHT in revenant_control.required_round_type), "Spawn Revenant должен быть исключён из Dynamic Light")
 	TEST_ASSERT(!(ROUNDTYPE_DYNAMIC_LIGHT in disease_control.required_round_type), "Spawn Sentient Disease должен быть исключён из Dynamic Light")
+	for(var/heretic_type in list(/datum/dynamic_ruleset/roundstart/heretics, /datum/dynamic_ruleset/midround/crew_conversion/heretic, /datum/dynamic_ruleset/latejoin/heretic_smuggler))
+		var/datum/dynamic_ruleset/heretic_ruleset = new heretic_type
+		TEST_ASSERT(!(ROUNDTYPE_DYNAMIC_LIGHT in heretic_ruleset.required_round_type), "[heretic_ruleset.name] должен быть исключён из Dynamic Light")
+		TEST_ASSERT(ROUNDTYPE_DYNAMIC_MEDIUM in heretic_ruleset.required_round_type, "[heretic_ruleset.name] должен оставаться на Dynamic Medium")
+		qdel(heretic_ruleset)
 	var/datum/dynamic_ruleset/midround/pirates/pirates_ruleset = locate() in SSdirector.actions
 	var/datum/dynamic_ruleset/midround/raiders/raiders_ruleset = locate() in SSdirector.actions
 	var/datum/dynamic_ruleset/midround/swarmers/swarmers_ruleset = locate() in SSdirector.actions
@@ -2000,6 +2043,10 @@
 		// Воксы - гост-команда со своего корабля, но не antag_heavy: решением геймдизайна это
 		// единственный рейд лёгкого профиля, и живёт он только в нём (см. vox_scavengers_event.dm).
 		/datum/round_event_control/vox_scavengers,
+		// Бюрократическая проверка без боевой задачи.
+		/datum/round_event_control/sol_inspection,
+		// Король крыс: решением геймдизайна выпадает и в Лайте.
+		/datum/round_event_control/rat_king,
 	)
 	var/datum/round_event_control/operative/operative_control = locate() in SSdirector.event_controls()
 	var/datum/round_event_control/operative/keeper/keeper_control = locate() in SSdirector.event_controls()
@@ -2014,6 +2061,8 @@
 	TEST_ASSERT(!(ROUNDTYPE_EXTENDED in operative_control.required_round_type), "Боевой Lone Operative не должен входить в пул Extended")
 	TEST_ASSERT_NOTNULL(keeper_control, "Случайный защитник диска должен быть зарегистрирован у директора")
 	TEST_ASSERT(!keeper_control.admin_only, "Защитник диска должен выпадать случайно, а не только через админ-форс")
+	TEST_ASSERT_EQUAL(initial(keeper_control.weight), 0, "Защитник диска не должен иметь шанс до срабатывания условия неподвижного диска")
+	TEST_ASSERT(initial(keeper_control.weight_can_change), "Панель должна знать, что нулевой вес защитника меняется во время раунда")
 	TEST_ASSERT_EQUAL(length(keeper_control.required_round_type), 1, "Самостоятельный защитник диска должен иметь ровно один разрешённый профиль")
 	TEST_ASSERT(ROUNDTYPE_EXTENDED in keeper_control.required_round_type, "Самостоятельный защитник диска должен быть доступен в Extended")
 	TEST_ASSERT(!(ROUNDTYPE_DYNAMIC_LIGHT in keeper_control.required_round_type), "Защитник диска не должен выпадать в Light без Lone Operative")
@@ -2030,7 +2079,8 @@
 	TEST_ASSERT(!operative_event.should_spawn_linked_keeper(FALSE, ROUNDTYPE_EXTENDED), "Extended использует самостоятельный control защитника, а не пару")
 	qdel(operative_event)
 	for(var/datum/round_event_control/control as anything in SSdirector.event_controls())
-		if(control.severity != DIRECTOR_SEVERITY_GHOST || !control.enabled || control.admin_only || control.weight <= 0)
+		// Базовый вес, а не текущий: лежащий диск станции растит вес оперативника по ходу долгого прогона.
+		if(control.severity != DIRECTOR_SEVERITY_GHOST || !control.enabled || control.admin_only || initial(control.weight) <= 0)
 			continue
 		if(control.required_round_type && !(ROUNDTYPE_DYNAMIC_LIGHT in control.required_round_type))
 			continue
@@ -2040,6 +2090,74 @@
 				is_allowed = TRUE
 				break
 		TEST_ASSERT(is_allowed, "[control.action_name()]: автоматический гост-антаг не разрешён политикой Dynamic Light")
+
+// Неподвижный диск повышает вес события текущего профиля, а смена клетки обнуляет оба веса.
+/datum/unit_test/director_disk_operative_weights
+
+/datum/unit_test/director_disk_operative_weights/Run()
+	// Мутирует живые контролы директора и GLOB.round_type - восстанавливаем оба даже при падении.
+	var/list/saved = SSdirector.capture_simulation_state()
+	var/saved_round_type = GLOB.round_type
+	var/datum/round_event_control/operative/operative_control = locate() in SSdirector.event_controls()
+	var/datum/round_event_control/operative/keeper/keeper_control = locate() in SSdirector.event_controls()
+	TEST_ASSERT_NOTNULL(operative_control, "Lone Operative должен быть зарегистрирован у директора")
+	TEST_ASSERT_NOTNULL(keeper_control, "Защитник диска должен быть зарегистрирован у директора")
+	// capture_simulation_state снимает occurrences, но не вес - а вес мы здесь и крутим.
+	var/saved_operative_weight = operative_control.weight
+	var/saved_keeper_weight = keeper_control.weight
+	// Тестовый настоящий диск не регистрируется в SSobj и списке целей.
+	var/obj/item/disk/nuclear/disk = allocate(/obj/item/disk/nuclear/unit_test_authentic, run_loc_floor_bottom_left)
+	try
+		GLOB.round_type = ROUNDTYPE_DYNAMIC_MEDIUM
+		var/list/controls = disk.operative_controls()
+		TEST_ASSERT_EQUAL(length(controls), 1, "В Dynamic диск кормит ровно один контрол")
+		TEST_ASSERT_EQUAL(controls[1], operative_control, "В Dynamic диск кормит боевого одиночку")
+
+		GLOB.round_type = ROUNDTYPE_EXTENDED
+		controls = disk.operative_controls()
+		TEST_ASSERT_EQUAL(length(controls), 1, "В Extended диск кормит ровно один контрол")
+		TEST_ASSERT_EQUAL(controls[1], keeper_control, "В Extended диск кормит защитника диска")
+
+		// Проверяем границы через process(), подставляя сроки без ожидания игрового времени.
+		operative_control.weight = 0
+		keeper_control.weight = 0
+		keeper_control.occurrences = 0
+		TEST_ASSERT_EQUAL(disk.next_operative_weight_at, world.time + (2 MINUTES), "Первое начисление должно быть через две минуты после появления диска")
+		disk.next_operative_weight_at = world.time + 1
+		disk.process()
+		TEST_ASSERT_EQUAL(keeper_control.weight, 0, "До границы интервала вес не должен расти")
+		disk.next_operative_weight_at = world.time
+		disk.process()
+		TEST_ASSERT_EQUAL(keeper_control.weight, 1, "На границе интервала вес защитника должен вырасти на единицу")
+		TEST_ASSERT_EQUAL(operative_control.weight, 0, "Весу контрола, недоступного профилю, расти не на чем")
+		TEST_ASSERT_EQUAL(disk.next_operative_weight_at, world.time + (2 MINUTES), "После начисления должен начаться новый двухминутный интервал")
+		disk.process()
+		TEST_ASSERT_EQUAL(keeper_control.weight, 1, "Повторная обработка до следующего срока не должна начислять вес")
+		disk.next_operative_weight_at = world.time
+		disk.process()
+		TEST_ASSERT_EQUAL(keeper_control.weight, 2, "На границе второго интервала должна начислиться ещё одна единица веса")
+
+		// Второй вес мог сохраниться после смены режима посреди раунда.
+		operative_control.weight = 100
+		disk.next_operative_weight_at = world.time
+		disk.forceMove(run_loc_floor_top_right)
+		disk.process()
+		TEST_ASSERT_EQUAL(keeper_control.weight, 0, "Перенос диска должен полностью сбросить вес защитника")
+		TEST_ASSERT_EQUAL(operative_control.weight, 0, "Перенос диска должен сбросить вес и у события другого режима")
+		TEST_ASSERT_EQUAL(disk.next_operative_weight_at, world.time + (2 MINUTES), "После переноса должен начаться новый двухминутный интервал")
+		disk.process()
+		TEST_ASSERT_EQUAL(keeper_control.weight, 0, "Обработка сразу после переноса не должна начислять вес")
+	catch(var/exception/e)
+		operative_control.weight = saved_operative_weight
+		keeper_control.weight = saved_keeper_weight
+		GLOB.round_type = saved_round_type
+		SSdirector.restore_simulation_state(saved)
+		throw e
+	operative_control.weight = saved_operative_weight
+	keeper_control.weight = saved_keeper_weight
+	GLOB.round_type = saved_round_type
+	SSdirector.restore_simulation_state(saved)
+
 
 /// Проверяет рефанд провального спавна гост-роли: попытка, кошелёк ступени и вклад intensity
 /// возвращаются сразу (иначе фантомная нагрузка глушила бы клапан давления 30 минут),
@@ -2407,7 +2525,10 @@
 		TEST_ASSERT_EQUAL(SSdirector.get_active_intensity(), control.intensity * DIRECTOR_ACTIVITY_MULT_MIN, "Живой тихий демон на станции должен давать вклад с множителем тихони")
 		spawned.stat = DEAD
 		TEST_ASSERT_EQUAL(SSdirector.get_active_intensity(), 0, "Мёртвый демон не должен занимать intensity")
-		TEST_ASSERT_EQUAL(length(SSdirector.live_ghost_role_spawns), 0, "Пустая живая группа должна удаляться")
+		TEST_ASSERT_EQUAL(SSdirector.budgets[DIRECTOR_SEVERITY_ANTAG] + SSdirector.budgets[DIRECTOR_SEVERITY_GHOST], 0, "В отсрочке страховка ещё не платит")
+		SSdirector.time_override = world.time + DIRECTOR_ANTAG_LOSS_GRACE
+		TEST_ASSERT_EQUAL(SSdirector.get_active_intensity(), 0, "После отсрочки мёртвый демон по-прежнему не занимает intensity")
+		TEST_ASSERT_EQUAL(length(SSdirector.live_ghost_role_spawns), 0, "Пустая живая группа удаляется, когда закрыт последний полис")
 		var/antag_wallets = SSdirector.budgets[DIRECTOR_SEVERITY_ANTAG] + SSdirector.budgets[DIRECTOR_SEVERITY_GHOST]
 		TEST_ASSERT_EQUAL(round(antag_wallets, 0.1), control.cost, "Ранняя тихая смерть естественной гост-роли должна вернуть её цену в антаг-кошельки")
 		SSdirector.get_active_intensity()
@@ -2457,6 +2578,8 @@
 		TEST_ASSERT_EQUAL(SSdirector.get_active_intensity(), rule.intensity * DIRECTOR_ACTIVITY_MULT_MIN, "Живая тихая поздняя роль должна давать intensity с множителем тихони")
 		spawned.stat = DEAD
 		TEST_ASSERT_EQUAL(SSdirector.get_active_intensity(), 0, "После смерти поздняя роль не должна занимать intensity")
+		SSdirector.time_override = world.time + DIRECTOR_ANTAG_LOSS_GRACE
+		SSdirector.get_active_intensity()
 		var/antag_wallets = SSdirector.budgets[DIRECTOR_SEVERITY_ANTAG] + SSdirector.budgets[DIRECTOR_SEVERITY_GHOST]
 		TEST_ASSERT_EQUAL(round(antag_wallets, 0.1), rule.cost, "Ранняя потеря поздней роли должна вернуть цену в антаг-кошельки")
 	catch(var/exception/e)
@@ -2838,10 +2961,7 @@
 		throw e
 	SSdirector.restore_simulation_state(saved)
 
-/// Копилка обязана отражать живое условие веса. Вес Lone Operative растёт, пока диск лежит
-/// без движения, и затухает при переноске (nuclearbomb.dm): план, нацеленный при лежащем
-/// диске, обязан сниматься, как только вес затух до нуля, - иначе оперативник приходит
-/// спустя полчаса после того, как диск давно носят (жалоба прода "спавнится рандомно").
+// Копилка должна снять цель Lone Operative, как только движение диска обнулит её вес.
 /datum/unit_test/director_pool_target_weight_staleness
 
 /datum/unit_test/director_pool_target_weight_staleness/Run()
@@ -2866,10 +2986,10 @@
 		SSdirector.ensure_pool_targets(signals)
 		TEST_ASSERT_EQUAL(SSdirector.pool_saving[DIRECTOR_SEVERITY_GHOST], lone, "Действие с живым весом обязано становиться целью копилки")
 
-		// Диск унесли: вес затух до нуля. План обязан сняться, а не висеть до исполнения.
+		// Перенос диска сбросил вес события.
 		lone.weight = 0
 		SSdirector.ensure_pool_targets(signals)
-		TEST_ASSERT_NULL(SSdirector.pool_saving[DIRECTOR_SEVERITY_GHOST], "Цель с затухшим до нуля весом обязана сниматься с копилки")
+		TEST_ASSERT_NULL(SSdirector.pool_saving[DIRECTOR_SEVERITY_GHOST], "Копилка должна снять цель с обнулённым весом")
 
 		// Диск снова лежит: вес вернулся - действие снова может стать планом.
 		lone.weight = 1
@@ -3001,8 +3121,9 @@
 	TEST_ASSERT_EQUAL(initial(base_path.name), "", "Каркас crew_conversion не должен регистрироваться сам (init_rulesets отсекает пустые имена)")
 	var/datum/dynamic_ruleset/midround/crew_conversion/heretic/heretic_rule = new
 	var/datum/dynamic_ruleset/midround/crew_conversion/changeling/changeling_rule = new
+	var/datum/dynamic_ruleset/midround/crew_conversion/blood_brothers/brothers_rule = new
 	try
-		for(var/datum/dynamic_ruleset/midround/crew_conversion/rule as anything in list(heretic_rule, changeling_rule))
+		for(var/datum/dynamic_ruleset/midround/crew_conversion/rule as anything in list(heretic_rule, changeling_rule, brothers_rule))
 			TEST_ASSERT_EQUAL(rule.severity, DIRECTOR_SEVERITY_ANTAG, "[rule.name]: экипажная конверсия обязана жить в ANTAG-пуле")
 			TEST_ASSERT(rule.weight > 0, "[rule.name]: конверсия обязана участвовать в естественном выборе")
 			TEST_ASSERT(!rule.admin_only, "[rule.name]: конверсия не должна быть admin_only")
@@ -3012,9 +3133,22 @@
 	catch(var/exception/e)
 		qdel(heretic_rule)
 		qdel(changeling_rule)
+		qdel(brothers_rule)
 		throw e
 	qdel(heretic_rule)
 	qdel(changeling_rule)
+	qdel(brothers_rule)
+
+/// Экипажная конверсия не выбирает игрока в крите или без сознания.
+/datum/unit_test/director_crew_conversion_skips_unconscious
+
+/datum/unit_test/director_crew_conversion_skips_unconscious/Run()
+	var/datum/dynamic_ruleset/midround/crew_conversion/heretic/rule = allocate(/datum/dynamic_ruleset/midround/crew_conversion/heretic)
+	var/mob/living/carbon/human/candidate = allocate(/mob/living/carbon/human)
+	TEST_ASSERT(rule.can_convert(candidate), "Член экипажа в сознании подходит для пробуждения")
+	candidate.adjustOxyLoss(160)
+	TEST_ASSERT_NOTEQUAL(candidate.stat, CONSCIOUS, "Удушье должно уронить кандидата в крит")
+	TEST_ASSERT(!rule.can_convert(candidate), "Игрок в крите не получает пробуждение")
 
 /// Гост-команды затухают по возрасту, а вне станции давят вполсилы: улетевшие с лутом
 /// рейдеры (прод-раунд: 45 нагрузки до конца смены) больше не запирают антаг-каналы

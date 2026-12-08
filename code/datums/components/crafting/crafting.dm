@@ -203,6 +203,8 @@
 	return TRUE
 
 /datum/component/personal_crafting/proc/construct_item(atom/a, datum/crafting_recipe/R)
+	if(!ispath(R?.result))
+		return ", invalid recipe."
 	var/list/contents = get_surroundings(a)
 	var/send_feedback = 1
 	if(check_contents(a, R, contents))
@@ -216,8 +218,18 @@
 			if(!check_tools(a, R, contents))
 				return ", missing tool."
 			var/list/parts = del_reqs(R, a)
+			// del_reqs returns null when it couldn't actually consume every requirement.
+			// Never spawn the result in that case, otherwise ingredients are duplicated.
+			if(isnull(parts))
+				return ", missing component."
 			var/atom/movable/I = new R.result (get_turf(a.loc))
 			I.CheckParts(parts, R)
+			if(isitem(I) && IS_EDIBLE(I) && ismob(a))
+				var/mob/crafter = a
+				var/obj/item/dish = I
+				if(crafter.mind)
+					ADD_TRAIT(dish, TRAIT_FOOD_CHEF_MADE, REF(crafter.mind))
+					dish.econ_complexity = length(R.reqs)
 			if(send_feedback)
 				SSblackbox.record_feedback("tally", "object_crafted", 1, I.type)
 			return I //Send the item back to whatever called this proc so it can handle whatever it wants to do with the new item
@@ -265,7 +277,7 @@
 				while(amt > 0)
 					var/obj/item/reagent_containers/RC = locate() in surroundings
 					if(!RC)
-						return
+						return null
 					if(!RC.reagents)
 						surroundings -= RC
 						continue
@@ -298,6 +310,8 @@
 				var/obj/item/stack/SD
 				while(amt > 0)
 					S = locate(A) in surroundings
+					if(!S)
+						return null
 					if(S.amount >= amt)
 						if(!locate(S.type) in Deletion)
 							SD = new S.type()
@@ -319,6 +333,8 @@
 				var/atom/movable/I
 				while(amt > 0)
 					I = locate(A) in surroundings
+					if(!I)
+						return null
 					Deletion += I
 					surroundings -= I
 					amt--
@@ -497,7 +513,7 @@
 
 				if (istype(result, /obj/item/grenade/iedcasing) || istype(result, /obj/item/reagent_containers/food/drinks/bottle/molotov))
 					var/client/client = user.client
-					if (CONFIG_GET(flag/use_exp_tracking) && client && client.get_exp_living(TRUE) < 480) // Player with less than 8 hours playtime is making an IED or molotov cocktail. АХАХААХА
+					if (CONFIG_GET(flag/use_exp_tracking) && client && client.get_exp_living(TRUE) < 480 && !is_antag_training_atom(user)) // Player with less than 8 hours playtime is making an IED or molotov cocktail. АХАХААХА
 						if(client.next_ied_grief_warning < world.time)
 							var/turf/T = get_turf(user)
 							client.next_ied_grief_warning = world.time + 15 MINUTES // Wait 15 minutes before alerting admins again
@@ -582,7 +598,10 @@
 	return min(possible_counts)
 
 /datum/component/personal_crafting/proc/build_recipe_data(datum/crafting_recipe/R, datum/asset/spritesheet_batched/crafting/sheet)
+	if(R.menu_data)
+		return R.menu_data
 	var/list/data = list()
+	R.menu_data = data
 	data["name"] = R.name
 	data["desc"] = R.desc
 	data["ref"] = "[REF(R)]"

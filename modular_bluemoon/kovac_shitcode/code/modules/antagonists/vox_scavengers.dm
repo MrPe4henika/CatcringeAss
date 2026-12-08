@@ -57,8 +57,10 @@
 
 	if(prob(45))
 		kidnap_objective.team = src
-		kidnap_objective.find_target()
-		objectives += kidnap_objective
+		if(kidnap_objective.find_target())
+			objectives += kidnap_objective
+		else
+			qdel(kidnap_objective)
 
 	return
 
@@ -211,6 +213,10 @@
 	if(objectives.len)
 		var/count = 1
 		for(var/datum/objective/objective in objectives)
+			if(!objective.completable)
+				objectives_text += "<br><B>Objective #[count]</B>: [objective.explanation_text]"
+				count++
+				continue
 			var/completion = objective.check_completion()
 			if(completion >= 1)
 				objectives_text += "<br><B>Objective #[count]</B>: [objective.explanation_text] [span_greentext("Success!")]"

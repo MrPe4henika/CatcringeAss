@@ -15,6 +15,7 @@
 	var/persistent = FALSE
 	/// If set to TRUE, dynamic mode will be able to draft this ruleset again later on. (doesn't apply for roundstart rules)
 	var/repeatable = FALSE
+	var/team_based_hourly = FALSE
 	/// If set higher than 0 decreases weight by itself causing the ruleset to appear less often the more it is repeated.
 	var/repeatable_weight_decrease = 2
 	/// List of players that are being drafted for this rule
@@ -68,6 +69,8 @@
 	var/datum/game_mode/dynamic/mode = null
 	/// If a role is to be considered another for the purpose of banning.
 	var/antag_flag_override = null
+	/// Use a separate opt-in while retaining the existing job ban.
+	var/antag_preference_override = null
 	/// If a ruleset type which is in this list has been executed, then the ruleset will not be executed.
 	var/list/blocking_rules = list()
 	/// The maximum amount of players required for the rule to be considered.
@@ -140,26 +143,31 @@
 /// Проверки директора поверх acceptable() (порог по популяции/трету раунда).
 /// Здесь же гейты only_ruleset, повторяемости, blocking_rules и стекинга HIGH_IMPACT.
 /// mode может быть null вне раунда (юнит-тесты) - тогда остальные проверки неприменимы.
-/datum/dynamic_ruleset/can_fire(datum/director_signals/signals)
+/datum/dynamic_ruleset/can_fire(datum/director_signals/signals, hourly = FALSE)
 	. = ..()
 	if(!.)
 		return
-	if(!acceptable(signals.effective_crew, mode ? mode.threat_level : 0))
+	if(hourly != (team_based_hourly && GLOB.round_type == ROUNDTYPE_DYNAMIC_TEAMBASED))
+		return FALSE
+	if(!acceptable(signals.effective_crew, hourly ? INFINITY : (mode ? mode.threat_level : 0)))
 		return FALSE
 	if(!mode)
 		return TRUE
 	if(mode.only_ruleset_executed)
 		return FALSE
 	// Неповторяемый рулсет, уже отработавший, больше не выбирается.
-	if(!repeatable && (src in mode.executed_rules))
+	if(!repeatable && (src in mode.executed_rules) && !(hourly && hourly_reinforcement_team()))
 		return FALSE
 	if(mode.check_blocking(blocking_rules, mode.executed_rules))
 		return FALSE
 	// Стекинг раунд-эндеров: без стекинга второй HIGH_IMPACT не выпадет, пока трет ниже лимита.
-	if((flags & HIGH_IMPACT_RULESET) && mode.high_impact_ruleset_executed \
+	if(!hourly && (flags & HIGH_IMPACT_RULESET) && mode.high_impact_ruleset_executed \
 		&& mode.threat_level < GLOB.dynamic_stacking_limit && GLOB.dynamic_no_stacking)
 		return FALSE
 	return TRUE
+
+/datum/dynamic_ruleset/proc/hourly_reinforcement_team()
+	return null
 
 /// When picking rulesets, if dynamic picks the same one multiple times, it will "scale up".
 /// However, doing this blindly would result in lowpop rounds (think under 10 people) where over 80% of the crew is antags!
@@ -175,7 +183,7 @@
 		antag_fraction += ((1 + ruleset.scaled_times) * ruleset.get_antag_cap(population)) / mode.roundstart_pop_ready
 
 	for(var/i in 1 to max_scale)
-		if(antag_fraction < 0.25)
+		if(antag_fraction < DYNAMIC_SCALE_UP_ANTAG_FRACTION)
 			scaled_times += 1
 			antag_fraction += get_antag_cap(population) / mode.roundstart_pop_ready // we added new antags, gotta update the %
 
@@ -222,8 +230,11 @@
 /// Runs from gamemode process() if ruleset fails to start, like delayed rulesets not getting valid candidates.
 /// This one only handles refunding the threat, override in ruleset to clean up the rest.
 /datum/dynamic_ruleset/proc/clean_up()
-	mode.refund_threat(src, cost + (scaled_times * scaling_cost))
-	mode.threat_log += "[worldtime2text()]: [ruletype] [name] refunded [cost + (scaled_times * scaling_cost)]. Failed to execute."
+	var/refund = cost + (scaled_times * scaling_cost)
+	if(src == SSdirector.team_based_wave_pending)
+		refund = director_pending_cost // Почасовой слот мог стартовать с неполным кошельком.
+	mode.refund_threat(src, refund)
+	mode.threat_log += "[worldtime2text()]: [ruletype] [name] refunded [refund]. Failed to execute."
 
 /// Отпустить снапшоты кандидатов. Датумы рулсетов живут до конца раунда, а trim_candidates()
 /// зовётся из preflight каждые несколько секунд - без отпускания последняя пачка ссылок
@@ -246,6 +257,12 @@
 				effective_weight = max(effective_weight-repeatable_weight_decrease,1)
 	return effective_weight
 
+/datum/dynamic_ruleset/proc/note_family_fired()
+	if(isnull(family))
+		return
+	SSdirector.family_fired_counts[family] = (SSdirector.family_fired_counts[family] || 0) + 1
+	SSdirector.family_last_fired_at[family] = SSdirector.now()
+
 /// Here you can remove candidates that do not meet your requirements.
 /// This means if their job is not correct or they have disconnected you can remove them from candidates here.
 /// Usually this does not need to be changed unless you need some specific requirements from your candidates.
@@ -258,7 +275,7 @@
 		return TRUE
 	if(!candidate_client)
 		return FALSE
-	var/role_preference = antag_flag_override ? antag_flag_override : antag_flag
+	var/role_preference = DYNAMIC_ANTAG_PREFERENCE(src)
 	return HAS_ANTAG_PREF(candidate_client, role_preference)
 
 /// Set mode result and news report here.
@@ -313,6 +330,15 @@
 			// they're not eligible for this antag type.
 			if(!exclusive_candidate)
 				candidates.Remove(candidate_player)
+
+/// Сколько раз рулсет можно масштабировать: каждому шагу нужны свои кандидаты.
+/datum/dynamic_ruleset/roundstart/proc/max_scaled_times(population)
+	if(!scaling_cost)
+		return 0
+	return max(0, FLOOR(length(candidates) / max(1, get_antag_cap(population)), 1) - 1)
+
+/datum/dynamic_ruleset/roundstart/scale_up(population, max_scale)
+	return ..(population, min(max_scale, max_scaled_times(population)))
 
 /// Do your checks if the ruleset is ready to be executed here.
 /// Should ignore certain checks if forced is TRUE

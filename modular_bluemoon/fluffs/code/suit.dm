@@ -2,6 +2,7 @@
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
 
+
 /obj/item/clothing/suit/hooded/bm/donator
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
@@ -11,6 +12,18 @@
 /obj/item/clothing/head/hooded/bm/donator
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/head.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/head.dmi'
+
+
+/obj/item/clothing/suit/hooded/wintercoat/bm/donator
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
+	lefthand_file = 'modular_bluemoon/fluffs/icons/mob/inhands/clothing_left.dmi'
+	righthand_file = 'modular_bluemoon/fluffs/icons/mob/inhands/clothing_right.dmi'
+
+/obj/item/clothing/head/hooded/winterhood/bm/donator
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/head.dmi'
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/head.dmi'
+
 
 /obj/item/clothing/suit/donator/bm/krieg_shinel
 	name = "Шенель Крига"
@@ -118,24 +131,20 @@
 	)
 
 /obj/item/clothing/suit/toggle/noonar // Наследуем от suit/toggle, чтобы можно было переключать состояние
-	name = "Syndicate Jacket"
-	desc = "A syndicate jacket"
+	name = "Syndicate jacket"
+	desc = "Синдикатовская куртка. Приятно пахнет пустыней и богемой."
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
 	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
 	icon_state = "noonar"
 	item_state = "noonar"
-	togglename = "buttons"
+	togglename = "пуговицы"
 
-/obj/item/clothing/suit/toggle/noonarlong
-	name = "A longer version of syndicate Jacket"
-	desc = "A long syndicate jacket"
-	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
-	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
-	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
+/obj/item/clothing/suit/toggle/noonar/long
+	name = "long Syndicate jacket"
+	desc = "Синдикатовский тренч. Приятно пахнет пустыней и богемой."
 	icon_state = "noonarlong"
 	item_state = "noonarlong"
-	togglename = "buttons"
 
 /obj/item/clothing/suit/donator/bm/sports_jacket
 	name = "Sports Jacket"
@@ -260,6 +269,19 @@
 	body_parts_covered = CHEST
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_NO_ANTHRO_ICON
 
+/obj/item/clothing/suit/donator/bm/opssrtarmor
+	name = "OPS-SRT Armor"
+	desc = "Plate carrier system"
+	icon_state = "opssrtarmor"
+	item_state = "opssrtarmor"
+	icon = 'modular_bluemoon/icons/obj/clothing/suits/armor.dmi'
+	mob_overlay_icon = 'modular_bluemoon/icons/mob/clothing/suits/armor.dmi'
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/clothing_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/clothing_righthand.dmi'
+	blood_overlay_type = "armor"
+	body_parts_covered = CHEST
+	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_NO_ANTHRO_ICON
+
 /obj/item/clothing/suit/armor/hos/dread_armor
 	name = "Броня Судьи"
 	desc = "Стандартный  бронежилет судьи из Мега-Города Солнечной Федерации. Броня покрывает плечи и большую часть тела. На наплечниках красуются орлы из скорее всего золота как и на левой части груди с ремнём где красуется значок с потертым именем Дредд. Вам кажется это имя знакомым. Эта броня так и веет чуством что вас защищает Закон."
@@ -288,6 +310,7 @@
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/head.dmi'
 	icon_state = "renegat"
 	item_state = "renegat"
+	can_flashlight = TRUE
 
 /obj/item/clothing/suit/armor/armor_shield
 	name = "Heavy Peacekeeper Armor Shield"
@@ -307,6 +330,7 @@
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/head.dmi'
 	icon_state = "shield"
 	item_state = "shield"
+	can_flashlight = TRUE
 
 /obj/item/clothing/head/helmet/sec/adler_skull
 	name = "Tactical Skull Helmet"
@@ -400,7 +424,7 @@
 	tail_state = "hahun_exosuit"
 	icon_state = "hahun_exosuit"
 	item_state = "hahun_exosuit"
-	flags_inv = HIDESHOES|HIDEJUMPSUIT|HIDETAUR
+	flags_inv = HIDESHOES|HIDEJUMPSUIT|HIDETAUR|HIDETAIL
 	hoodtype = /obj/item/clothing/head/hooded/winterhood/hahun_exohood
 
 /obj/item/clothing/head/hooded/winterhood/hahun_exohood
@@ -487,7 +511,6 @@
 // 	item_state = "empire_head"
 // 	body_parts_covered = HEAD
 // 	flags_inv = HIDEMASK|HIDEEARS|HIDEEYES|HIDEFACE|HIDEHAIR|HIDEFACIALHAIR|HIDESNOUT
-// 	armor = list(MELEE = 15, BULLET = 10, LASER = 10, ENERGY = 10, BOMB = 10, BIO = 0, RAD = 0, FIRE = 20, ACID = 0)
 // 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_NO_ANTHRO_ICON
 
 // Спрайты принадлежат cnaperdodo
@@ -501,7 +524,6 @@
 // 	righthand_file = 'modular_bluemoon/fluffs/icons/mob/inhands/clothing_right.dmi'
 // 	item_state = "officer_armor"
 // 	body_parts_covered = CHEST|GROIN
-// 	armor = list(MELEE = 25, BULLET = 25, LASER = 20, ENERGY = 15, BOMB = 20, BIO = 10, RAD = 0, FIRE = 30, ACID = 20)
 // 	slowdown = 0
 // 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_NO_ANTHRO_ICON
 
@@ -555,6 +577,8 @@
 
 //-------cnaperdodo_items_END-------
 
+///////////////////////////////////////////////////
+
 /obj/item/clothing/suit/donator/bm/long_fancy_kimono
 	name = "Long Fancy Kimono"
 	desc = "A traditional piece of clothing from Japan. Special edition."
@@ -562,7 +586,7 @@
 	icon_state = "long_fancy_kimono"
 	item_state = "long_fancy_kimono"
 	body_parts_covered = CHEST|GROIN|ARMS
-	flags_inv = HIDEJUMPSUIT|HIDETAUR
+	flags_inv = HIDEJUMPSUIT|HIDETAUR|HIDETAIL
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_NO_ANTHRO_ICON|STYLE_PAW_TAURIC
 	always_reskinnable = TRUE
 	unique_reskin = list(
@@ -576,6 +600,46 @@
 			RESKIN_ICON_STATE = "long_fancy_kimono_N"
 		)
 	)
+
+#define NO_BOOTS_SKIN "No Boots"
+
+/obj/item/clothing/suit/hooded/wintercoat/bm/donator/long_wintercoat
+	name = "Long Winter Coat"
+	desc = "A heavy fur jacket with metal-coated aerogel inserts that provide excellent heat retention."
+	icon_state = "long_wintercoat"
+	taur_mob_worn_overlay = 'modular_bluemoon/fluffs/icons/mob/large-worn-icons/32x64/suit_taur.dmi'
+	lefthand_file = /obj/item/clothing/suit/hooded/wintercoat::lefthand_file
+	righthand_file = /obj/item/clothing/suit/hooded/wintercoat::righthand_file
+	flags_inv = HIDEJUMPSUIT|HIDETAUR|HIDETAIL
+	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_NO_ANTHRO_ICON|STYLE_PAW_TAURIC|STYLE_SNEK_TAURIC
+	body_parts_covered = CHEST|GROIN|LEGS|ARMS|HANDS|FEET
+	cold_protection = CHEST|GROIN|LEGS|ARMS|HANDS|FEET
+	heat_protection = CHEST|GROIN|LEGS|ARMS|HANDS|FEET
+	hoodtype = /obj/item/clothing/head/hooded/winterhood/bm/donator/long_wintercoat
+	no_t = TRUE
+	unique_reskin = list(
+		NO_BOOTS_SKIN = list(
+			RESKIN_ICON_STATE = "long_wintercoat_noboots"
+		),
+		"With Boots" = list(
+			RESKIN_ICON_STATE = "long_wintercoat"
+		),
+	)
+	always_reskinnable = TRUE
+
+/obj/item/clothing/suit/hooded/wintercoat/bm/donator/long_wintercoat/reskin_obj(mob/user)
+	. = ..()
+	if(current_skin == NO_BOOTS_SKIN)
+		DISABLE_BITFIELD(flags_inv, HIDETAUR|HIDETAIL)
+	else
+		ENABLE_BITFIELD(flags_inv, HIDETAUR|HIDETAIL)
+
+#undef NO_BOOTS_SKIN
+
+/obj/item/clothing/head/hooded/winterhood/bm/donator/long_wintercoat
+	icon_state = "long_winterhood"
+
+///////////////////////////////////////////////////
 
 /obj/item/clothing/suit/donator/bm/ranger_coat
 	name = "Ranger Coat"
@@ -634,21 +698,50 @@
 	flags_inv = HIDEJUMPSUIT
 	icon_state = "shark"
 	item_state = "bluewizrobe"
-	togglename = "buttons"
+	togglename = "пуговицы"
 
 ///////////////////////////////////////////////
 
-/obj/item/clothing/suit/toggle/lsweater
+/obj/item/clothing/suit/donator/bm/lsweater
 	name = "Sweater"
 	desc = "A sweater belonging to some fox"
-	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
-	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
-	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
-	body_parts_covered = GROIN|ARMS
-	icon_state = "lsweater"
-	item_state = "lsweater"
-	togglename = "buttons"
-	alternate_worn_layer = SUIT_STORE_LAYER
+	icon_state = "lsweater_0"
+	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_NO_ANTHRO_ICON
+	body_parts_covered = CHEST|GROIN|ARMS
+	always_reskinnable = TRUE
+	unique_reskin = list(
+		"Buttoned" = list("icon_state" = "lsweater_0"),
+		"Decollete" = list("icon_state" = "lsweater_1"),
+		"Unbuttoned" = list("icon_state" = "lsweater_2"),
+		"Knot on the waist" = list("icon_state" = "lsweater_3")
+	)
+
+/obj/item/clothing/suit/donator/bm/lsweater/reskin_obj(mob/user)
+	switch(current_skin)
+		if("Buttoned")
+			body_parts_covered = CHEST|GROIN|ARMS
+		if("Decollete")
+			body_parts_covered = GROIN|ARMS
+		if("Unbuttoned")
+			body_parts_covered = ARMS
+		if("Knot on the waist")
+			body_parts_covered = GROIN
+	user.update_inv_wear_suit()
+	user.update_body(TRUE)
+
+/obj/item/clothing/suit/donator/bm/lsweater/CtrlClick(mob/user)
+	. = ..()
+	if (!(item_flags & IN_INVENTORY))
+		return
+
+	if(!isliving(user) || !user.canUseTopic(src, BE_CLOSE, ismonkey(user)))
+		return
+
+	var/desired_layer = tgui_input_number(user, "Выставить слой одежды", "Слой отображения", SUIT_LAYER, UNDERWEAR_LAYER, HEAD_LAYER)
+	if(!desired_layer)
+		return
+	alternate_worn_layer = desired_layer
+	user.update_inv_wear_suit()
 
 ///////////////////////////////////////////////
 
@@ -732,6 +825,7 @@
 
 ///////////////////////////////////////////////
 
+//Убрать наследование от captains_parade, потому что это общий предмет донаторки без рестриктов
 /obj/item/clothing/suit/toggle/captains_parade/hos_formal/officerian_coat
 	name = "Poly Coat"
 	desc = "A coat with polychromic leather"
@@ -741,7 +835,7 @@
 	blood_overlay_type = "coat"
 	icon_state = "officerian_coat"
 	item_state = "officerian_coat"
-	armor = list(MELEE = 10, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 0, ACID = 0, WOUND = 0)
+	armor_type = /datum/armor/miner_and_officer_coats
 	var/list/poly_colors = list("#2A2A2A", "#A52F29")
 
 /obj/item/clothing/suit/toggle/captains_parade/hos_formal/officerian_coat/ComponentInitialize()
@@ -759,7 +853,7 @@
 	blood_overlay_type = "coat"
 	icon_state = "officerian_coat_oversized"
 	item_state = "officerian_coat_oversized"
-	armor = list(MELEE = 10, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 0, ACID = 0, WOUND = 0)
+	armor_type = /datum/armor/miner_and_officer_coats
 	var/list/poly_colors = list("#2A2A2A", "#A52F29")
 
 /obj/item/clothing/suit/toggle/captains_parade/hos_formal/officerian_coat_oversized/ComponentInitialize()
@@ -799,8 +893,8 @@
 	mob_overlay_icon = 'modular_bluemoon/icons/mob/clothing/suit.dmi'
 	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
 	icon_state = "cropped_jacket_main"
-	item_state = "cropped_jacket_main"
-	togglename = "buttons"
+	item_state = "brownjsuit"
+	togglename = "стиль"
 
 /obj/item/clothing/suit/shoulder_sweater
 	name = "Off shoulder sweater"
@@ -864,6 +958,7 @@
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/head.dmi'
 	icon_state = "wypmc_helmet"
 	item_state = "wypmc_helmet"
+	can_flashlight = TRUE
 
 /obj/item/modkit/wypmchelmet
 	name = "Arctic PMC helmet Kit"
@@ -949,6 +1044,10 @@
 	desc = "An upgraded version of the standard riot gear, featuring reinforced plating against melee."
 	icon_state = "elite_riot"
 	item_state = "elite_riot"
+	tail_state = ""
+	flags_inv = NONE
+	unique_reskin = null
+	taur_types_icon_whitelist = alist()
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
 	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
@@ -958,6 +1057,10 @@
 	desc = "Worn by members of the US Marine Corps during the Yangtze Campaign, this armor found its way into the hands of the Desert Rangers."
 	icon_state = "rigscustom_suit"
 	item_state = "rigscustom_suit"
+	tail_state = ""
+	flags_inv = NONE
+	unique_reskin = null
+	taur_types_icon_whitelist = alist()
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
 	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
@@ -1019,7 +1122,6 @@
 	wearer.update_body()
 
 /obj/item/clothing/suit/armor/hos/platecarrier/melatonin_carrier
-	DONATE_ITEM_TOOLTIP_PARENT
 	name = "Lycanthrope's Reinforced Coat"
 	desc = "Тяжелая кожаная куртка со следами долгого износа. Ткань на груди и спине заметно уплотнена — изнутри она прошита защитным слоем кевлара. По швам и воротнику куртки идут массивные клёпки из серебристого металла, а на рукавах затянуты грубые ремни. Шов между рукавом и правым плечом небрежно порван, обнажая подкладку, а чуть ниже пришита нашивка в форме полумесяца. Из-под потертой кожаной кобуры на плече отчетливо несет стойким запахом сигаретного дыма и перегара."
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
@@ -1028,6 +1130,7 @@
 	icon_state = "melatonin-carrier-coat-0"
 	body_parts_covered = CHEST|GROIN|ARMS
 	unique_reskin = list()
+DONATE_ITEM_TOOLTIP_PARENT(/obj/item/clothing/suit/armor/hos/platecarrier/melatonin_carrier)
 
 /obj/item/clothing/suit/armor/hos/platecarrier/melatonin_carrier/equipped(mob/user, slot)
 	. = ..()
@@ -1074,8 +1177,8 @@
 	return TRUE
 
 /obj/item/modkit/lapkee_carrier_kit
-	name = "Concord armored top Kit"
-	desc = "A modkit for making a plate carrier into a Concord armored top."
+	name = "Modified concord armored coat Kit"
+	desc = "A modkit for making a plate carrier into a Modified concord armored coat."
 	icon_state = "plate-carrier_kit"
 	product = /obj/item/clothing/suit/armor/hos/platecarrier/lapkee_carrier
 	fromitem = list(/obj/item/clothing/suit/armor/hos/platecarrier)
@@ -1101,17 +1204,14 @@
 	return TRUE
 
 /obj/item/clothing/suit/armor/hos/platecarrier/lapkee_carrier
-	DONATE_ITEM_TOOLTIP_PARENT
-	name = "Concord armored top"
-	desc = "Проектно сложилось так, что в животе у представителей вида касари почти нет жизненно-важных органов, посему подобный жилет (созданный как правло из списанных полноценных жилетов и скафандров) используется повсеместно на пусть и плохо, но оснащаемых гарнизонах конкорда, а так же в некоторых их подразделениях, предоставляя фокусированную защиту груди и всех внутренностей под ней, бонусом вмещая в себя и дополнительное снаряжение, такое как патроны."
+	name = "Modified concord armored coat"
+	desc = "Часть линейки защитного снаряжения для оперативных групп касари, активно работающих в зонах повышенной аномальной активности, радиологических, бактериологических или химических угроз. Применяется там, где невозможно выполнение, например, исследований без физического присутствия представителей вида, или где использование иных средств защиты невозможно. В связи с посредственными отношениями между расой касари и многими другими видами, этот халат оснащён качественными бронепластинами в области груди, системами отслеживания жизненных показателей и, в полной комплектации - системами жизнеобеспечения, бункером, манипулятором и экстренными химическими запасами."
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit_digi.dmi'
 	anthro_mob_worn_overlay = 'modular_bluemoon/fluffs/icons/mob/clothing/suit_digi.dmi'
 	icon_state = "lapkee-carrier-top"
-	unique_reskin = list(
-		"Top" = list("icon_state" = "lapkee-carrier-top", "desc" = "Проектно сложилось так, что в животе у представителей вида касари почти нет жизненно-важных органов, посему подобный жилет (созданный как правло из списанных полноценных жилетов и скафандров) используется повсеместно на пусть и плохо, но оснащаемых гарнизонах конкорда, а так же в некоторых их подразделениях, предоставляя фокусированную защиту груди и всех внутренностей под ней, бонусом вмещая в себя и дополнительное снаряжение, такое как патроны.", "name" = "Concord armored top"),
-		"Coat" = list("icon_state" = "lapkee-carrier-coat", "desc" = " Альтернативный стильный вариант переработанных бронежилетов, оформленный на манер бронехалата. Обычно - используется научными и медицинскими бригадами, служа цели защиты конечностей от биологических, бактериологических, радиационных угроз. В меньшей степени от вражеского огня, но как повезло, что это именно вариант с повышенной защитой, да? В комплекте два смешных подсумка для мелочёвки.", "name" = "Concord armored coat")
-	)
+	unique_reskin = list()
+DONATE_ITEM_TOOLTIP_PARENT(/obj/item/clothing/suit/armor/hos/platecarrier/lapkee_carrier)
 
 /obj/item/clothing/suit/armor/hos/platecarrier/lapkee_carrier/equipped(mob/user, slot) //оверрайдим этот прок, дабы у нас вызывалась обнова иконки в момент одевания
 	. = ..()
@@ -1119,27 +1219,25 @@
 
 /obj/item/clothing/suit/armor/hos/platecarrier/lapkee_carrier/update_icon_state()
 	. = ..()
-	var/base_state = current_skin == "Coat" ? "lapkee-carrier-coat" : "lapkee-carrier-top"
-	icon_state = base_state
-	if(base_state != "lapkee-carrier-coat" || !istype(loc, /mob/living/carbon/human))
+	icon_state = "lapkee-carrier-top"
+	if(!istype(loc, /mob/living/carbon/human))
 		return
 	var/mob/living/carbon/human/wearer = loc
 	var/obj/item/organ/genital/breasts/breast = wearer.getorganslot(ORGAN_SLOT_BREASTS)
-	var/breast_size = clamp(round(breast?.size || 0)-1, 0, 7)
+	var/breast_size = clamp(round(breast?.size || 0), 0, 9)
 	icon_state = "lapkee-carrier-coat-[breast_size]"
 	wearer.update_inv_wear_suit()
 	wearer.update_body()
 
 /obj/item/clothing/suit/armor/vest/alt/tau
-	DONATE_ITEM_TOOLTIP_PARENT
 	name = "Jaeger Combat Exoskeleton MK.1"
 	desc = "Jaeger Combat Exoskeleton MK.1. Designed to accommodate various modular armor components and support systems. This model comes equipped with EOD pauldrons, a Mjolnir torso, and Hell Diver knee guards. The light and storage module appears to be broken, and the armor plates are heavily damaged, offering reduced protection compared to their original state. The armor also features an empty slot for an armor module compatible with all TerraGov armor modules."
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
 	icon_state = "tau"
-	item_state = "tau"
 	blood_overlay_type = "armor"
 	body_parts_covered = CHEST
+DONATE_ITEM_TOOLTIP_PARENT(/obj/item/clothing/suit/armor/vest/alt/tau)
 
 /obj/item/modkit/tau_armor_kit
 	name = "Jaeger armor Kit"
@@ -1148,3 +1246,47 @@
 	icon_state = "sec_armor_kit"
 	product = /obj/item/clothing/suit/armor/vest/alt/tau
 	fromitem = list(/obj/item/clothing/suit/armor/vest/alt)
+
+/obj/item/clothing/suit/donator/bm/honorable_coat
+	name = "Honorable coat"
+	desc = "Old honoroble coat, pretty expensive"
+	icon_state = "honorable_coat"
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
+	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
+
+/obj/item/clothing/suit/donator/bm/arsmaid_suit
+	name = "Maid Suit"
+	desc = "Maid Suit"
+	icon_state = "arsmaid_suit"
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
+	lefthand_file = 'modular_bluemoon/fluffs/icons/mob/inhands/clothing_left.dmi'
+	righthand_file = 'modular_bluemoon/fluffs/icons/mob/inhands/clothing_right.dmi'
+	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
+
+/obj/item/clothing/suit/donator/bm/kladmenuwu_jacket
+	name = "Jacket"
+	icon_state = "kladmen_jacket"
+	lefthand_file = 'modular_bluemoon/fluffs/icons/mob/inhands/clothing_left.dmi'
+	righthand_file = 'modular_bluemoon/fluffs/icons/mob/inhands/clothing_right.dmi'
+	anthro_mob_worn_overlay = 'modular_bluemoon/fluffs/icons/mob/clothing/suit_digi.dmi'
+	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
+
+/obj/item/clothing/suit/taxedo
+	name = "Taxedo"
+	desc = "Taxedo with skeleton markings, neat."
+	icon_state = "taxedo"
+	item_state = "taxedo"
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
+	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
+
+/obj/item/clothing/suit/donator/bm/br_pilotjacket_s5
+	name = "BLACKROSE© Pilot Jacket Series V"
+	desc = "Частный заказ в дополнение к пилотному костюму. Не имеет особых и уникальных модификаций, кроме возможности установки бронеплит, расширенных внутренних карманов и высокого воротника."
+	icon_state = "brpilotcjackets5"
+	item_state = "brpilotcjackets5"
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/suit.dmi'
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/suit.dmi'
+	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON

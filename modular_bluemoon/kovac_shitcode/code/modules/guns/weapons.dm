@@ -16,8 +16,7 @@
 	fire_delay = 3
 	inaccuracy_modifier = 0.5
 	zoomable = TRUE
-	zoom_amt = 8 //Long range, enough to see in front of you, but no tiles behind you.
-	zoom_out_amt = 5
+	scope_range = 3
 	fire_sound = 'modular_bluemoon/kovac_shitcode/sound/weapons/vss_shoot.ogg'
 
 /obj/item/gun/ballistic/automatic/vss/update_icon_state()
@@ -148,6 +147,13 @@
 	icon_state = "c20r46-16"
 	ammo_type = /obj/item/ammo_casing/c10mm/soporific
 
+/obj/item/ammo_box/magazine/m10mm_large/rubber
+	name = "enlarged pistol magazine (10mm rubber)"
+	desc = "An extra ammo gun magazine. Loaded with rounds which inject the target with a variety of substances to induce sleep in the target."
+	icon_state = "c20r47-16"
+	ammo_type = /obj/item/ammo_casing/c10mm/rubber
+
+
 /obj/item/ammo_box/magazine/m10mm_large/update_icon()
 	..()
 	icon_state = "c20r45-[round(ammo_count(),2)]"
@@ -155,6 +161,10 @@
 /obj/item/ammo_box/magazine/m10mm_large/soporific/update_icon()
 	..()
 	icon_state = "c20r46-[round(ammo_count(),2)]"
+
+/obj/item/ammo_box/magazine/m10mm_large/rubber/update_icon()
+	..()
+	icon_state = "c20r47-[round(ammo_count(),2)]"
 ///
 
 /datum/design/m10mm_large
@@ -198,9 +208,9 @@
 	new /obj/item/ammo_box/magazine/m10mm_large(src)
 	new /obj/item/ammo_box/magazine/m10mm_large(src)
 	new /obj/item/ammo_box/magazine/m10mm_large(src)
-	new /obj/item/ammo_box/magazine/m10mm_large/soporific(src)
-	new /obj/item/ammo_box/magazine/m10mm_large/soporific(src)
-	new /obj/item/ammo_box/magazine/m10mm_large/soporific(src)
+	new /obj/item/ammo_box/magazine/m10mm_large/rubber(src)
+	new /obj/item/ammo_box/magazine/m10mm_large/rubber(src)
+	new /obj/item/ammo_box/magazine/m10mm_large/rubber(src)
 
 /obj/item/choice_beacon/hos_new_weapon
 	name = "personal weapon beacon"
@@ -234,7 +244,7 @@
 	throw_range = 3
 	wound_bonus = 30
 	bare_wound_bonus = 30
-	armour_penetration = 70
+	armour_penetration = MELEE_AP_EXCLUSIVE
 	attack_speed = CLICK_CD_MELEE * 1.2
 	w_class = WEIGHT_CLASS_BULKY
 	item_flags = ITEM_CAN_PARRY | ITEM_CAN_BLOCK
@@ -479,6 +489,10 @@
 	item = /obj/item/clothing/suit/space/hardsuit/syndi/elite
 	cost = 12
 	purchasable_from = UPLINK_SYNDICATE | UPLINK_SYNDICATE_PACT_CREW
+
+/datum/uplink_item/suits/hardsuit/syndi_elite/winter
+	name = "Syndicate Elite Winter Hardsuit"
+	item = /obj/item/clothing/suit/space/hardsuit/syndi/elite/winter
 
 /datum/uplink_item/suits/hardsuit/syndi_shield
 	name = "Syndicate Shielded Hardsuit"

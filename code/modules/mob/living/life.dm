@@ -178,11 +178,11 @@
 	//Mutations and radiation
 	handle_mutations_and_radiation()
 
-	//Breathing, if applicable
-	handle_breathing(times_fired)
-
 	if (QDELETED(src)) // diseases can qdel the mob via transformations
 		return FALSE
+
+	//Breathing, if applicable
+	handle_breathing(times_fired)
 
 	//Random events (vomiting etc)
 	handle_random_events()
@@ -273,7 +273,7 @@
 		ExtinguishMob()
 		return
 	var/datum/gas_mixture/G = loc.return_air() // Check if we're standing in an oxygenless environment
-	if(!G.get_moles(GAS_O2, 1))
+	if(!G || !G.get_moles(GAS_O2, 1))
 		ExtinguishMob() //If there's no oxygen in the tile we're on, put out the fire
 		return
 	var/turf/location = get_turf(src)

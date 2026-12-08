@@ -2,11 +2,12 @@
 
 /obj/machinery/computer/security
 	name = "security camera console"
-	desc = "Used to access the various cameras on the station."
+	desc = "Используется для просмотра камер станции и их состояния на карте."
 	icon_screen = "cameras"
 	icon_keyboard = "security_key"
 	circuit = /obj/item/circuitboard/computer/security
 	light_color = LIGHT_COLOR_RED
+	interaction_flags_machine = INTERACT_MACHINE_ALLOW_SILICON | INTERACT_MACHINE_SET_MACHINE
 
 	var/list/network = list("ss13")
 	var/obj/machinery/camera/active_camera
@@ -17,11 +18,14 @@
 	// Stuff needed to render the map
 	var/map_name
 	var/atom/movable/screen/map_view/cam_screen
-	/// All the plane masters that need to be applied.
-	var/list/cam_plane_masters
+	var/datum/plane_master_group/popup/cam_plane_group
 	var/atom/movable/screen/background/cam_background
-
-	interaction_flags_machine = INTERACT_MACHINE_ALLOW_SILICON | INTERACT_MACHINE_SET_MACHINE //| INTERACT_MACHINE_REQUIRES_SIGHT
+	// Общий для зрителей снимок содержит только значения, без ссылок на камеры.
+	var/list/camera_map_data
+	var/camera_map_updated_at = -1
+	var/show_departments = FALSE
+	// Слабая ссылка сохраняет выбор, не удерживая удалённую камеру.
+	var/datum/weakref/last_camera
 
 /obj/machinery/computer/security/Initialize(mapload)
 	. = ..()
@@ -39,20 +43,6 @@
 	cam_screen.assigned_map = map_name
 	cam_screen.del_on_map_removal = FALSE
 	cam_screen.screen_loc = "[map_name]:1,1"
-	cam_plane_masters = list()
-	var/list/_cam_pm_by_plane = list()
-	for(var/plane in subtypesof(/atom/movable/screen/plane_master))
-		var/atom/movable/screen/plane_master/instance = new plane()
-		instance.assigned_map = map_name
-		instance.del_on_map_removal = FALSE
-		instance.screen_loc = "[map_name]:CENTER"
-		var/plane_key = "[instance.plane]"
-		var/atom/movable/screen/plane_master/displaced = _cam_pm_by_plane[plane_key]
-		_cam_pm_by_plane[plane_key] = instance
-		if(displaced)
-			qdel(displaced)
-	for(var/key in _cam_pm_by_plane)
-		cam_plane_masters += _cam_pm_by_plane[key]
 	cam_background = new
 	cam_background.assigned_map = map_name
 	cam_background.del_on_map_removal = FALSE
@@ -61,10 +51,12 @@
 	if(cam_screen)
 		cam_screen.screen_loc = null
 		qdel(cam_screen)
-	for(var/atom/movable/screen/P in cam_plane_masters)
-		P.screen_loc = null
-	QDEL_LIST(cam_plane_masters)
+	QDEL_NULL(cam_plane_group)
 	qdel(cam_background)
+	camera_map_data = null
+	active_camera = null
+	last_camera = null
+	last_camera_turf = null
 	return ..()
 
 /obj/machinery/computer/security/connect_to_shuttle(obj/docking_port/mobile/port, obj/docking_port/stationary/dock, idnum, override=FALSE)
@@ -93,10 +85,16 @@
 	// Update UI
 	ui = SStgui.try_update_ui(user, src, ui)
 
+	if(!ui && !length(concurrent_users))
+		active_camera = camera_console_initial_camera(get_available_cameras(), last_camera)
+		last_camera = active_camera ? WEAKREF(active_camera) : null
+		last_camera_turf = null
+
 	// Update the camera, showing static if necessary and updating data if the location has moved.
 	update_active_camera_screen()
 
 	if(!ui)
+		send_camera_console_map_assets(user, z)
 		var/user_ref = REF(user)
 		var/is_living = isliving(user)
 		// Ghosts shouldn't count towards concurrent users, which produces
@@ -107,12 +105,15 @@
 		if(length(concurrent_users) == 1 && is_living)
 			playsound(src, 'sound/machines/terminal_on.ogg', 25, FALSE)
 			use_power(active_power_usage)
-		for(var/atom/movable/screen/plane_master/PM as anything in cam_plane_masters)
-			PM.backdrop(user)
 		// Register map objects
 		user.client.register_map_obj(cam_screen)
-		for(var/plane in cam_plane_masters)
-			user.client.register_map_obj(plane)
+		//Стопка строится при первом открытии: у большинства консолей окно не открывают за раунд.
+		if(!cam_plane_group)
+			cam_plane_group = new /datum/plane_master_group/popup(PLANE_GROUP_POPUP_WINDOW(src), map_name)
+		for(var/plane_key in cam_plane_group.plane_masters)
+			var/atom/movable/screen/plane_master/plane = cam_plane_group.plane_masters[plane_key]
+			plane.refresh_backdrop(user)
+		cam_plane_group.register_to_client(user.client)
 		user.client.register_map_obj(cam_background)
 		// Open UI
 		ui = new(user, src, "CameraConsole", name)
@@ -121,31 +122,35 @@
 /obj/machinery/computer/security/ui_data()
 	var/list/data = list()
 	data["network"] = network
+	data["show_departments"] = show_departments
+	// Не пересобираем одинаковые данные для каждого зрителя в одном цикле TGUI.
+	if(isnull(camera_map_data) || world.time >= camera_map_updated_at + 1 SECONDS)
+		camera_map_updated_at = world.time
+		camera_map_data = camera_console_camera_data(get_available_cameras())
+	data["cameras"] = camera_map_data
 	data["activeCamera"] = null
-	if(active_camera)
+	if(!QDELETED(active_camera))
 		data["activeCamera"] = list(
 			name = active_camera.c_tag,
-			status = active_camera.status,
+			status = active_camera.can_use(),
 		)
 	return data
 
 /obj/machinery/computer/security/ui_static_data()
 	var/list/data = list()
 	data["mapRef"] = map_name
-	var/list/cameras = get_available_cameras()
-	data["cameras"] = list()
-	for(var/i in cameras)
-		var/obj/machinery/camera/C = cameras[i]
-		data["cameras"] += list(list(
-			name = C.c_tag,
-		))
-
+	data["z"] = z
+	data["maps"] = camera_console_map_data(z)
 	return data
 
 /obj/machinery/computer/security/ui_act(action, params)
 	. = ..()
 	if(.)
 		return
+
+	if(action == "toggle_departments")
+		show_departments = !show_departments
+		return TRUE
 
 	if(action == "switch_camera")
 		var/c_tag = params["name"]
@@ -158,11 +163,12 @@
 				break
 		if(selected_camera && selected_camera.z != z && (is_away_level(z) || is_away_level(selected_camera.z)))
 			selected_camera = null //фильтр away-уровней, как в get_available_cameras
+		if(selected_camera && !antag_training_camera_visible(selected_camera, src))
+			selected_camera = null
 		active_camera = selected_camera
+		last_camera = selected_camera ? WEAKREF(selected_camera) : null
+		last_camera_turf = null
 		playsound(src, get_sfx("terminal_type"), 25, FALSE)
-
-		if(!selected_camera)
-			return TRUE
 
 		update_active_camera_screen()
 
@@ -220,10 +226,13 @@
 	// Living creature or not, we remove you anyway.
 	concurrent_users -= user_ref
 	// Unregister map objects
+	cam_plane_group?.unregister_from_client(user?.client)
 	user?.client?.clear_map(map_name)
 	// Turn off the console
 	if(length(concurrent_users) == 0 && is_living)
 		active_camera = null
+		last_camera_turf = null
+		cam_screen.vis_contents.Cut()
 		playsound(src, 'sound/machines/terminal_off.ogg', 25, FALSE)
 		use_power(0)
 
@@ -241,6 +250,8 @@
 		for(var/tag in network_cameras)
 			var/obj/machinery/camera/C = network_cameras[tag]
 			if(C.z != z && (console_away || is_away_level(C.z)))//if on away mission, can only receive feed from same z_level cameras
+				continue
+			if(!antag_training_camera_visible(C, src))
 				continue
 			D[tag] = C
 	return D
@@ -414,5 +425,57 @@
 	for(var/i in network)
 		network -= i
 		network += "[idnum][i]"
+
+// Общие данные карты для стационарных и переносных устройств просмотра камер.
+/proc/camera_console_map_data(z_level)
+	var/list/maps = list()
+	for(var/datum/minimap/floor_map as anything in SSminimaps.station_minimaps)
+		if(is_away_level(z_level) && floor_map.z_level != z_level)
+			continue
+		var/list/stack = SSmapping.get_connected_levels(floor_map.z_level)
+		maps += list(floor_map.get_ui_data(stack.Find(floor_map.z_level)))
+	return maps
+
+/proc/send_camera_console_map_assets(mob/user, z_level)
+	var/list/map_assets = list()
+	for(var/datum/minimap/floor_map as anything in SSminimaps.station_minimaps)
+		if(is_away_level(z_level) && floor_map.z_level != z_level)
+			continue
+		map_assets += "minimap-[floor_map.id].png"
+		if(floor_map.department_map_icon)
+			map_assets += "minimap-[floor_map.id]-departments.png"
+	SSassets.transport.send_assets(user, map_assets)
+
+/proc/camera_console_camera_data(list/cameras)
+	var/list/data = list()
+	for(var/tag in cameras)
+		var/obj/machinery/camera/camera = cameras[tag]
+		if(QDELETED(camera))
+			continue
+		var/turf/camera_turf = get_turf(camera)
+		data += list(list(
+			name = camera.c_tag,
+			status = camera.can_use(),
+			x = camera_turf?.x,
+			y = camera_turf?.y,
+			z = camera_turf?.z,
+		))
+	return data
+
+// Последний выбор восстанавливается только среди камер, разрешённых этому устройству.
+/proc/camera_console_initial_camera(list/cameras, datum/weakref/last_camera)
+	var/obj/machinery/camera/previous_camera = last_camera?.resolve()
+	if(!QDELETED(previous_camera) && cameras[previous_camera.c_tag] == previous_camera)
+		return previous_camera
+	var/obj/machinery/camera/fallback_camera
+	for(var/tag in sort_list(cameras))
+		var/obj/machinery/camera/camera = cameras[tag]
+		if(QDELETED(camera))
+			continue
+		if(!fallback_camera)
+			fallback_camera = camera
+		if(camera.can_use())
+			return camera
+	return fallback_camera
 
 #undef DEFAULT_MAP_SIZE

@@ -190,16 +190,21 @@
  *
  * Arguments:
  * * recipe_to_iterate - The list of recipes we are using to build recipes
+ * * preview_assets - The set of preview assets to send to the client
  */
-/obj/item/stack/proc/recursively_build_recipes(list/recipe_to_iterate)
+/obj/item/stack/proc/recursively_build_recipes(list/recipe_to_iterate, list/preview_assets)
 	var/list/L = list()
 	for(var/recipe in recipe_to_iterate)
 		if(istype(recipe, /datum/stack_recipe_list))
 			var/datum/stack_recipe_list/R = recipe
-			L["[R.title]"] = recursively_build_recipes(R.recipes)
+			// Ключ по ref, а не по title: одноимённые категории и рецепты больше не перезаписывают друг друга.
+			L["\ref[R]"] = list(
+				"title" = R.title,
+				"recipes" = recursively_build_recipes(R.recipes, preview_assets),
+			)
 		if(istype(recipe, /datum/stack_recipe))
 			var/datum/stack_recipe/R = recipe
-			L["[R.title]"] = build_recipe(R)
+			L["\ref[R]"] = build_recipe(R, preview_assets)
 	return L
 
 /**
@@ -207,13 +212,19 @@
  *
  * Arguments:
  * * R - The stack recipe we are using to get a list of properties
+ * * preview_assets - The set of preview assets to send to the client
  */
-/obj/item/stack/proc/build_recipe(datum/stack_recipe/R)
+/obj/item/stack/proc/build_recipe(datum/stack_recipe/R, list/preview_assets)
+	var/preview_asset = R.get_preview_asset()
+	if(preview_asset)
+		preview_assets[preview_asset] = SSassets.cache[preview_asset]
 	return list(
+		"title" = R.title,
 		"res_amount" = R.res_amount,
 		"max_res_amount" = R.max_res_amount,
 		"req_amount" = R.req_amount,
 		"ref" = "\ref[R]",
+		"preview" = preview_asset ? SSassets.transport.get_asset_url(preview_asset) : null,
 	)
 
 /**
@@ -235,17 +246,10 @@
 
 // BLUEMOON ADD START Не открыть список рецептов, если он пуст
 /obj/item/stack/ui_status(mob/user)
-	var/static/list/recipes_list_cache = list()
-
-	var/list/current_recipes_list = recipes_list_cache[type]
-	if(!current_recipes_list)
-		current_recipes_list = recursively_build_recipes(recipes)
-		recipes_list_cache[type] = current_recipes_list
-
-	if(!current_recipes_list.len)
-		return UI_CLOSE
-
-	return ..()
+	for(var/recipe in recipes)
+		if(istype(recipe, /datum/stack_recipe) || istype(recipe, /datum/stack_recipe_list))
+			return ..()
+	return UI_CLOSE
 
 // BLUEMOON ADD END
 
@@ -264,8 +268,11 @@
 	return data
 
 /obj/item/stack/ui_static_data(mob/user)
-	var/list/data = list()
-	data["recipes"] = recursively_build_recipes(recipes)
+	var/list/preview_assets = list()
+	var/list/data = list("recipes" = recursively_build_recipes(recipes, preview_assets))
+	var/client/client = user?.client
+	if(client && length(preview_assets) && SSassets.transport.send_assets(client, preview_assets))
+		client?.browse_queue_flush()
 	return data
 
 /obj/item/stack/ui_act(action, params)
@@ -281,9 +288,10 @@
 			var/datum/stack_recipe/R = locate(params["ref"])
 			if(!is_valid_recipe(R, recipes)) //href exploit protection
 				return
-			var/multiplier = text2num(params["multiplier"])
+			var/multiplier = round(text2num(params["multiplier"]))
 			if(!multiplier || (multiplier <= 0)) //href exploit protection
 				return
+			multiplier = (R.max_res_amount > 1) ? min(multiplier, round(R.max_res_amount / R.res_amount)) : 1
 			if(!building_checks(R, multiplier))
 				return
 			if(R.time)
@@ -300,7 +308,7 @@
 
 			var/obj/O
 			if(R.max_res_amount > 1) //Is it a stack?
-				O = new R.result_type(usr.drop_location(), R.res_amount * multiplier)
+				O = new R.result_type(usr.drop_location(), R.res_amount * multiplier, FALSE)
 			else if(ispath(R.result_type, /turf))
 				var/turf/T = usr.drop_location()
 				if(!isturf(T))
@@ -318,6 +326,20 @@
 					crafted_stack.set_mats_per_unit(mats_per_unit, R.req_amount / R.res_amount)
 				else
 					O.set_custom_materials(mats_per_unit, R.req_amount / R.res_amount)
+			if(isstack(O))
+				var/obj/item/stack/crafted_stack = O
+				if(econ_imported)
+					crafted_stack.econ_imported = TRUE
+				for(var/obj/item/stack/neighbour in crafted_stack.loc)
+					if(QDELETED(crafted_stack))
+						break
+					if(neighbour != crafted_stack && crafted_stack.can_merge(neighbour))
+						crafted_stack.merge(neighbour)
+			else if(O)
+				var/list/used_materials = list()
+				for(var/material in mats_per_unit)
+					used_materials[material] = mats_per_unit[material] * R.req_amount * multiplier
+				econ_mark_station_made(O, used_materials, econ_imported)
 
 			if(istype(O, /obj/structure/windoor_assembly))
 				var/obj/structure/windoor_assembly/W = O
@@ -408,6 +430,8 @@
 	return TRUE
 
 /obj/item/stack/use(used, transfer = FALSE, check = TRUE) // return FALSE = borked; return TRUE = had enough
+	if(!isnum(used) || used < 0)
+		return FALSE
 	if(check && zero_amount())
 		return FALSE
 	if (is_cyborg)
@@ -485,6 +509,9 @@
 	if(pulledby)
 		pulledby.start_pulling(S)
 	S.copy_evidences(src)
+	if(econ_imported)
+		S.econ_imported = TRUE
+	econ_merge_stack_cap(src, S, transfer)
 	use(transfer, TRUE)
 	S.add(transfer)
 	return transfer
@@ -513,6 +540,12 @@
 	// if(isturf(loc)) // to prevent people that are alt clicking a tile to see its content from getting undesidered pop ups
 	// 	return
 	if(is_cyborg || !user.canUseTopic(src, BE_CLOSE, TRUE, FALSE) || zero_amount()) //, !iscyborg(user)
+		return
+	split_by_menu(user)
+
+/// Спрашивает, сколько отделить (радиальное меню или число), и отделяет в руку
+/obj/item/stack/proc/split_by_menu(mob/living/user)
+	if(!user.canUseTopic(src, BE_CLOSE, TRUE, FALSE))
 		return
 	//get amount from user
 	var/max = get_amount()
@@ -556,15 +589,19 @@
 			LAZYSET(quick_split, "[option]", option_display)
 	var/stackmaterial
 	if(length(quick_split) <= 2)
-		stackmaterial = round(input(user, "How many sheets do you wish to take out of this stack?\nMax: [max]") as null|num)
+		stackmaterial = tgui_input_number(user, "Сколько листов вы хотите взять из этого стака?", "Разделение стака", max_value = max, min_value = 1)
 	else
 		stackmaterial = show_radial_menu(user, get_atom_on_turf(src), quick_split, require_near = TRUE, tooltips = TRUE)
 		if(stackmaterial == "Custom")
-			stackmaterial = round(input(user, "How many sheets do you wish to take out of this stack?\nMax: [max]") as null|num)
+			stackmaterial = tgui_input_number(user, "Сколько листов вы хотите взять из этого стака?", "Разделение стака", max_value = max, min_value = 1)
 		stackmaterial = isnum(stackmaterial) ? stackmaterial : text2num(stackmaterial)
-	stackmaterial = min(get_amount(), stackmaterial)
-	if(stackmaterial == null || stackmaterial <= 0 || !user.canUseTopic(src, BE_CLOSE, TRUE, FALSE)) //, !iscyborg(user)
+	if(!isnum(stackmaterial))
 		return
+	// tgui_input_number не применяет round_value, поэтому округляем самостоятельно до проверки
+	stackmaterial = round(stackmaterial)
+	if(stackmaterial <= 0 || !user.canUseTopic(src, BE_CLOSE, TRUE, FALSE)) //, !iscyborg(user)
+		return
+	stackmaterial = min(get_amount(), stackmaterial)
 	split_stack(user, stackmaterial)
 	to_chat(user, "<span class='notice'>You take [stackmaterial] sheets out of the stack.</span>")
 
@@ -575,12 +612,19 @@
  * - amount: The number of units to split from this stack.
  */
 /obj/item/stack/proc/split_stack(mob/user, amount)
+	if(amount > get_amount())
+		return null
+	var/list/split_cap = econ_take_stack_cap(src, amount)
 	if(!use(amount, TRUE, FALSE))
 		return null
 	var/obj/item/stack/F = new type(user? user : drop_location(), amount, FALSE)
 	. = F
 	F.set_mats_per_unit(mats_per_unit, 1) // Required for greyscale sheets and tiles.
 	F.copy_evidences(src)
+	if(econ_imported)
+		F.econ_imported = TRUE
+	F.econ_vended = econ_vended
+	F.econ_print_cap = split_cap
 	if(user)
 		if(!user.put_in_hands(F, merge_stacks = FALSE))
 			F.forceMove(user.drop_location())

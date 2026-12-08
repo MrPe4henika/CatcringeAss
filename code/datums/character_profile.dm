@@ -9,6 +9,16 @@
 /mob/living/silicon/robot
 	var/datum/description_profile/robot/profile
 
+/proc/is_erp_antagonist_profile(mob/living/target)
+	if(iswendigo(target) || isqareen(target))
+		return TRUE
+	if(istype(target, /mob/living/simple_animal/hostile/regalrat/lust))
+		return TRUE
+	if(istype(target, /mob/living/simple_animal))
+		var/mob/living/simple_animal/animal = target
+		return animal.show_erp_profile
+	return FALSE
+
 /client/verb/regenerate_cached_character_appearance()
 	set name = "Regenerate Cached Profile Appearance"
 	set category = "OOC"
@@ -41,10 +51,7 @@ GLOBAL_LIST_EMPTY(cached_previews)
 		UnregisterSignal(M, COMSIG_ATOM_UPDATED_ICON)
 	host = null
 	for(var/mob/viewer as anything in viewer_screens)
-		var/atom/movable/screen/map_view/viewer_screen = viewer_screens[viewer]
-		if(viewer_screen)
-			viewer_screen.hide_from(viewer)
-			qdel(viewer_screen)
+		release_examine_screen(viewer, viewer_screens[viewer])
 	viewer_screens = null
 	formatted_text_cache = null
 	return ..()
@@ -66,21 +73,126 @@ GLOBAL_LIST_EMPTY(cached_previews)
 	return GLOB.always_state
 
 /datum/description_profile/ui_close(mob/user)
-	var/atom/movable/screen/map_view/viewer_screen = LAZYACCESS(viewer_screens, user)
+	var/atom/movable/screen/map_view/examine_panel_screen/viewer_screen = LAZYACCESS(viewer_screens, user)
 	LAZYREMOVE(viewer_screens, user)
-	if(viewer_screen)
-		viewer_screen.hide_from(user)
-		qdel(viewer_screen)
+	release_examine_screen(user, viewer_screen)
+
+#define EXAMINE_SCREEN_POOL_MAX 2
+
+/// Экраны осмотра одного клиента. Стопка из ~30 plane master'ов стоила ~1 мс на сборку и столько же на снос при каждом открытии окна.
+/datum/examine_screen_pool
+	var/client/owner
+	/// Все экраны пула, и свободные, и открытые: имена их карт уникальны только внутри пула.
+	var/list/atom/movable/screen/map_view/examine_panel_screen/screens = list()
+	var/list/atom/movable/screen/map_view/examine_panel_screen/idle = list()
+	var/serial = 0
+
+/datum/examine_screen_pool/New(client/owner)
+	. = ..()
+	if(owner)
+		src.owner = owner
+		RegisterSignal(owner, COMSIG_PARENT_QDELETING, PROC_REF(on_owner_deleted))
+
+/datum/examine_screen_pool/Destroy()
+	if(owner)
+		UnregisterSignal(owner, COMSIG_PARENT_QDELETING)
+		if(owner.examine_screens == src)
+			owner.examine_screens = null
+		owner = null
+	for(var/atom/movable/screen/map_view/examine_panel_screen/screen as anything in screens)
+		screen.home_pool = null
+	screens = null
+	QDEL_LIST(idle)
+	return ..()
+
+/datum/examine_screen_pool/proc/on_owner_deleted(client/source)
+	SIGNAL_HANDLER
+	qdel(src)
+
+/datum/examine_screen_pool/proc/take()
+	var/atom/movable/screen/map_view/examine_panel_screen/screen
+	if(length(idle))
+		screen = idle[length(idle)]
+		idle.len--
+		return screen
+	screen = new
+	screen.generate_view("examine_panel_[++serial]_map")
+	screen.home_pool = src
+	screens += screen
+	return screen
+
+/datum/examine_screen_pool/proc/release(atom/movable/screen/map_view/examine_panel_screen/screen)
+	if(QDELETED(screen))
+		return
+	if(screen.home_pool != src || length(idle) >= EXAMINE_SCREEN_POOL_MAX)
+		qdel(screen)
+		return
+	screen.reset_for_pool()
+	idle |= screen
+
+#undef EXAMINE_SCREEN_POOL_MAX
+
+/client/var/datum/examine_screen_pool/examine_screens
+
+/proc/take_examine_screen(client/viewer)
+	if(!viewer)
+		var/atom/movable/screen/map_view/examine_panel_screen/screen = new
+		screen.generate_view("examine_panel_[REF(screen)]_map")
+		return screen
+	if(!viewer.examine_screens)
+		viewer.examine_screens = new(viewer)
+	return viewer.examine_screens.take()
+
+/proc/release_examine_screen(mob/viewer, atom/movable/screen/map_view/examine_panel_screen/screen)
+	if(QDELETED(screen))
+		return
+	screen.hide_from(viewer)
+	var/datum/examine_screen_pool/pool = screen.home_pool
+	if(QDELETED(pool))
+		qdel(screen)
+		return
+	pool.release(screen)
 
 /atom/movable/screen/map_view/examine_panel_screen
 	name = "description profile screen"
 	icon = 'icons/turf/floors.dmi'
 	icon_state = "plating"
 	var/cached_target_appearance
+	/// Этаж, на плоскостях которого нарисована показанная внешность.
+	var/shown_offset = 0
+	/// Пул клиента, которому принадлежит имя карты экрана.
+	var/datum/examine_screen_pool/home_pool
+	/// Окно, чьего показа ждёт экран: в пул он уходит без этой подписки.
+	var/datum/tgui_window/awaited_window
+
+/atom/movable/screen/map_view/examine_panel_screen/ensure_plane_group()
+	if(!popup_plane_group)
+		popup_plane_group = new /datum/plane_master_group/popup/on_demand(PLANE_GROUP_POPUP_WINDOW(src), assigned_map)
+	popup_plane_group.ensure_popup_depth(shown_offset)
+	return popup_plane_group
 
 /atom/movable/screen/map_view/examine_panel_screen/Destroy()
+	if(home_pool)
+		home_pool.screens -= src
+		home_pool.idle -= src
+		home_pool = null
 	cached_target_appearance = null
+	awaited_window = null
 	return ..()
+
+/atom/movable/screen/map_view/examine_panel_screen/display_to(mob/show_to, datum/tgui_window/window)
+	if(window && !window.visible)
+		awaited_window = window
+	return ..()
+
+/atom/movable/screen/map_view/examine_panel_screen/proc/reset_for_pool()
+	if(awaited_window)
+		UnregisterSignal(awaited_window, COMSIG_TGUI_WINDOW_VISIBLE)
+		awaited_window = null
+	cut_overlays()
+	cached_target_appearance = null
+	setDir(initial(dir))
+	icon_state = initial(icon_state)
 
 /atom/movable/screen/map_view/examine_panel_screen/proc/update_character(mob/target)
 	var/target_appearance = target.appearance
@@ -94,6 +206,8 @@ GLOBAL_LIST_EMPTY(cached_previews)
 	cut_overlays()
 	add_overlay(current_mob_appearance)
 	cached_target_appearance = target_appearance
+	shown_offset = PLANE_TO_OFFSET(target.plane)
+	popup_plane_group?.ensure_popup_depth(shown_offset)
 
 /datum/description_profile/ui_static_data(mob/user, datum/tgui/ui, datum/ui_state/state)
 	. = ..()
@@ -113,9 +227,24 @@ GLOBAL_LIST_EMPTY(cached_previews)
 		else
 			data["erp_verbs"] = "Text Only"
 		// mechanical_erp_verbs_examine END
+	if(!iscarbon(M) && M)
+		var/datum/preferences/prefs = M.client?.prefs
+		var/list/features = prefs?.features
+		data["oocnotes"] = format_text("oocnotes", M.mind?.ooc_notes || (features ? features["ooc_notes"] : null))
+		if(is_erp_antagonist_profile(M))
+			data["flavortext"] = ""
+			data["hide_body_description"] = TRUE
+		else
+			data["flavortext"] = format_text("flavortext", M.mind?.flavor_text || (features ? features["flavor_text"] : null))
+		data["species_name"] = "ЕРП-антагонист"
+		data["custom_species_lore"] = ""
+		if(prefs && (prefs.toggles & VERB_CONSENT))
+			data["erp_verbs"] = "Allowed"
+		else
+			data["erp_verbs"] = "Text Only"
 	if (isobserver(user))
-		data["security_records"] = format_text("security_records", M?.client?.prefs.security_records) //BLUEMOON ADD - призраки видят базы данных в описании персонажей
-		data["medical_records"] = format_text("medical_records", M?.client?.prefs.medical_records) //BLUEMOON ADD - призраки видят базы данных в описании персонажей
+		data["security_records"] = format_text("security_records", html_decode(M?.client?.prefs.security_records)) // Призраки видят записи в профиле персонажа.
+		data["medical_records"] = format_text("medical_records", html_decode(M?.client?.prefs.medical_records))
 	// BLUEMOON EDIT END
 	data["vore_tag"] = M?.client?.prefs?.vorepref || "No"
 	data["erp_tag"] = M?.client?.prefs?.erppref || "No"
@@ -126,8 +255,15 @@ GLOBAL_LIST_EMPTY(cached_previews)
 	data["extreme_tag"] = M?.client?.prefs?.extremepref || "No"
 	data["very_extreme_tag"] = M?.client?.prefs?.extremeharm || "No"
 	data["tattoo_tag"] = M?.client?.prefs?.tattoopref || "No"
+	add_antag_opt_in_data(data, M)
 
 	return data
+
+/datum/description_profile/proc/add_antag_opt_in_data(list/data, mob/living/target)
+	var/level = target?.mind ? target.mind.get_effective_antag_opt_in_level() : antag_opt_in_default_level()
+	data["antag_opt_in"] = antag_opt_in_level_name(level)
+	data["antag_opt_in_color"] = antag_opt_in_level_color(level)
+	data["antag_opt_in_desc"] = GLOB.antag_opt_in_descriptions["[level]"]
 
 /proc/format_flavor_for_tgui(text)
 	if(!text)
@@ -154,6 +290,8 @@ GLOBAL_LIST_EMPTY(cached_previews)
 	var/data[0]
 	var/mob/living/M = host.resolve()
 	var/unknown = FALSE
+	var/profile_name = M.get_visible_name()
+	var/unknown_name = "Неизвестный"
 
 	var/atom/movable/screen/map_view/examine_panel_screen/viewer_screen = LAZYACCESS(viewer_screens, user)
 	data["character_ref"] = viewer_screen?.assigned_map
@@ -161,34 +299,33 @@ GLOBAL_LIST_EMPTY(cached_previews)
 	if (iscarbon(M))
 		var/mob/living/carbon/C = M
 		unknown = (C.wear_mask && (C.wear_mask.flags_inv & HIDEFACE) && !isobserver(user)) || (C.head && (C.head.flags_inv & HIDEFACE) && !isobserver(user))
-		data["flavortext"] = (!unknown) ? format_text("flavortext", C.dna?.flavor_text) : "Скрыто"
+		if(ishuman(C))
+			var/mob/living/carbon/human/H = C
+			unknown = H.examine_identity_hidden(user, check_prosopagnosia = FALSE)
+			unknown_name = H.examine_unknown_name(user)
+		if(is_erp_antagonist_profile(C))
+			data["flavortext"] = ""
+			data["flavortext_naked"] = ""
+			data["hide_body_description"] = TRUE
+		else
+			data["flavortext"] = (!unknown) ? format_text("flavortext", C.dna?.flavor_text) : "Скрыто"
 		data["headshot_links"] = (!unknown) ? (C.dna.headshot_links.Copy() || "") : list()
 		data["species_name"] = (!unknown) ? (C.dna?.custom_species || C.dna?.species) : "????"
-		data["custom_species_lore"] = (!unknown) ? format_text("custom_species_lore", C.dna?.custom_species_lore) : ""
+		var/race_lore = C.dna?.custom_species_lore
+		if(!length(race_lore) && !length(C.dna?.custom_species)) // BLUEMOON ADD - лор вида подставляем только без своего названия вида, иначе профиль описывал бы другой вид
+			var/datum/species/species_datum = C.dna?.species
+			if(species_datum)
+				race_lore = species_datum.get_species_lore_text() // BLUEMOON ADD - лор вида, если игрок не задал свой
+		data["custom_species_lore"] = (!unknown) ? format_text("custom_species_lore", race_lore) : ""
 		if (istype(M, /mob/living/carbon/human))
 			var/mob/living/carbon/human/H = C
-			var/can_see_naked = TRUE
-			if(!H.force_naked_flavor)
-				var/list/obj/item/clothings = list(
-					H.wear_suit,
-					H.w_uniform,
-					H.belt,
-					H.w_underwear,
-					H.w_socks,
-					H.w_shirt,
-					H.wrists,
-					H.wear_neck
-				)
-				removeNullsFromList(clothings)
-				for (var/obj/item/clothing/clothpiece in clothings)
-					if(clothpiece.body_parts_covered & GROIN || clothpiece.body_parts_covered & CHEST)
-						can_see_naked = FALSE
-						break
+			var/can_see_naked = !unknown && H.can_show_naked_flavor() && !is_erp_antagonist_profile(H)
 			data["flavortext_naked"] = can_see_naked ? format_text("flavortext_naked", C.dna?.naked_flavor_text) : ""
 			data["headshot_naked_links"] =  (check_rights_for(user.client, R_ADMIN) && isobserver(user)) || ((!unknown) && can_see_naked) ? (C.dna.headshot_naked_links.Copy() || "") : list()
 	// BLUEMOON EDIT END
 
 	data["is_unknown"] = unknown
+	data["profile_name"] = unknown ? unknown_name : profile_name
 
 	return data
 
@@ -215,8 +352,7 @@ GLOBAL_LIST_EMPTY(cached_previews)
 
 	var/atom/movable/screen/map_view/examine_panel_screen/viewer_screen = LAZYACCESS(viewer_screens, user)
 	if(isnull(viewer_screen))
-		viewer_screen = new
-		viewer_screen.generate_view("examine_panel_[REF(M)]_[REF(user)]_map")
+		viewer_screen = take_examine_screen(user.client)
 		LAZYSET(viewer_screens, user, viewer_screen)
 
 	viewer_screen.icon_state = current_bg_state
@@ -224,7 +360,7 @@ GLOBAL_LIST_EMPTY(cached_previews)
 
 	ui = SStgui.try_update_ui(user, src, ui)
 	if (!ui)
-		ui = new(user, src, "CharacterProfile", "Профиль персонажа [M]")
+		ui = new(user, src, "CharacterProfile", "Профиль персонажа")
 		ui.open()
 		viewer_screen.display_to(user, ui.window)
 
@@ -280,5 +416,6 @@ GLOBAL_LIST_EMPTY(cached_previews)
 		data["tattoo_tag"] = prefs.tattoopref
 	else for(var/i in list("vore_tag", "erp_tag", "mob_tag", "nc_tag", "unholy_tag", "unholy_hard_tag", "extreme_tag", "very_extreme_tag", "tattoo_tag"))
 		data[i] = "No"
+	add_antag_opt_in_data(data, M)
 
 	return data

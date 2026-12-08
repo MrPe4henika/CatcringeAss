@@ -78,6 +78,7 @@
 	. = ..()
 	if(monkeys)
 		. += span_notice("There [monkeys == 1 ? "is" : "are"] [monkeys] monkey\s stored.")
+	. += span_notice("Обезьяны консоли выращены из кубиков: их органы NT не покупает.")
 	var/slime_amount = length(stored_slimes)
 	if(slime_amount)
 		. += span_notice("There [slime_amount == 1 ? "is" : "are"] [slime_amount] slime\s stored.")
@@ -158,7 +159,7 @@
 	var/obj/machinery/computer/camera_advanced/xenobio/X = target
 
 	if(GLOB.cameranet.checkTurfVis(remote_eye.loc))
-		for(var/mob/living/simple_animal/slime/S in X.stored_slimes)
+		for(var/mob/living/simple_animal/slime/S in X.stored_slimes.Copy())
 			S.forceMove(remote_eye.loc)
 			S.visible_message("[S] warps in!")
 			X.stored_slimes -= S
@@ -205,6 +206,7 @@
 		if(X.monkeys >= 1)
 			var/mob/living/carbon/monkey/food = new /mob/living/carbon/monkey(remote_eye.loc, TRUE, owner)
 			if (!QDELETED(food))
+				econ_mark_cube_grown(food)
 				food.LAssailant = WEAKREF(owner)
 				X.monkeys--
 				X.monkeys = round(X.monkeys, 0.1)		//Prevents rounding errors
@@ -331,6 +333,17 @@
 	SEND_SIGNAL(user, COMSIG_XENO_TURF_CLICK_CTRL, src)
 	..()
 
+//Платформа лифта забирает клик у пола под собой
+/obj/structure/transport/linear/ShiftClick(mob/user)
+	if(isopenturf(loc))
+		SEND_SIGNAL(user, COMSIG_XENO_TURF_CLICK_SHIFT, loc)
+	..()
+
+/obj/structure/transport/linear/CtrlClick(mob/user)
+	if(isopenturf(loc))
+		SEND_SIGNAL(user, COMSIG_XENO_TURF_CLICK_CTRL, loc)
+	..()
+
 //Pick up monkey
 /mob/living/carbon/monkey/CtrlClick(mob/user)
 	SEND_SIGNAL(user, COMSIG_XENO_MONKEY_CLICK_CTRL, src)
@@ -394,7 +407,7 @@
 	var/obj/machinery/computer/camera_advanced/xenobio/X = E.origin
 	var/area/turfarea = get_area(T)
 	if(turfarea.name == E.allowed_area || turfarea.xenobiology_compatible)
-		for(var/mob/living/simple_animal/slime/S in X.stored_slimes)
+		for(var/mob/living/simple_animal/slime/S in X.stored_slimes.Copy())
 			S.forceMove(T)
 			S.visible_message("[S] warps in!")
 			X.stored_slimes -= S
@@ -411,6 +424,7 @@
 		if(X.monkeys >= 1)
 			var/mob/living/carbon/monkey/food = new /mob/living/carbon/monkey(T, TRUE, user)
 			if (!QDELETED(food))
+				econ_mark_cube_grown(food)
 				food.LAssailant = WEAKREF(user)
 				X.monkeys--
 				X.monkeys = round(X.monkeys, 0.1)		//Prevents rounding errors

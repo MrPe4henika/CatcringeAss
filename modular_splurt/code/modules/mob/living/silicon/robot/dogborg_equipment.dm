@@ -145,122 +145,109 @@ SLEEPER CODE IS IN game/objects/items/devices/dogborg_sleeper.dm !
 	STR.cant_hold = typecacheof(list(/obj/item/disk/nuclear, /obj/item/radio/intercom))
 
 //Tongue stuff
-/obj/item/soap/tongue
+/obj/item/soap/synthtongue
 	name = "synthetic tongue"
 	desc = "Useful for slurping mess off the floor before affectionally licking the crew members in the face."
 	icon = 'modular_sand/icons/mob/dogborg.dmi'
 	icon_state = "synthtongue"
 	hitsound = 'sound/effects/attackblob.ogg'
 	cleanspeed = 80
-	var/status = 0
+	var/overcharge = FALSE
 
-/obj/item/soap/tongue/scrubpup
+/obj/item/soap/synthtongue/scrubpup
 	cleanspeed = 25 //slightly faster than a mop.
 
-/obj/item/soap/tongue/New()
-	..()
-	item_flags |= NOBLUDGEON //No more attack messages
-
-/obj/item/soap/tongue/attack_self(mob/user)
-	if(!istype(user, /mob/living/silicon/robot))
+/obj/item/soap/synthtongue/attack_self(mob/living/silicon/robot/user)
+	if(!istype(user))
 		return
-	var/mob/living/silicon/robot/R = user
-	if(R.cell && R.cell.charge > 100)
-		if(R.emagged && status == 0)
-			status = !status
+
+	if(user.cell && user.cell.charge > 100) // если резко пропадёт емаг, то при следующем использовании переключится в обычный режим
+		if(!overcharge && user.emagged)
+			overcharge = TRUE
 			name = "energized tongue"
 			desc = "Your tongue is energized for dangerously maximum efficency."
 			icon_state = "syndietongue"
-			to_chat(user, "<span class='notice'>Your tongue is now [status ? "Energized" : "Normal"].</span>")
 			cleanspeed = 10 //(nerf'd)tator soap stat
 		else
-			status = 0
+			overcharge = FALSE
 			name = "synthetic tongue"
 			desc = "Useful for slurping mess off the floor before affectionally licking the crew members in the face."
 			icon_state = "synthtongue"
 			cleanspeed = initial(cleanspeed)
-			if(R.emagged)
-				to_chat(user, "<span class='notice'>Your tongue is now [status ? "Energized" : "Normal"].</span>")
+		if(user.emagged)
+			to_chat(user, span_notice("Ваш язык теперь [overcharge ? "заряжен" : "обычный"]."))
 	update_icon()
 
-/obj/item/soap/tongue/afterattack(atom/target, mob/user, proximity)
-	var/mob/living/silicon/robot/R = user
+/obj/item/soap/synthtongue/afterattack(atom/target, mob/living/silicon/robot/user, proximity)
 	if(!proximity || !check_allowed_items(target))
 		return
-	if(R.client && (target in R.client.screen))
-		to_chat(R, "<span class='warning'>You need to take that [target.name] off before cleaning it!</span>")
+	if(user.client && (target in user.client.screen))
+		to_chat(user, "<span class='warning'>You need to take that [target.name] off before cleaning it!</span>")
 	else if(is_cleanable(target))
-		R.visible_message("[R] begins to lick off \the [target.name].", "<span class='warning'>You begin to lick off \the [target.name]...</span>")
-		if(do_after(R, src.cleanspeed, target = target))
+		user.visible_message("[user] begins to lick off \the [target.name].", "<span class='warning'>You begin to lick off \the [target.name]...</span>")
+		if(do_after(user, src.cleanspeed, target = target))
 			if(!in_range(src, target)) //Proximity is probably old news by now, do a new check.
 				return //If they moved away, you can't eat them.
-			to_chat(R, "<span class='notice'>You finish licking off \the [target.name].</span>")
+			to_chat(user, "<span class='notice'>You finish licking off \the [target.name].</span>")
 			qdel(target)
-			R.cell.give(50)
+			user.cell.give(50)
 	else if(isobj(target)) //hoo boy. danger zone man
 		if(istype(target,/obj/item/trash))
-			R.visible_message("[R] nibbles away at \the [target.name].", "<span class='warning'>You begin to nibble away at \the [target.name]...</span>")
-			if(!do_after(R, src.cleanspeed, target = target))
+			user.visible_message("[user] nibbles away at \the [target.name].", "<span class='warning'>You begin to nibble away at \the [target.name]...</span>")
+			if(!do_after(user, src.cleanspeed, target = target))
 				return //If they moved away, you can't eat them.
-			to_chat(R, "<span class='notice'>You finish off \the [target.name].</span>")
+			to_chat(user, "<span class='notice'>You finish off \the [target.name].</span>")
 			qdel(target)
-			R.cell.give(250)
+			user.cell.give(250)
 			return
 		if(istype(target,/obj/item/stock_parts/cell))
-			R.visible_message("[R] begins cramming \the [target.name] down its throat.", "<span class='warning'>You begin cramming \the [target.name] down your throat...</span>")
-			if(!do_after(R, 50, target = target))
+			user.visible_message("[user] begins cramming \the [target.name] down its throat.", "<span class='warning'>You begin cramming \the [target.name] down your throat...</span>")
+			if(!do_after(user, 50, target = target))
 				return //If they moved away, you can't eat them.
-			to_chat(R, "<span class='notice'>You finish off \the [target.name].</span>")
+			to_chat(user, "<span class='notice'>You finish off \the [target.name].</span>")
 			var/obj/item/stock_parts/cell/C = target
-			R.cell.charge = R.cell.charge + (C.charge / 3) //Instant full cell upgrades op idgaf
+			user.cell.charge = user.cell.charge + (C.charge / 3) //Instant full cell upgrades op idgaf
 			qdel(target)
 			return
 		var/obj/item/I = target //HAHA FUCK IT, NOT LIKE WE ALREADY HAVE A SHITTON OF WAYS TO REMOVE SHIT
-		if(!I.anchored && R.emagged)
-			R.visible_message("[R] begins chewing up \the [target.name]. Looks like it's trying to loophole around its diet restriction!", "<span class='warning'>You begin chewing up \the [target.name]...</span>")
-			if(!do_after(R, 100, target = I)) //Nerf dat time yo
+		if(!I.anchored && user.emagged)
+			user.visible_message("[user] begins chewing up \the [target.name]. Looks like it's trying to loophole around its diet restriction!", "<span class='warning'>You begin chewing up \the [target.name]...</span>")
+			if(!do_after(user, 100, target = I)) //Nerf dat time yo
 				return //If they moved away, you can't eat them.
-			visible_message("<span class='warning'>[R] chews up \the [target.name] and cleans off the debris!</span>")
-			to_chat(R, "<span class='notice'>You finish off \the [target.name].</span>")
+			visible_message("<span class='warning'>[user] chews up \the [target.name] and cleans off the debris!</span>")
+			to_chat(user, "<span class='notice'>You finish off \the [target.name].</span>")
 			qdel(I)
-			R.cell.give(500)
+			user.cell.give(500)
 			return
-		R.visible_message("[R] begins to lick \the [target.name] clean...", "<span class='notice'>You begin to lick \the [target.name] clean...</span>")
+		user.visible_message("[user] begins to lick \the [target.name] clean...", "<span class='notice'>You begin to lick \the [target.name] clean...</span>")
 	else if(ishuman(target))
 		var/mob/living/L = target
-		if(status == 0 && check_zone(R.zone_selected) == "head")
-			R.visible_message("<span class='warning'>\the [R] affectionally licks \the [L]'s face!</span>", "<span class='notice'>You affectionally lick \the [L]'s face!</span>")
-			playsound(src.loc, 'sound/effects/attackblob.ogg', 50, 1)
-			if(istype(L) && L.fire_stacks > 0)
-				L.adjust_fire_stacks(-10)
-			return
-		else if(status == 0)
-			R.visible_message("<span class='warning'>\the [R] affectionally licks \the [L]!</span>", "<span class='notice'>You affectionally lick \the [L]!</span>")
-			playsound(src.loc, 'sound/effects/attackblob.ogg', 50, 1)
-			if(istype(L) && L.fire_stacks > 0)
-				L.adjust_fire_stacks(-10)
-			return
-		else
-			if(R.cell.charge <= 800)
-				to_chat(R, "Insufficent Power!")
-				return
+		if(overcharge)
 			L.Stun(4) // normal stunbaton is force 7 gimme a break good sir!
 			L.Knockdown(80)
 			L.apply_effect(EFFECT_STUTTER, 4)
-			L.visible_message("<span class='danger'>[R] has shocked [L] with its tongue!</span>", \
-								"<span class='userdanger'>[R] has shocked you with its tongue!</span>")
+			L.visible_message("<span class='danger'>[user] has shocked [L] with its tongue!</span>", \
+								"<span class='userdanger'>[user] has shocked you with its tongue!</span>")
 			playsound(loc, 'sound/weapons/Egloves.ogg', 50, 1, -1)
-			R.cell.use(666)
-			log_combat(R, L, "tongue stunned")
+			user.cell.use(666)
+			log_combat(user, L, "tongue stunned")
+			return
+
+		if(!clean_human(target, user, TRUE))
+			return
+
+		user.show_message(span_notice("На вкус [L.name] можно описать как [L.get_taste_message()]."))
+		if(L.fire_stacks > 0)
+			L.adjust_fire_stacks(-10)
 
 	else if(istype(target, /obj/structure/window))
-		R.visible_message("[R] begins to lick \the [target.name] clean...", "<span class='notice'>You begin to lick \the [target.name] clean...</span>")
+		user.visible_message("[user] begins to lick \the [target.name] clean...", "<span class='notice'>You begin to lick \the [target.name] clean...</span>")
 		if(do_after(user, src.cleanspeed, target = target))
 			to_chat(user, "<span class='notice'>You clean \the [target.name].</span>")
 			target.remove_atom_colour(WASHABLE_COLOUR_PRIORITY)
 			target.set_opacity(initial(target.opacity))
 	else
-		R.visible_message("[R] begins to lick \the [target.name] clean...", "<span class='notice'>You begin to lick \the [target.name] clean...</span>")
+		user.visible_message("[user] begins to lick \the [target.name] clean...", "<span class='notice'>You begin to lick \the [target.name] clean...</span>")
 		if(do_after(user, src.cleanspeed, target = target))
 			to_chat(user, "<span class='notice'>You clean \the [target.name].</span>")
 			var/obj/effect/decal/cleanable/C = locate() in target
@@ -307,80 +294,99 @@ SLEEPER CODE IS IN game/objects/items/devices/dogborg_sleeper.dm !
 	item_flags |= NOBLUDGEON
 
 /mob/living/silicon/robot
-	var/leaping = 0
-	var/pounce_cooldown = 0
-	var/pounce_cooldown_time = 20 //Buffed to counter balance changes
+	var/leaping = FALSE
+	var/pounce_cooldown = FALSE
+	var/pounce_cooldown_until = 0
+	var/pounce_cooldown_time = 20 // Existing K9 recharge duration.
 	var/pounce_spoolup = 1
 	var/leap_at
 
-#define MAX_K9_LEAP_DIST 4 //because something's definitely borked the pounce functioning from a distance.
+#define MAX_K9_LEAP_DIST 4
+
+/mob/living/silicon/robot/proc/reset_pounce_cooldown()
+	// Older callbacks cannot cancel a newer recharge.
+	if(world.time >= pounce_cooldown_until)
+		pounce_cooldown = FALSE
 
 /obj/item/dogborg/pounce/afterattack(atom/A, mob/user)
 	var/mob/living/silicon/robot/R = user
-	if(R && !R.pounce_cooldown)
-		R.pounce_cooldown = !R.pounce_cooldown
-		to_chat(R, "<span class ='warning'>Your targeting systems lock on to [A]...</span>")
-		addtimer(CALLBACK(R, TYPE_PROC_REF(/mob/living/silicon/robot, leap_at), A), R.pounce_spoolup)
-		spawn(R.pounce_cooldown_time)
-			R.pounce_cooldown = !R.pounce_cooldown
-	else if(R && R.pounce_cooldown)
+	if(!istype(R) || !A)
+		return
+	if(R.pounce_cooldown && world.time < R.pounce_cooldown_until)
 		to_chat(R, "<span class='danger'>Your leg actuators are still recharging!</span>")
+		return
+	R.pounce_cooldown = TRUE
+	R.pounce_cooldown_until = world.time + R.pounce_cooldown_time
+	to_chat(R, "<span class='warning'>Your targeting systems lock on to [A]...</span>")
+	addtimer(CALLBACK(R, TYPE_PROC_REF(/mob/living/silicon/robot, leap_at), A), R.pounce_spoolup)
+	addtimer(CALLBACK(R, TYPE_PROC_REF(/mob/living/silicon/robot, reset_pounce_cooldown)), R.pounce_cooldown_time)
 
 /mob/living/silicon/robot/proc/leap_at(atom/A)
-	if(leaping || stat || buckled || lying)
+	if(leaping || stat || buckled || lying || QDELETED(A))
 		return
-
 	if(!has_gravity(src) || !has_gravity(A))
-		to_chat(src,"<span class='danger'>It is unsafe to leap without gravity!</span>")
-		//It's also extremely buggy visually, so it's balance+bugfix
+		to_chat(src, "<span class='danger'>It is unsafe to leap without gravity!</span>")
 		return
-
-	if(cell.charge <= 750)
-		to_chat(src,"<span class='danger'>Insufficent reserves for jump actuators!</span>")
+	if(!cell || cell.charge <= 750 || !cell.use(750))
+		to_chat(src, "<span class='danger'>Insufficient reserves for jump actuators!</span>")
 		return
-
-	else
-		leaping = 1
-		//weather_immunities += "lava"
-		pixel_y = 10
-		update_icons()
-		throw_at(A, MAX_K9_LEAP_DIST, 1, spin=0, diagonals_first = 1)
-		cell.use(750) //Less than a stunbaton since stunbatons hit everytime.
-		//weather_immunities -= "lava"
+	leaping = TRUE
+	pixel_y = 10
+	update_icons()
+	throw_at(A, MAX_K9_LEAP_DIST, 1, spin = 0, diagonals_first = 1)
 
 /mob/living/silicon/robot/throw_impact(atom/hit_atom, datum/thrownthing/throwingdatum)
-
 	if(!leaping)
 		return ..()
-
 	if(hit_atom)
 		if(isliving(hit_atom))
 			var/mob/living/L = hit_atom
 			var/list/block_return = list()
-			//if(!L.check_shields(0, "the [name]", src, attack_type = LEAP_ATTACK))
 			if(!(L.mob_run_block(src, 0, "the [name]", ATTACK_TYPE_TACKLE, 0, src, hit_atom, block_return) & BLOCK_SUCCESS))
-				L.visible_message("<span class ='danger'>[src] pounces on [L]!</span>", "<span class ='userdanger'>[src] pounces on you!</span>")
+				L.visible_message("<span class='danger'>[src] pounces on [L]!</span>", "<span class='userdanger'>[src] pounces on you!</span>")
 				L.DefaultCombatKnockdown(50, override_stamdmg = 0)
 				playsound(src, 'sound/weapons/Egloves.ogg', 50, 1)
-				sleep(2)//Runtime prevention (infinite bump() calls on hulks)
-				step_towards(src,L)
-				log_combat(src, L, "borg pounced")
+				sleep(2) // Prevent repeated Bump() calls on hulks.
+				if(!QDELETED(L))
+					step_towards(src, L)
+					log_combat(src, L, "borg pounced")
 			else
 				Knockdown(15, 1, 1)
-
-			pounce_cooldown = !pounce_cooldown
-			spawn(pounce_cooldown_time) //3s by default
-				pounce_cooldown = !pounce_cooldown
+			pounce_cooldown_until = max(pounce_cooldown_until, world.time + pounce_cooldown_time)
+			addtimer(CALLBACK(src, PROC_REF(reset_pounce_cooldown)), pounce_cooldown_time)
 		else if(hit_atom.density && !hit_atom.CanPass(src))
-			visible_message("<span class ='danger'>[src] smashes into [hit_atom]!</span>", "<span class ='userdanger'>You smash into [hit_atom]!</span>")
+			visible_message("<span class='danger'>[src] smashes into [hit_atom]!</span>", "<span class='userdanger'>You smash into [hit_atom]!</span>")
 			playsound(src, 'sound/items/trayhit1.ogg', 50, 1)
 			Knockdown(15, 1, 1)
+	// A miss also ends the leap; never leave the borg raised or immobile.
+	leaping = FALSE
+	pixel_y = initial(pixel_y)
+	update_icons()
+	update_mobility()
 
-		if(leaping)
-			leaping = 0
-			pixel_y = initial(pixel_y)
-			update_icons()
-			update_mobility()
+// PLEASUREMAW ERP ROUTING: retain existing climax and reagent production
+// Only tools actually activated in a robot's module slots can collect liquid.
+/mob/living/silicon/robot/proc/get_equipped_pleasuremaw()
+	if(!module || (disabled_modules & BORG_MODULE_ALL_DISABLED))
+		return null
+	for(var/obj/item/sucking_machine/pleasuremaw/maw in held_items)
+		if(QDELETED(maw) || maw.loc != src || !maw.on || !(maw in module.modules))
+			continue
+		if(QDELETED(maw.inserted_item) || !maw.inserted_item.reagents)
+			continue
+		return maw
+	return null
+
+// Called only when an existing climax procedure actually delivers its reagents.
+// The non-spill flag means the recipient is being filled, not splashed.
+/proc/resolve_pleasuremaw_fluid_target(atom/target, spill)
+	if(spill || !iscyborg(target))
+		return target
+	var/mob/living/silicon/robot/borg = target
+	var/obj/item/sucking_machine/pleasuremaw/maw = borg.get_equipped_pleasuremaw()
+	if(maw)
+		return maw.inserted_item
+	return target
 
 //pleasuremaw stuff
 /obj/item/sucking_machine/pleasuremaw

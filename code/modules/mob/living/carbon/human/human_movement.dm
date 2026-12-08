@@ -33,6 +33,8 @@
 /mob/living/carbon/human/experience_pressure_difference(pressure_difference, direction, pressure_resistance_prob_delta = 0, throw_target)
 	if(prob(pressure_difference * 2.5))
 		playsound(src, 'sound/effects/space_wind.ogg', 50, 1)
+	if(HAS_TRAIT(src, TRAIT_NEGATES_GRAVITY))
+		return FALSE
 	if(shoes && istype(shoes, /obj/item/clothing))
 		var/obj/item/clothing/S = shoes
 		if (S.clothing_flags & NOSLIP)
@@ -46,7 +48,7 @@
 			. = 1
 
 /mob/living/carbon/human/mob_negates_gravity()
-	return ((shoes && shoes.negates_gravity()) || (dna?.species?.negates_gravity(src)))
+	return HAS_TRAIT(src, TRAIT_NEGATES_GRAVITY) || (shoes && shoes.negates_gravity()) || dna?.species?.negates_gravity(src)
 
 /mob/living/carbon/human/Move(NewLoc, direct)
 	var/oldpseudoheight = pseudo_z_axis
@@ -60,6 +62,9 @@
 			if(MM?.multiplicative_slowdown >= 1)
 				amount *= (1 + (6 - (3 / MM.multiplicative_slowdown)))
 			doSprintLossTiles(amount)
+		var/obj/structure/lattice/footing = get_unsteady_lattice(loc)
+		if(footing && !HAS_TRAIT(src, TRAIT_FREERUNNING) && prob(footing.sprint_stumble_chance))
+			footing.trip(src)
 		if((oldpseudoheight - pseudo_z_axis) >= 8)
 			to_chat(src, "<span class='warning'>You trip off of the elevated surface!</span>")
 			for(var/obj/item/I in held_items)

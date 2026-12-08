@@ -5,6 +5,8 @@
 	lefthand_file = 'icons/mob/inhands/equipment/security_lefthand.dmi'
 	righthand_file = 'icons/mob/inhands/equipment/security_righthand.dmi'
 	var/flashbang_range = 7 //how many tiles away the mob will be stunned.
+	shrapnel_type = /obj/item/projectile/bullet/pellet/stingball
+	shrapnel_radius = 6
 
 /obj/item/grenade/flashbang/prime(mob/living/lanced_by)
 	. = ..()
@@ -15,6 +17,8 @@
 	do_sparks(rand(5, 9), FALSE, src)
 	playsound(flashbang_turf, 'sound/weapons/flashbang.ogg', 100, TRUE, 8, 0.9)
 	new /obj/effect/dummy/lighting_obj (flashbang_turf, LIGHT_COLOR_WHITE, (flashbang_range + 2), 4, 2)
+	SEND_GLOBAL_SIGNAL(COMSIG_GLOB_BRIGHT_FLASH, flashbang_turf, primed_by)
+	heretic_dance_false_note(flashbang_turf)
 	flashbang_mobs(flashbang_turf, flashbang_range)
 	qdel(src)
 
@@ -46,6 +50,10 @@
 
 /obj/item/grenade/flashbang/proc/flash(mob/living/M, turf/source)
 	if(M.stat == DEAD)	//They're dead!
+		return
+	if(isswarmer(M))
+		M.flash_act(affect_silicon = TRUE, override_protection = TRUE)
+		M.Stun(SWARMER_FLASHBANG_STUN, ignore_canstun = TRUE)
 		return
 	var/distance = get_dist(get_turf(M), source)
 	if(M.flash_act(affect_silicon = 1))

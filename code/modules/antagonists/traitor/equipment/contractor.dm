@@ -69,6 +69,10 @@
 	// Generate contracts, and find the lowest paying.
 	for (var/i = 1; i <= to_generate.len; i++)
 		var/datum/syndicate_contract/contract_to_add = new(owner, assigned_targets, to_generate[i])
+		if(!contract_to_add.contract.target)
+			qdel(contract_to_add.contract)
+			qdel(contract_to_add)
+			continue
 		var/contract_payout_total = contract_to_add.contract.payout + contract_to_add.contract.payout_bonus
 		assigned_targets.Add(contract_to_add.contract.target)
 		if (!lowest_paying_contract || (contract_payout_total < lowest_paying_sum))
@@ -80,7 +84,7 @@
 		start_index++
 
 	// If the threshold for TC payouts isn't reached, boost the lowest paying contract
-	if (total < lowest_TC_threshold)
+	if (lowest_paying_contract && total < lowest_TC_threshold)
 		lowest_paying_contract.contract.payout_bonus += (lowest_TC_threshold - total)
 
 /datum/contractor_item
@@ -223,8 +227,9 @@
 /datum/contractor_item/blackout/handle_purchase(var/datum/contractor_hub/hub)
 	. = ..()
 	if (.)
+		SSmarket?.station_event("power_failure")
 		power_fail(35, 50)
-	priority_announce("Обнаружена аномальная активность в энергосети [station_name()]. В качестве меры предосторожности электропитание станции будет отключено на неопределенный срок.", "Критический Сбой Питания", ANNOUNCER_POWEROFF)
+		priority_announce("Обнаружена аномальная активность в энергосети [station_name()]. В качестве меры предосторожности электропитание станции будет отключено на неопределенный срок.", "Критический Сбой Питания", ANNOUNCER_POWEROFF)
 
 // Subtract cost, and spawn if it's an item.
 /datum/contractor_item/proc/handle_purchase(var/datum/contractor_hub/hub, mob/living/user)

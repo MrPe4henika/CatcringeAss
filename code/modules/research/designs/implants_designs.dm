@@ -2,14 +2,14 @@
 //////////Cybernetic Implants////////////
 /////////////////////////////////////////
 /datum/design/ai_link_implant
-    name = "Neural AI Link Implant"
-    id = "ai_link_implant"
-    build_type = MECHFAB | PROTOLATHE
-    build_path = /obj/item/organ/cyberimp/brain/ai_link
-    materials = list(/datum/material/iron = 3000, /datum/material/glass = 1000, /datum/material/silver = 2000, /datum/material/gold = 1500, /datum/material/diamond = 1500)
-    construction_time = 200
-    category = list("Implants", "Biotech")
-    departmental_flags = DEPARTMENTAL_FLAG_SCIENCE | DEPARTMENTAL_FLAG_MEDICAL
+	name = "Neural AI Link Implant"
+	id = "ai_link_implant"
+	build_type = MECHFAB | PROTOLATHE
+	build_path = /obj/item/organ/cyberimp/brain/ai_link
+	materials = list(/datum/material/iron = 3000, /datum/material/glass = 1000, /datum/material/silver = 2000, /datum/material/gold = 1500, /datum/material/diamond = 1500)
+	construction_time = 200
+	category = list("Implants", "Biotech")
+	departmental_flags = DEPARTMENTAL_FLAG_SCIENCE | DEPARTMENTAL_FLAG_MEDICAL
 
 /datum/design/cyberimp_breather
 	name = "Breathing Tube Implant"
@@ -86,7 +86,7 @@
 	construction_time = 200
 	build_path = /obj/item/organ/cyberimp/arm/shield/sec_level
 	category = list("Implants")
-	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL | DEPARTMENTAL_FLAG_SECURITY
+	departmental_flags =  DEPARTMENTAL_FLAG_SECURITY
 	min_security_level = RIOT_SHIELD_SEC_LEVEL
 
 /datum/design/cyberimp_shield/hack
@@ -95,22 +95,52 @@
 	build_path = /obj/item/organ/cyberimp/arm/shield
 	hacked_only = TRUE
 
+/datum/design/cyberimp_bloodpump
+	name = "Corporate Blood pump implant"
+	desc = "An emergency blood pump that injects regenerative compounds into the bloodstream when critically injured."
+	id = "ci-bloodpump"
+	build_type = PROTOLATHE
+	materials = list(/datum/material/iron = 6000, /datum/material/glass = 4000, /datum/material/silver = 5000, /datum/material/gold = 1000)
+	construction_time = 120
+	build_path = /obj/item/organ/cyberimp/chest/blood_pump/sec_level
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
+	min_security_level = CHEM_SEQ_SEC_LEVEL
+
+/datum/design/cyberimp_bloodpump/hack
+	name = "Blood pump implant"
+	id = "ci-bloodpump-hack"
+	build_path = /obj/item/organ/cyberimp/chest/blood_pump
+	hacked_only = TRUE
+
 /datum/design/cyberimp_chem
-	name = "Corporate Chemical Sequencer Implant"
-	desc = "This implant can inject limited list of basic reagents into your blood."
+	name = "Corporate chemical sequencer implant"
+	desc = "An emergency blood pump that injects regenerative compounds into the bloodstream when critically injured."
 	id = "ci-chemseq"
 	build_type = PROTOLATHE
-	materials = list(/datum/material/iron = 600, /datum/material/glass = 600, /datum/material/silver = 500, /datum/material/gold = 1000)
+	materials = list(/datum/material/iron = 6000, /datum/material/glass = 4000, /datum/material/silver = 5000, /datum/material/gold = 1000)
 	construction_time = 120
 	build_path = /obj/item/organ/cyberimp/chest/chem_implant/sec_level
 	category = list("Implants")
-	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL | DEPARTMENTAL_FLAG_SECURITY
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
 	min_security_level = CHEM_SEQ_SEC_LEVEL
 
 /datum/design/cyberimp_chem/hack
-	name = "Chemical Sequencer Implant"
+	name = "Chemical sequencer implant"
 	id = "ci-chemseq-hack"
 	build_path = /obj/item/organ/cyberimp/chest/chem_implant
+	hacked_only = TRUE
+
+/datum/design/cyberimp_blood_pump_antag
+	name = "Combat Blood pump implant"
+	desc = "An emergency blood pump that injects advanced regenerative compounds into the bloodstream when critically injured."
+	id = "ci-blood-pump-antag"
+	build_type = PROTOLATHE | MECHFAB
+	construction_time = 100
+	materials = list(/datum/material/iron = 8000, /datum/material/glass = 6000, /datum/material/silver = 4000, /datum/material/gold = 3000, /datum/material/uranium = 2000)
+	build_path = /obj/item/organ/cyberimp/chest/blood_pump/antag
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL | DEPARTMENTAL_FLAG_SECURITY
 	hacked_only = TRUE
 
 /datum/design/cyberimp_janitor
@@ -166,18 +196,18 @@
 	materials = list(/datum/material/iron = 600, /datum/material/glass = 600, /datum/material/silver = 500, /datum/material/gold = 500)
 	build_path = /obj/item/organ/cyberimp/eyes/hud/diagnostic
 	category = list("Implants")
-	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL
+	departmental_flags = DEPARTMENTAL_FLAG_SCIENCE | DEPARTMENTAL_FLAG_MEDICAL
 
 /datum/design/cyberimp_antidrop
 	name = "Corporate Anti-Drop Implant"
 	desc = "This cybernetic brain implant will allow you to force your hand muscles to contract, preventing item dropping. Twitch ear to toggle."
 	id = "ci-antidrop"
-	build_type = PROTOLATHE | MECHFAB
+	build_type = PROTOLATHE
 	construction_time = 60
 	materials = list(/datum/material/iron = 600, /datum/material/glass = 600, /datum/material/silver = 400, /datum/material/gold = 400)
 	build_path = /obj/item/organ/cyberimp/brain/anti_drop/sec_level
 	category = list("Implants")
-	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL | DEPARTMENTAL_FLAG_SECURITY
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
 	min_security_level = ANTI_DROP_SEC_LEVEL
 
 /datum/design/cyberimp_antidrop/hack
@@ -190,12 +220,12 @@
 	name = "Corporate CNS Rebooter Implant"
 	desc = "This implant will automatically give you back control over your central nervous system, reducing downtime when stunned."
 	id = "ci-antistun"
-	build_type = PROTOLATHE | MECHFAB
+	build_type = PROTOLATHE
 	construction_time = 60
 	materials = list(/datum/material/iron = 600, /datum/material/glass = 600, /datum/material/silver = 500, /datum/material/gold = 1000)
 	build_path = /obj/item/organ/cyberimp/brain/anti_stun/sec_level
 	category = list("Implants")
-	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL | DEPARTMENTAL_FLAG_SECURITY
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
 	min_security_level = CNS_REBOOTER_SEC_LEVEL
 
 /datum/design/cyberimp_antistun/hack
@@ -241,12 +271,12 @@
 	name = "Corporate Reviver Implant"
 	desc = "This implant will attempt to revive you if you lose consciousness. For the faint of heart!"
 	id = "ci-reviver"
-	build_type = PROTOLATHE | MECHFAB
+	build_type = PROTOLATHE
 	construction_time = 60
 	materials = list(/datum/material/iron = 800, /datum/material/glass = 800, /datum/material/gold = 300, /datum/material/uranium = 500)
 	build_path = /obj/item/organ/cyberimp/chest/reviver/sec_level
 	category = list("Implants")
-	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL | DEPARTMENTAL_FLAG_SECURITY
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
 	min_security_level = REVIVER_SEC_LEVEL
 
 /datum/design/cyberimp_reviver/hack
@@ -266,6 +296,185 @@
 	category = list("Implants")
 	departmental_flags = DEPARTMENTAL_FLAG_ALL
 
+/datum/design/cyberimp_leg_tendons
+	name = "Reinforced Tendons Implant"
+	desc = "Synthetic tendon bundles for both legs that allow the user to perform a second jump in mid-air."
+	id = "ci-leg-tendons"
+	build_type = PROTOLATHE | MECHFAB
+	construction_time = 120
+	materials = list(/datum/material/iron = 5000, /datum/material/titanium = 2500, /datum/material/silver = 1500)
+	build_path = /obj/item/organ/cyberimp/leg/tendons
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_ALL
+
+/datum/design/cyberimp_leg_ankles
+	name = "Fortified Ankles Implant"
+	desc = "Hydraulic pistons for both ankles that allow the user to charge and release a powerful forward leap."
+	id = "ci-leg-ankles"
+	build_type = PROTOLATHE | MECHFAB
+	construction_time = 150
+	materials = list(/datum/material/iron = 5000, /datum/material/titanium = 3000, /datum/material/glass = 1000)
+	build_path = /obj/item/organ/cyberimp/leg/ankles
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_ALL
+
+/datum/design/cyberimp_leg_lynx_paws
+	name = "Lynx Paws Implant"
+	desc = "Sound-dampening pads for both feet that make the user's footsteps completely silent."
+	id = "ci-leg-lynx-paws"
+	build_type = PROTOLATHE | MECHFAB
+	construction_time = 80
+	materials = list(/datum/material/iron = 2000, /datum/material/glass = 1000, /datum/material/silver = 1000)
+	build_path = /obj/item/organ/cyberimp/leg/lynx_paws
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_ALL
+
+/datum/design/cyberimp_sandevistan_corp
+	name = "Corporate Sandevistan"
+	desc = "A corporate-issued neural overclocking implant, tuned for security use. Offers a balanced burst of speed with a reasonable cooldown."
+	id = "ci-sandevistan-corp"
+	build_type = PROTOLATHE
+	construction_time = 120
+	materials = list(/datum/material/iron = 6000, /datum/material/glass = 4000, /datum/material/silver = 3000, /datum/material/gold = 2000)
+	build_path = /obj/item/organ/cyberimp/brain/sandevistan/sec_level
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
+	min_security_level = SEC_LEVEL_RED
+
+/datum/design/cyberimp_sandevistan_corp/hack
+	name = "Sandevistan Implant"
+	id = "ci-sandevistan-hack"
+	build_path = /obj/item/organ/cyberimp/brain/sandevistan
+	hacked_only = TRUE
+
+/datum/design/cyberimp_berserker_corp
+	name = "Corporate Berserker"
+	desc = "A combat implant that floods the user's system with stimulants, greatly enhancing melee combat at the cost of temporarily disabling ranged weapon use. Mutually exclusive with the sandvistan."
+	id = "ci-berserker-corp"
+	build_type = PROTOLATHE
+	construction_time = 100
+	materials = list(/datum/material/iron = 5000, /datum/material/glass = 3000, /datum/material/silver = 2000)
+	build_path = /obj/item/organ/cyberimp/brain/berserker/sec_level
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
+	min_security_level = SEC_LEVEL_AMBER
+
+/datum/design/cyberimp_berserker_corp/hack
+	name = "Berserker Implant"
+	id = "ci-berserker-hack"
+	build_path = /obj/item/organ/cyberimp/brain/berserker
+	hacked_only = TRUE
+
+/datum/design/cyberimp_ballistic_processor
+	name = "Ballistic Processor"
+	desc = "A neural-linked ballistic processor that allows bullets to ricochet off of surfaces with high chance and home towards nearby targets."
+	id = "ci-ballistic-processor"
+	build_type = PROTOLATHE | MECHFAB
+	construction_time = 100
+	materials = list(/datum/material/iron = 6000, /datum/material/glass = 4000, /datum/material/silver = 4000, /datum/material/gold = 2000)
+	build_path = /obj/item/organ/cyberimp/arm/ballistic_processor
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
+
+/datum/design/cyberimp_subdermal_armor
+	name = "Subdermal Armor Implant"
+	desc = "A lattice of composite plates woven beneath the skin that absorbs part of incoming melee, bullet and laser damage."
+	id = "ci-subdermal-armor"
+	build_type = PROTOLATHE | MECHFAB
+	construction_time = 150
+	materials = list(/datum/material/iron = 6000, /datum/material/glass = 3000, /datum/material/silver = 4000, /datum/material/titanium = 3000)
+	build_path = /obj/item/organ/cyberimp/chest/subdermal_armor
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL | DEPARTMENTAL_FLAG_SECURITY
+
+/datum/design/cyberimp_reinforced_skeleton
+	name = "Reinforced Skeleton Implant"
+	desc = "A carbon-composite endoskeleton grafted over the user's bones, raising the amount of trauma the body can take before collapsing."
+	id = "ci-reinforced-skeleton"
+	build_type = PROTOLATHE | MECHFAB
+	construction_time = 150
+	materials = list(/datum/material/iron = 7000, /datum/material/glass = 2000, /datum/material/silver = 3000, /datum/material/titanium = 5000)
+	build_path = /obj/item/organ/cyberimp/chest/reinforced_skeleton
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL | DEPARTMENTAL_FLAG_SECURITY
+
+/datum/design/cyberimp_monostring
+	name = "Corporate Monowire Implant"
+	desc = "A thin monomolecular filament concealed in the forearm, designed to deploy as a razor wire garrote. Occupies both arms when installed."
+	id = "ci-monostring"
+	build_type = PROTOLATHE
+	construction_time = 120
+	materials = list(/datum/material/iron = 4000, /datum/material/glass = 1500, /datum/material/silver = 2000, /datum/material/diamond = 500)
+	build_path = /obj/item/organ/cyberimp/arm/monostring/sec_level
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
+	min_security_level = MANTIS_IMPLANT_SEC_LEVEL
+
+/datum/design/cyberimp_monostring/hack
+	name = "Monowire Implant"
+	id = "ci-monostring-hack"
+	build_path = /obj/item/organ/cyberimp/arm/monostring
+	hacked_only = TRUE
+
+/datum/design/cyberimp_gorilla_arms
+	name = "Corporate Gorilla Arms Implant"
+	desc = "Reinforced myomer actuators integrated into both arms. Passively enhances punch damage, allows forcing airlocks open with an alt-click, and stabilizes your arms to fully negate weapon recoil. Occupies both arms when installed."
+	id = "ci-gorilla-arms"
+	build_type = PROTOLATHE
+	construction_time = 150
+	materials = list(/datum/material/iron = 6000, /datum/material/glass = 2000, /datum/material/silver = 3000, /datum/material/gold = 2000)
+	build_path = /obj/item/organ/cyberimp/arm/gorilla/sec_level
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
+	min_security_level = SEC_LEVEL_BLUE
+
+/datum/design/cyberimp_gorilla_arms/hack
+	name = "Gorilla Arms Implant"
+	id = "ci-gorilla-arms-hack"
+	build_path = /obj/item/organ/cyberimp/arm/gorilla
+	hacked_only = TRUE
+
+/datum/design/cyberimp_handcannon
+	name = "Corporate Integrated Hand Cannon Implant"
+	desc = "A compact, arm-integrated explosive launcher. The barrel deploys from the forearm and retracts when not in use."
+	id = "ci-handcannon"
+	build_type = PROTOLATHE
+	construction_time = 120
+	materials = list(/datum/material/iron = 5000, /datum/material/glass = 3000, /datum/material/silver = 3000, /datum/material/gold = 2000)
+	build_path = /obj/item/organ/cyberimp/arm/handgun/sec_level
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
+	min_security_level = MANTIS_IMPLANT_SEC_LEVEL
+
+/datum/design/cyberimp_handcannon/hacked_only
+	name = "Integrated Hand Cannon Implant"
+	id = "ci-handcannon-hack"
+	build_path = /obj/item/organ/cyberimp/arm/handgun
+	hacked_only = TRUE
+
+/datum/design/cyberimp_kiroshi
+	name = "Kiroshi Optics"
+	desc = "A high-precision optical implant that grants a sniper scope-like zoom for long-range targeting."
+	id = "ci-kiroshi-optics"
+	build_type = PROTOLATHE | MECHFAB
+	construction_time = 80
+	materials = list(/datum/material/iron = 4000, /datum/material/glass = 3000, /datum/material/silver = 2000)
+	build_path = /obj/item/organ/cyberimp/eyes/optical/kiroshi
+	category = list("Implants")
+	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL | DEPARTMENTAL_FLAG_SECURITY
+
+/datum/design/cyberimp_militech
+	name = "Militech Optical Suite"
+	desc = "A high-precision optical implant with integrated flash protection and sniper scope-like zoom for long-range targeting."
+	id = "ci-militech-optics"
+	build_type = PROTOLATHE
+	construction_time = 100
+	materials = list(/datum/material/iron = 5000, /datum/material/glass = 4000, /datum/material/silver = 3000, /datum/material/gold = 2000)
+	build_path = /obj/item/organ/cyberimp/eyes/optical/militech
+	category = list("Implants")
+	hacked_only = TRUE
+
+
 /datum/design/cyberimp_mantis
 	name = "Corporate Mantis Blade Implant"
 	desc = "A long, sharp, mantis-like blade installed within the forearm, acting as a deadly self defense weapon."
@@ -275,7 +484,7 @@
 	construction_time = 200
 	build_path = /obj/item/organ/cyberimp/arm/mantis_blade/sec_level
 	category = list("Implants")
-	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL | DEPARTMENTAL_FLAG_SECURITY
+	departmental_flags = DEPARTMENTAL_FLAG_SECURITY
 	min_security_level = MANTIS_IMPLANT_SEC_LEVEL
 
 /datum/design/cyberimp_mantis/hack
@@ -293,13 +502,13 @@
 	materials = list(/datum/material/iron = 5000, /datum/material/glass = 2500, /datum/material/silver = 2000, /datum/material/gold = 1500)
 	build_path = /obj/item/organ/internal/cyberimp/chest/scanner
 	category = list("Implants")
-	departmental_flags = DEPARTMENTAL_FLAG_MEDICAL | DEPARTMENTAL_FLAG_SCIENCE
+	departmental_flags = DEPARTMENTAL_FLAG_ALL
 
 /datum/design/cyberimphealerext
 	name = "External Healing Implant"
 	desc = "This implant will slowly mend localized damage that it can find. This version mends only brute and fire injures!"
 	id = "ci-healerext"
-	build_type = PROTOLATHE
+	build_type = PROTOLATHE | MECHFAB
 	construction_time = 40
 	materials = list(/datum/material/iron = 10000, /datum/material/glass = 10000, /datum/material/silver = 6000, /datum/material/gold = 6000, /datum/material/diamond = 6000)
 	build_path = /obj/item/organ/cyberimp/chest/healer/bruteburn
@@ -321,7 +530,7 @@
 	name = "Revitalizing Cortex Implant"
 	desc = "This attachable to the torso cortex optimizes the body's processes in order to preserve the body. Provides overall basic mending."
 	id = "ci-cortex"
-	build_type = PROTOLATHE
+	build_type = PROTOLATHE | MECHFAB
 	construction_time = 40
 	materials = list(/datum/material/iron = 10000, /datum/material/glass = 10000, /datum/material/silver = 6000, /datum/material/gold = 6000, /datum/material/diamond = 6000, /datum/material/bluespace = 6000)
 	build_path = /obj/item/organ/cyberimp/chest/healer/revitilzer
@@ -339,23 +548,12 @@
 	category = list("Implants")
 	departmental_flags = DEPARTMENTAL_FLAG_ALL
 
-/datum/design/binolenses
-	name = "Binocular Lenses Implant"
-	desc = "A pair of binocular lenses, that can be attached to the eyes!"
-	id = "ci-binolenses"
-	build_type = PROTOLATHE | MECHFAB
-	construction_time = 40
-	materials = list(/datum/material/iron = 5000, /datum/material/glass = 6000, /datum/material/silver = 2000, /datum/material/diamond = 2000)
-	build_path = /obj/item/organ/cyberimp/arm/lenses
-	category = list("Implants")
-	departmental_flags = DEPARTMENTAL_FLAG_ALL
-
 //DATA CHIP. Expensive stuff for good chips.
 /datum/design/medicalbrainchip
 	name = "Advanced Medical Data Chip"
 	desc = "Special implant that was designed to help field operators with medical care for their fallen brethren. Allows advanced surgical procedures outside of the sterile conditions."
 	id = "chip-medical"
-	build_type = PROTOLATHE
+	build_type = PROTOLATHE | MECHFAB
 	construction_time = 100
 	materials = list(/datum/material/iron = 30000, /datum/material/glass = 30000, /datum/material/silver = 6000, /datum/material/gold = 6000, /datum/material/diamond = 6000, /datum/material/bluespace = 6000)
 	build_path = /obj/item/organ/cyberimp/brainchip/medical
@@ -366,7 +564,7 @@
 	name = "Advanced Electrical Data Chip"
 	desc = "Special implant that was designed to provide a quick learning for field engineers and inadept electricians."
 	id = "chip-engi"
-	build_type = PROTOLATHE
+	build_type = PROTOLATHE | MECHFAB
 	construction_time = 100
 	materials = list(/datum/material/iron = 30000, /datum/material/glass = 30000, /datum/material/silver = 6000, /datum/material/gold = 6000, /datum/material/diamond = 6000, /datum/material/bluespace = 6000)
 	build_path = /obj/item/organ/cyberimp/brainchip/engi
@@ -377,7 +575,7 @@
 	name = "Advanced Robotical Data Chip"
 	desc = "Special implant that was designed to provide a quick learning for inadept roboticians and on-field crew."
 	id = "chip-robotic"
-	build_type = PROTOLATHE
+	build_type = PROTOLATHE | MECHFAB
 	construction_time = 100
 	materials = list(/datum/material/iron = 30000, /datum/material/glass = 30000, /datum/material/silver = 6000, /datum/material/gold = 6000, /datum/material/diamond = 6000, /datum/material/bluespace = 6000)
 	build_path = /obj/item/organ/cyberimp/brainchip/robotic
@@ -478,7 +676,7 @@
 
 /datum/design/nanite_pump_implant
 	name = "Nanite Pump Implant Case"
-	desc = "A glass case containing an nanite pump implant"
+	desc = "Стеклянный футляр с имплантом-насосом для нанитов"
 	id = "implant_nanite_pump"
 	build_type = PROTOLATHE
 	materials = list(

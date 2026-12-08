@@ -16,6 +16,32 @@ const inMenu = container =>
   within(container.querySelector('.Dropdown__menu'));
 
 describe('Dropdown', () => {
+  test.each([
+    [19, false],
+    [19, true],
+    ['240px', false],
+    ['240px', true],
+    ['15rem', false],
+    ['50%', false],
+    [undefined, false],
+  ])('меню и кнопка используют одинаковую ширину: %s, noscroll=%s', (width, noscroll) => {
+    const { container } = render(
+      <Dropdown
+        width={width}
+        noscroll={noscroll}
+        options={['a', 'b']}
+        selected="a"
+        onSelected={() => {}}
+      />,
+    );
+    const control = getControl(container);
+    fireEvent.click(control);
+    const menu = container.querySelector(noscroll
+      ? '.Dropdown__menu-noscroll'
+      : '.Dropdown__menu');
+    expect(menu.style.width).toBe(control.style.width);
+  });
+
   test('opens the menu on click', () => {
     const { container } = render(
       <Dropdown options={['a', 'b']} selected="a" onSelected={() => {}} />,
@@ -243,9 +269,9 @@ describe('Dropdown', () => {
     expect(getControl(container).textContent).toContain('b');
   });
 
-  // options приходит из окон как есть: ComplexModal.js, IPCConstructor.js и
-  // MailAdminPanel.js умеют положить туда не-массив. Поиск подписи живёт в
-  // render(), поэтому такой вызов ронял бы всё окно, а не только клик.
+  // options приходит из окон как есть: ComplexModal.js и MailAdminPanel.js
+  // умеют положить туда не-массив. Поиск подписи живёт в render(), поэтому
+  // такой вызов ронял бы всё окно, а не только клик.
   test('не-массив в options не роняет рендер', () => {
     const { container } = render(
       <Dropdown
@@ -257,7 +283,7 @@ describe('Dropdown', () => {
     expect(getControl(container).textContent).toContain('healium');
     fireEvent.click(getControl(container));
     expect(container.querySelector('.Dropdown__menu').textContent).toBe(
-      'No Options Found',
+      'Нет совпадений',
     );
   });
 

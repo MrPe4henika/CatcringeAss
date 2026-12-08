@@ -32,11 +32,15 @@ GLOBAL_LIST_INIT(closed_turf_smooth_targets, list(/turf/closed))
 	layer = EDGED_TURF_LAYER
 	initial_temperature = 293.15
 	temperature = 293.15
+	minimap_icon = 'icons/minimap/turfs.dmi'
+	minimap_icon_state = "rock"
 	// base_icon_state = "smoothrocks"
 	var/smooth_icon = 'icons/turf/smoothrocks.dmi'
 	var/turf/open/floor/plating/turf_type = /turf/open/floor/plating/asteroid/airless
 	var/obj/item/stack/ore/mineralType = null
 	var/mineralAmt = 3
+	/// Метеор теряет удар о такую скалу. Камни руин у станции его пропускают, иначе заслоняли бы её.
+	var/stops_meteors = FALSE
 	var/last_act = 0
 	var/scan_state = "" //Holder for the image we display when we're pinged by a mining scanner
 	var/defer_change = 0
@@ -267,6 +271,14 @@ GLOBAL_LIST_INIT(closed_turf_smooth_targets, list(/turf/closed))
 	turf_type = /turf/open/floor/plating/asteroid/basalt/lava_land_surface
 	baseturfs = /turf/open/floor/plating/asteroid/basalt/lava_land_surface
 	initial_gas_mix = LAVALAND_DEFAULT_ATMOS
+
+/// Скала, в которую врезана сама станция: руды мало, гибтонита нет.
+/turf/closed/mineral/random/stationside
+	mineralChance = 1
+	mineralSpawnChanceList = list(
+		/obj/item/stack/ore/uranium = 1, /obj/item/stack/ore/diamond = 1, /obj/item/stack/ore/gold = 3, /obj/item/stack/ore/titanium = 5,
+		/obj/item/stack/ore/silver = 4, /obj/item/stack/ore/plasma = 3, /obj/item/stack/ore/iron = 30)
+	stops_meteors = TRUE
 
 /turf/closed/mineral/random/volcanic
 	turf_type = /turf/open/floor/plating/asteroid/basalt/lava_land_surface
@@ -553,16 +565,16 @@ GLOBAL_LIST_INIT(closed_turf_smooth_targets, list(/turf/closed))
 		var/notify_admins = !is_mining_level(z)
 
 		if(!triggered_by_explosion)
-			log_game("[key_name(user)] has triggered a gibtonite deposit reaction at [AREACOORD(bombturf)].")
+			log_grief("[key_name(user)] triggered a gibtonite deposit reaction at [AREACOORD(bombturf)]")
 		else
-			log_game("An explosion has triggered a gibtonite deposit reaction at [AREACOORD(bombturf)]")
+			log_grief("Explosion triggered a gibtonite deposit reaction at [AREACOORD(bombturf)]")
 
 		countdown(notify_admins)
 
 /turf/closed/mineral/gibtonite/proc/countdown(notify_admins = FALSE)
 	set waitfor = FALSE
 	while(istype(src, /turf/closed/mineral/gibtonite) && stage == GIBTONITE_ACTIVE && det_time > 0 && mineralAmt >= 1)
-		flick_overlay_view(image('icons/turf/smoothrocks.dmi', src, "rock_Gibtonite_active"), src, 5) //makes the animation pulse one time per tick
+		flick_overlay_view_global(image('icons/turf/smoothrocks.dmi', src, "rock_Gibtonite_active"), src, 5) //makes the animation pulse one time per tick
 		det_time--
 		sleep(5)
 	if(istype(src, /turf/closed/mineral/gibtonite))

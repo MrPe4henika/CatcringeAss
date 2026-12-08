@@ -37,7 +37,7 @@
 	active_power_usage = 10
 	max_integrity = 150
 	payment_department = ACCOUNT_MED
-	armor = list(MELEE = 30, BULLET = 20, LASER = 20, ENERGY = 30, BOMB = 10, FIRE = 50, ACID = 80)
+	armor_type = /datum/armor/vitals_reader
 	light_range = 1.5
 	light_power = 0.75
 	light_color = LIGHT_COLOR_CYAN
@@ -70,6 +70,8 @@
 	VAR_FINAL/mob/living/patient
 	/// What machine are we talking to
 	VAR_FINAL/obj/machinery/connected
+	/// What the screen last drew for the patient, so health updates that change nothing visible skip the redraw
+	VAR_PRIVATE/last_display_key
 
 /obj/machinery/vitals_reader/advanced
 	name = "advanced vitals display"
@@ -196,7 +198,7 @@
 			Use a [EXAMINE_HINT("multitool")] to connect it to a neighboring machine.</span>"
 		return
 
-	if(isnull(patient) || user.is_blind())
+	if(isnull(patient) || !user.can_read_medical_display())
 		return
 
 	if(machine_stat & EMPED)
@@ -205,54 +207,52 @@
 
 	if(!issilicon(user) && !isobserver(user) && get_dist(src, user) > 2)
 		. += "<span class='notice'><i>You are too far away to read the display.</i></span>"
-	else if(HAS_TRAIT(user, TRAIT_DUMB) || !user.can_read(src))
+	else if(HAS_TRAIT(user, TRAIT_DUMB) || HAS_TRAIT(user, TRAIT_ILLITERATE) || (!user.can_read(src) && !user.is_blind()))
 		. += "<span class='warning'>You try to comprehend the display, but it's too complex for you to understand.</span>"
 	else
-		healthscan(user, patient, advanced = advanced_scan)
-		if(chemscan_enabled)
-			chemscan(user, patient)
+		healthscan(user, patient, advanced = advanced_scan, include_chemistry = chemscan_enabled)
 
 /obj/machinery/vitals_reader/add_context(atom/source, list/context, obj/item/held_item, mob/user)
 	if(held_item?.tool_behaviour == TOOL_WRENCH)
-		context[SCREENTIP_CONTEXT_LMB] = "Detach"
+		context[SCREENTIP_CONTEXT_LMB] = "Снять"
 		. = CONTEXTUAL_SCREENTIP_SET
 	if(is_operational)
 		if(isnull(connected) && held_item?.tool_behaviour == TOOL_MULTITOOL)
-			context[SCREENTIP_CONTEXT_LMB] = "Connect to nearby machine"
+			context[SCREENTIP_CONTEXT_LMB] = "Подключить к машине рядом"
 			. = CONTEXTUAL_SCREENTIP_SET
 		if(!isnull(patient))
-			context[SCREENTIP_CONTEXT_SHIFT_LMB] = "Examine vitals"
+			context[SCREENTIP_CONTEXT_SHIFT_LMB] = "Осмотреть показатели"
 			. = CONTEXTUAL_SCREENTIP_SET
 	return .
 
 #define LOWER_BAR_OFFSET -3
 
 /**
- * Returns all overlays to be shown when a simple / basic animal patient is detected
+ * Returns all overlays to be shown when a simple / basic animal patient is detected, as construct_overlay() argument lists
  *
  * * hp_color - color being used for general, overrall health
  */
-/obj/machinery/vitals_reader/proc/get_simple_mob_overlays(hp_color)
+/obj/machinery/vitals_reader/proc/get_simple_mob_display(hp_color)
 	return list(
-		construct_overlay("mob", hp_color),
-		construct_overlay("blood", COLOR_GRAY),
-		construct_overlay("bar9", COLOR_GRAY),
-		construct_overlay("bar9", COLOR_GRAY, LOWER_BAR_OFFSET),
+		list("mob", hp_color),
+		list("blood", COLOR_GRAY),
+		list("bar9", COLOR_GRAY),
+		list("bar9", COLOR_GRAY, LOWER_BAR_OFFSET),
 	)
 
 /**
- * Returns all overlays to be shown when a humanoid patient is detected
+ * Returns all overlays to be shown when a humanoid patient is detected, as construct_overlay() argument lists
  *
  * * hp_color - color being used for general, overrall health
  */
-/obj/machinery/vitals_reader/proc/get_humanoid_overlays(hp_color)
+/obj/machinery/vitals_reader/proc/get_humanoid_display(hp_color)
 	var/list/returned_overlays = list()
 
 	var/static/list/body_zones = list(BODY_ZONE_CHEST, BODY_ZONE_HEAD, BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_L_LEG, BODY_ZONE_R_LEG)
 	for(var/body_zone in body_zones)
 		var/obj/item/bodypart/real_part = patient.get_bodypart(body_zone)
 		var/bodypart_color = isnull(real_part) ? COLOR_GRAY : percent_to_color((real_part.brute_dam + real_part.burn_dam) / real_part.max_damage)
-		returned_overlays += construct_overlay("human_[body_zone]", bodypart_color)
+		returned_overlays[++returned_overlays.len] = list("human_[body_zone]", bodypart_color)
 
 	if(iscarbon(patient))
 		var/blood_color = "#a51919"
@@ -268,21 +268,21 @@
 			if(0.8 to INFINITY)
 				blood_color = "#a51919"
 
-		returned_overlays += construct_overlay("blood", blood_color)
+		returned_overlays[++returned_overlays.len] = list("blood", blood_color)
 	else
-		returned_overlays += construct_overlay("blood", COLOR_GRAY)
+		returned_overlays[++returned_overlays.len] = list("blood", COLOR_GRAY)
 
 	if(HAS_TRAIT(patient, TRAIT_NOBREATH))
-		returned_overlays += construct_overlay("bar9", COLOR_GRAY)
+		returned_overlays[++returned_overlays.len] = list("bar9", COLOR_GRAY)
 	else
 		var/oxy_percent = patient.getOxyLoss() / patient.maxHealth
-		returned_overlays += construct_overlay(percent_to_bar(oxy_percent), "#2A72AA")
+		returned_overlays[++returned_overlays.len] = list(percent_to_bar(oxy_percent), "#2A72AA")
 
 	if(HAS_TRAIT(patient, TRAIT_TOXIMMUNE))
-		returned_overlays += construct_overlay("bar9", COLOR_GRAY, LOWER_BAR_OFFSET)
+		returned_overlays[++returned_overlays.len] = list("bar9", COLOR_GRAY, LOWER_BAR_OFFSET)
 	else
 		var/tox_percent = patient.getToxLoss() / patient.maxHealth
-		returned_overlays += construct_overlay(percent_to_bar(tox_percent), "#5d9c11", LOWER_BAR_OFFSET)
+		returned_overlays[++returned_overlays.len] = list(percent_to_bar(tox_percent), "#5d9c11", LOWER_BAR_OFFSET)
 
 	return returned_overlays
 
@@ -291,7 +291,7 @@
  *
  * * hp_color - color being used for general, overrall health
  */
-/obj/machinery/vitals_reader/proc/get_ekg_and_resp(hp_color)
+/obj/machinery/vitals_reader/proc/get_ekg_and_resp_display(hp_color)
 	var/ekg_icon_state = "ekg"
 	var/resp_icon_state = "resp"
 	if(patient.stat == DEAD || HAS_TRAIT(patient, TRAIT_FAKEDEATH))
@@ -305,8 +305,8 @@
 		resp_icon_state = "resp_flat"
 
 	return list(
-		construct_overlay(ekg_icon_state, hp_color),
-		construct_overlay(resp_icon_state, "#00f7ff"),
+		list(ekg_icon_state, hp_color),
+		list(resp_icon_state, "#00f7ff"),
 	)
 
 /obj/machinery/vitals_reader/update_overlays()
@@ -314,18 +314,30 @@
 	if(!is_operational)
 		return
 
-	. += emissive_appearance(icon, "outline", src, alpha = src.alpha)
+	. += emissive_appearance(icon, "outline", alpha = src.alpha, offset_spokesman = src)
 	if(isnull(patient))
 		return
 
 	. += "buttons"
 
+	var/list/display = get_patient_display()
+	last_display_key = display_key(display)
+	for(var/list/overlay_args as anything in display)
+		. += construct_overlay(arglist(overlay_args))
+
+/obj/machinery/vitals_reader/proc/get_patient_display()
 	var/hp_color = percent_to_color((patient.maxHealth - patient.health) / patient.maxHealth)
-	. += get_ekg_and_resp(hp_color)
+	. = get_ekg_and_resp_display(hp_color)
 	if(ishuman(patient))
-		. += get_humanoid_overlays(hp_color)
+		. += get_humanoid_display(hp_color)
 	else
-		. += get_simple_mob_overlays(hp_color)
+		. += get_simple_mob_display(hp_color)
+
+/obj/machinery/vitals_reader/proc/display_key(list/display)
+	var/list/key_parts = list()
+	for(var/list/overlay_args as anything in display)
+		key_parts += overlay_args.Join(",")
+	return key_parts.Join("|")
 
 /// Converts a percentage to a color
 /obj/machinery/vitals_reader/proc/percent_to_color(percent)
@@ -479,6 +491,8 @@
 /// Signal proc to update the display when a signal is received.
 /obj/machinery/vitals_reader/proc/update_overlay_on_signal(...)
 	SIGNAL_HANDLER
+	if(!is_operational || display_key(get_patient_display()) == last_display_key)
+		return
 	update_appearance()
 
 /obj/machinery/vitals_reader/emp_act(severity)
