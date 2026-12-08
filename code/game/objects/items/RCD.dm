@@ -1,7 +1,7 @@
 #define GLOW_MODE 3
 #define LIGHT_MODE 2
 #define REMOVE_MODE 1
-
+#define FREQUENT_USE_DEBUFF_MULTIPLIER 3
 /*
 CONTAINS:
 RCD
@@ -11,7 +11,7 @@ RLD
 
 /obj/item/construction
 	name = "not for ingame use"
-	desc = "A device used to rapidly build and deconstruct. Reload with metal, plasteel, glass or compressed matter cartridges."
+	desc = "Устройство для быстрого строительства и демонтажа. Заправляется металлом, пласталью, стеклом или картриджами со сжатой материей."
 	opacity = 0
 	density = FALSE
 	anchored = FALSE
@@ -24,7 +24,7 @@ RLD
 	w_class = WEIGHT_CLASS_NORMAL
 	custom_materials = list(/datum/material/iron=100000)
 	req_access_txt = "11"
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 100, ACID = 50)
+	armor_type = /datum/armor/weapons_and_construction_tools
 	resistance_flags = FIRE_PROOF
 	var/datum/effect_system/spark_spread/spark_system
 	var/matter = 0
@@ -33,11 +33,26 @@ RLD
 	var/plasteelmultiplier = 3 //Plasteel is worth 3 times more than glass or metal
 	var/plasmarglassmultiplier = 2 //50% less plasma than in plasteel
 	var/rglassmultiplier = 1.5 //One metal sheet, half a glass sheet
-	var/no_ammo_message = "<span class='warning'>The \'Low Ammo\' light on the device blinks yellow.</span>"
+	var/no_ammo_message = span_warning("Индикатор нехватки материи на устройстве мигает жёлтым.")
 	var/has_ammobar = FALSE	//controls whether or not does update_icon apply ammo indicator overlays
 	var/ammo_sections = 10	//amount of divisions in the ammo indicator overlay/number of ammo indicator states
 	var/custom_range = 7
-	var/upgrade = FALSE
+	/// bitflags for upgrades
+	var/construction_upgrades = NONE
+	/// bitflags for banned upgrades
+	var/banned_upgrades = NONE
+	/// remote connection to the silo
+	var/datum/remote_materials/silo_mats
+	/// switch to use internal or remote storage
+	var/silo_link = FALSE
+
+/obj/effect/rcd_hologram
+	name = "hologram"
+	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+
+/obj/effect/rcd_hologram/Initialize(mapload)
+	. = ..()
+	QDEL_IN(src, RCD_HOLOGRAM_FADE_TIME)
 
 /obj/item/construction/Initialize(mapload)
 	. = ..()
@@ -47,68 +62,94 @@ RLD
 
 /obj/item/construction/examine(mob/user)
 	. = ..()
-	. += "It currently holds [matter]/[max_matter] matter-units."
-	if(upgrade & RCD_UPGRADE_FRAMES)
-		. += "It contains the design for machine frames, computer frames and deconstruction."
-	if(upgrade & RCD_UPGRADE_SIMPLE_CIRCUITS)
-		. += "It contains the design for firelock, air alarm, fire alarm, apc circuits and crap power cells."
+	. += "Запас материи: [matter]/[max_matter] ед."
+	if(construction_upgrades)
+		. += span_notice("<b>Имеет следующие улучшения:</b>")
+		if(construction_upgrades & RCD_UPGRADE_FRAMES)
+			. += span_notice("RCD upgrade: <b>конструкции</b>")
+		if(construction_upgrades & RCD_UPGRADE_SIMPLE_CIRCUITS)
+			. += span_notice("RCD upgrade: <b>микросхемы</b>")
+		//if(construction_upgrades & RCD_UPGRADE_SILO_LINK)
+		//	. += span_notice("RCD upgrade: <b>сило</b>")
+		//if(construction_upgrades & RCD_UPGRADE_FURNISHING)
+		//	. += span_notice("RCD upgrade: <b>мебель</b>")
+		if(construction_upgrades & RCD_UPGRADE_ANTI_INTERRUPT)
+			. += span_notice("RCD upgrade: <b>защита от сбоев</b>")
+		if(construction_upgrades & RCD_UPGRADE_NO_FREQUENT_USE_COOLDOWN)
+			. += span_notice("RCD upgrade: <b>улучшенное охлаждение</b>")
 
 /obj/item/construction/Destroy()
 	QDEL_NULL(spark_system)
 	. = ..()
 
-/obj/item/construction/attackby(obj/item/W, mob/user, params)
-	if(iscyborg(user))
+/obj/item/construction/rcd/ui_action_click(mob/user, actiontype)
+	if (!COOLDOWN_FINISHED(src, destructive_scan_cooldown))
+		to_chat(user, span_warning("[src] на перезарядке."))
 		return
-	var/loaded = 0
-	if(istype(W, /obj/item/rcd_ammo))
-		var/obj/item/rcd_ammo/R = W
-		var/load = min(R.ammoamt, max_matter - matter)
-		if(load <= 0)
-			to_chat(user, "<span class='warning'>[src] can't hold any more matter-units!</span>")
-			return
-		R.ammoamt -= load
-		if(R.ammoamt <= 0)
-			qdel(R)
-		matter += load
-		playsound(src.loc, 'sound/machines/click.ogg', 50, 1)
-		loaded = 1
-	else if(istype(W, /obj/item/stack/sheet/metal) || istype(W, /obj/item/stack/sheet/glass))
-		loaded = loadwithsheets(W, sheetmultiplier, user)
-	else if(istype(W, /obj/item/stack/sheet/plasteel))
-		loaded = loadwithsheets(W, plasteelmultiplier*sheetmultiplier, user) //12 matter for 1 plasteel sheet
-	else if(istype(W, /obj/item/stack/sheet/plasmarglass))
-		loaded = loadwithsheets(W, plasmarglassmultiplier*sheetmultiplier, user) //8 matter for one plasma rglass sheet
-	else if(istype(W, /obj/item/stack/sheet/rglass))
-		loaded = loadwithsheets(W, rglassmultiplier*sheetmultiplier, user) //6 matter for one rglass sheet
-	else if(istype(W, /obj/item/stack/rods))
-		loaded = loadwithsheets(W, sheetmultiplier * 0.5, user) // 2 matter for 1 rod, as 2 rods are produced from 1 metal
-	else if(istype(W, /obj/item/stack/tile/plasteel))
-		loaded = loadwithsheets(W, sheetmultiplier * 0.25, user) // 1 matter for 1 floortile, as 4 tiles are produced from 1 metal
-	if(loaded)
-		to_chat(user, "<span class='notice'>[src] now holds [matter]/[max_matter] matter-units.</span>")
-	else if(istype(W, /obj/item/rcd_upgrade))
-		to_chat(user, "<span class='notice'>You upgrade the RCD with the [W]!</span>")
-		var/obj/item/rcd_upgrade/rcd_up = W
-		if(!(upgrade & rcd_up.upgrade))
-			upgrade |= rcd_up.upgrade
-			playsound(src.loc, 'sound/machines/click.ogg', 50, 1)
-			qdel(W)
-	else
-		return ..()
-	update_icon()	//ensures that ammo counters (if present) get updated
 
-/obj/item/construction/proc/loadwithsheets(obj/item/stack/sheet/S, value, mob/user)
+	COOLDOWN_START(src, destructive_scan_cooldown, RCD_DESTRUCTIVE_SCAN_COOLDOWN)
+	rcd_scan(src)
+
+/obj/item/construction/attackby(obj/item/W, mob/user, params)
+	if(insert_matter(W, user))
+		return
+	if(istype(W, /obj/item/rcd_upgrade))
+		install_upgrade(W, user)
+		return
+	return ..()
+
+/obj/item/construction/proc/install_upgrade(obj/item/rcd_upgrade/design_disk, mob/user)
+	if(design_disk.upgrade & construction_upgrades)
+		balloon_alert(user, "уже установлено!")
+		return FALSE
+	if(design_disk.upgrade & banned_upgrades)
+		balloon_alert(user, "невозможно установить апгрейд!")
+		return FALSE
+	construction_upgrades |= design_disk.upgrade
+	playsound(loc, 'sound/machines/click.ogg', 50, TRUE)
+	qdel(design_disk)
+	return TRUE
+
+/obj/item/construction/proc/loadwithsheets(obj/item/stack/S, mob/user)
+	var/value = S.matter_amount
+	if(S.matter_amount <= 0)
+		balloon_alert(user, "invalid sheets!")
+		return FALSE
 	var/maxsheets = round((max_matter-matter)/value)    //calculate the max number of sheets that will fit in RCD
 	if(maxsheets > 0)
 		var/amount_to_use = min(S.amount, maxsheets)
 		S.use(amount_to_use)
 		matter += value*amount_to_use
 		playsound(src.loc, 'sound/machines/click.ogg', 50, 1)
-		to_chat(user, "<span class='notice'>You insert [amount_to_use] [S.name] sheets into [src]. </span>")
 		return TRUE
-	to_chat(user, "<span class='warning'>You can't insert any more [S.name] sheets into [src]!</span>")
+	balloon_alert(user, "бак материи полон!")
+	update_icon()
 	return FALSE
+
+/obj/item/construction/proc/insert_matter(obj/item/item, mob/user)
+	if(iscyborg(user))
+		return FALSE
+	if(istype(src, /obj/item/construction/rcd/mecha))
+		return FALSE
+	var/loaded = FALSE
+	if(istype(item, /obj/item/rcd_ammo))
+		var/obj/item/rcd_ammo/ammo = item
+		var/load = min(ammo.ammoamt, max_matter - matter)
+		if(load <= 0)
+			balloon_alert(user, "бак материи полон!")
+			return FALSE
+		ammo.ammoamt -= load
+		if(ammo.ammoamt <= 0)
+			qdel(ammo)
+		matter += load
+		playsound(loc, 'sound/machines/click.ogg', 50, TRUE)
+		loaded = TRUE
+	else if(isstack(item))
+		loaded = loadwithsheets(item, user)
+	if(loaded)
+		to_chat(user, span_notice("Запас материи [src]: [matter]/[max_matter] ед."))
+	update_icon()
+	return loaded
 
 /obj/item/construction/proc/activate()
 	playsound(src.loc, 'sound/items/deconstruct.ogg', 50, 1)
@@ -121,7 +162,7 @@ RLD
 /obj/item/construction/proc/useResource(amount, mob/user)
 	if(matter < amount)
 		if(user)
-			to_chat(user, no_ammo_message)
+			balloon_alert(user, "недостаточно материи!")
 		return FALSE
 	matter -= amount
 	update_icon()
@@ -135,7 +176,6 @@ RLD
 			flick("[icon_state]_empty", src)	//somewhat hacky thing to make RCDs with ammo counters actually have a blinking yellow light
 	return .
 
-
 /obj/item/construction/proc/check_menu(mob/living/user)
 	if(!istype(user))
 		return FALSE
@@ -145,14 +185,14 @@ RLD
 
 /obj/item/construction/proc/range_check(atom/A, mob/user)
 	if(!(A in range(custom_range, get_turf(user))))
-		to_chat(user, "<span class='warning'>The \'Out of Range\' light on [src] blinks red.</span>")
+		to_chat(user, span_warning("Индикатор превышения дальности на [src] мигает красным."))
 		return FALSE
 	var/view_range = user.client ? user.client.view : world.view
 	//if user can't be seen from A (only checks surroundings' opaqueness) and can't see A.
 	//jarring, but it should stop people from targetting atoms they can't see...
 	//excluding darkness, to allow RLD to be used to light pitch black dark areas.
 	if(!((user in view(view_range, A)) || (user in fov_viewers(view_range, A))))
-		to_chat(user, "<span class='warning'>You focus, pointing \the [src] at whatever outside your field of vision in that direction... to no avail.</span>")
+		to_chat(user, span_warning("Вы направляете [src] на цель за пределами видимости, но ничего не происходит."))
 		return FALSE
 	return TRUE
 
@@ -174,17 +214,80 @@ RLD
 	var/airlock_glass = FALSE // So the floor's rcd_act knows how much ammo to use
 	var/window_type = /obj/structure/window/fulltile
 	var/advanced_airlock_setting = 1 //Set to 1 if you want more paintjobs available
-	var/list/conf_access = null
-	var/use_one_access = 0 //If the airlock should require ALL or only ONE of the listed accesses.
 	var/delay_mod = 1
 	var/canRturf = FALSE //Variable for R walls to deconstruct them
+	var/scan_cooldown = 0
+	///number of active rcd effects in use e.g. when building multiple walls at once this value increases
+	var/current_active_effects = 0
+	var/obj/item/electronics/airlock/rcd/airlock_electronics
 
-/obj/item/construction/rcd/suicide_act(mob/user)
-	user.visible_message("<span class='suicide'>[user] sets the RCD to 'Wall' and points it down [user.ru_ego()] throat! It looks like [user.p_theyre()] trying to commit suicide..</span>")
-	return (BRUTELOSS)
+	actions_types = list(/datum/action/item_action/rcd_scan)
+	COOLDOWN_DECLARE(destructive_scan_cooldown)
+
+/obj/item/electronics/airlock/rcd
+	item_flags = parent_type::item_flags | ABSTRACT
+	custom_materials = null
+
+/obj/item/electronics/airlock/rcd/ui_state(mob/user)
+	return GLOB.always_state
+
+// Окно платы РЦД интерактивно для пилота меха
+/obj/item/electronics/airlock/rcd/ui_status(mob/user, datum/ui_state/state)
+	var/obj/item/construction/rcd/mecha/mecha_rcd = loc
+	var/obj/item/mecha_parts/mecha_equipment/rcd/module = mecha_rcd?.loc
+	if(istype(module) && module.can_operate(user))
+		return UI_INTERACTIVE
+	return ..()
+
+/obj/item/construction/rcd/proc/can_place(atom/target, list/rcd_results, mob/user)
+	var/rcd_mode = rcd_results["mode"]
+	if(rcd_mode == RCD_DECONSTRUCT)
+		return TRUE
+	var/turf/target_turf = get_turf(target)
+	if(rcd_mode == RCD_WINDOWGRILLE)
+		var/list/structures_to_ignore
+		if(istype(target, /obj/structure/grille))
+			structures_to_ignore = list(/obj/structure/grille)
+		if(target_turf.is_blocked_turf(exclude_mobs = TRUE, source_atom = null, ignore_atoms = structures_to_ignore, type_list = TRUE))
+			playsound(src, 'sound/effects/pop.ogg', 20, TRUE)
+			balloon_alert(user, "Плитка занята!")
+			return FALSE
+	else if(rcd_mode == RCD_FLOORWALL)
+		if(istype(target_turf, /turf/open/floor))
+			if(target_turf.is_blocked_turf(exclude_mobs = FALSE, source_atom = null, ignore_atoms = list(/obj/structure/girder), type_list = TRUE))
+				playsound(src, 'sound/effects/pop.ogg', 20, TRUE)
+				balloon_alert(user, "Плитка занята!")
+				return FALSE
+	else
+		if(target_turf.is_blocked_turf(exclude_mobs = FALSE, source_atom = null, ignore_atoms = null, type_list = TRUE))
+			playsound(src, 'sound/effects/pop.ogg', 20, TRUE)
+			balloon_alert(user, "Плитка занята!")
+			return FALSE
+	return TRUE
+
+/obj/item/construction/rcd/suicide_act(mob/living/user)
+	var/turf/T = get_turf(user)
+
+	if(!isopenturf(T))
+		user.visible_message(span_suicide("[user] лупит себя [src] по голове! Похоже, это попытка самоубийства!"))
+		return BRUTELOSS
+
+	mode = RCD_FLOORWALL
+	user.visible_message(span_suicide("[user] переключает РЦД в режим «Стены и пол» и направляет его себе в горло! Похоже, это попытка самоубийства!"))
+	if(useResource(16, user))
+		var/success = T.rcd_act(user, src, RCD_FLOORWALL)
+		T = get_turf(user)
+		if(success && isopenturf(T))
+			T.rcd_act(user, src, RCD_FLOORWALL)
+		playsound(get_turf(user), 'sound/items/deconstruct.ogg', 20, TRUE)
+		user.gib(DROP_ALL_REMAINS)
+		return MANUAL_SUICIDE
+
+	user.visible_message(span_suicide("[user] тянет за спусковой крючок... Но материи не хватает!"))
+	return SHAME
 
 /obj/item/construction/rcd/verb/toggle_window_type_verb()
-	set name = "RCD : Toggle Window Type"
+	set name = "РЦД: материал окон"
 	set category = "Object"
 	set src in view(1)
 
@@ -197,82 +300,15 @@ RLD
 	var/window_type_name
 	if (window_type == /obj/structure/window/fulltile)
 		window_type = /obj/structure/window/reinforced/fulltile
-		window_type_name = "reinforced glass"
+		window_type_name = "Армированное окно"
 	else
 		window_type = /obj/structure/window/fulltile
-		window_type_name = "glass"
+		window_type_name = "Обычное окно"
 
-	to_chat(user, "<span class='notice'>You change \the [src]'s window mode to [window_type_name].</span>")
+	to_chat(user, span_notice("Вы выбираете материал окон: [window_type_name]."))
 
-/obj/item/construction/rcd/verb/change_airlock_access(mob/user)
-
-	if (!ishuman(user) && !user.silicon_privileges)
-		return
-
-	var/t1 = ""
-
-
-	if(use_one_access)
-		t1 += "Restriction Type: <a href='?src=[REF(src)];access=one'>At least one access required</a><br>"
-	else
-		t1 += "Restriction Type: <a href='?src=[REF(src)];access=one'>All accesses required</a><br>"
-
-	t1 += "<a href='?src=[REF(src)];access=all'>Remove All</a><br>"
-
-	var/accesses = ""
-	accesses += "<div align='center'><b>Access</b></div>"
-	accesses += "<table style='width:100%'>"
-	accesses += "<tr>"
-	for(var/i = 1; i <= 7; i++)
-		accesses += "<td style='width:14%'><b>[get_region_accesses_name(i)]:</b></td>"
-	accesses += "</tr><tr>"
-	for(var/i = 1; i <= 7; i++)
-		accesses += "<td style='width:14%' valign='top'>"
-		for(var/A in get_region_accesses(i))
-			if(A in conf_access)
-				accesses += "<a href='?src=[REF(src)];access=[A]'><font color=\"red\">[replacetext(get_access_desc(A), " ", "&nbsp")]</font></a> "
-			else
-				accesses += "<a href='?src=[REF(src)];access=[A]'>[replacetext(get_access_desc(A), " ", "&nbsp")]</a> "
-			accesses += "<br>"
-		accesses += "</td>"
-	accesses += "</tr></table>"
-	t1 += "<tt>[accesses]</tt>"
-
-	t1 += "<p><a href='?src=[REF(src)];close=1'>Close</a></p>\n"
-
-	var/datum/browser/popup = new(user, "rcd_access", "Access Control", 900, 500, src)
-	popup.set_content(t1)
-	popup.open()
-
-/obj/item/construction/rcd/Topic(href, href_list)
-	..()
-	if (usr.stat || usr.restrained())
-		return
-	if (href_list["close"])
-		usr << browse(null, "window=rcd_access")
-		return
-
-	if (href_list["access"])
-		toggle_access(href_list["access"])
-		change_airlock_access(usr)
-
-/obj/item/construction/rcd/proc/toggle_access(acc)
-	if (acc == "all")
-		conf_access = null
-	else if(acc == "one")
-		use_one_access = !use_one_access
-	else
-		var/req = text2num(acc)
-
-		if (conf_access == null)
-			conf_access = list()
-
-		if (!(req in conf_access))
-			conf_access += req
-		else
-			conf_access -= req
-			if (!conf_access.len)
-				conf_access = null
+/obj/item/construction/rcd/proc/can_configure_access(mob/user)
+	return user && (ishuman(user) || user.silicon_privileges) && user.is_holding(src)
 
 /obj/item/construction/rcd/proc/get_airlock_image(airlock_type)
 	var/obj/machinery/door/airlock/proto = airlock_type
@@ -287,22 +323,22 @@ RLD
 	if(!user)
 		return
 	var/list/computer_dirs = list(
-		"NORTH" = image(icon = 'icons/mob/radial.dmi', icon_state = "cnorth"),
-		"EAST" = image(icon = 'icons/mob/radial.dmi', icon_state = "ceast"),
-		"SOUTH" = image(icon = 'icons/mob/radial.dmi', icon_state = "csouth"),
-		"WEST" = image(icon = 'icons/mob/radial.dmi', icon_state = "cwest")
+		"Север" = image(icon = 'icons/mob/radial.dmi', icon_state = "cnorth"),
+		"Восток" = image(icon = 'icons/mob/radial.dmi', icon_state = "ceast"),
+		"Юг" = image(icon = 'icons/mob/radial.dmi', icon_state = "csouth"),
+		"Запад" = image(icon = 'icons/mob/radial.dmi', icon_state = "cwest")
 		)
-	var/computerdirs = show_radial_menu(user, src, computer_dirs, custom_check = CALLBACK(src, PROC_REF(check_menu), user), require_near = TRUE, tooltips = TRUE)
+	var/computerdirs = show_radial_menu(user, get_atom_on_turf(src), computer_dirs, custom_check = CALLBACK(src, PROC_REF(check_menu), user), require_near = TRUE, tooltips = TRUE)
 	if(!check_menu(user))
 		return
 	switch(computerdirs)
-		if("NORTH")
+		if("Север")
 			computer_dir = 1
-		if("EAST")
+		if("Восток")
 			computer_dir = 4
-		if("SOUTH")
+		if("Юг")
 			computer_dir = 2
-		if("WEST")
+		if("Запад")
 			computer_dir = 8
 
 /obj/item/construction/rcd/proc/change_airlock_setting(mob/user)
@@ -310,129 +346,129 @@ RLD
 		return
 
 	var/list/solid_or_glass_choices = list(
-		"Solid" = get_airlock_image(/obj/machinery/door/airlock),
-		"Glass" = get_airlock_image(/obj/machinery/door/airlock/glass)
+		"Цельный" = get_airlock_image(/obj/machinery/door/airlock),
+		"Стеклянный" = get_airlock_image(/obj/machinery/door/airlock/glass)
 	)
 
 	var/list/solid_choices = list(
-		"Standard" = get_airlock_image(/obj/machinery/door/airlock),
-		"Public" = get_airlock_image(/obj/machinery/door/airlock/public),
-		"Engineering" = get_airlock_image(/obj/machinery/door/airlock/engineering),
-		"Atmospherics" = get_airlock_image(/obj/machinery/door/airlock/atmos),
-		"Security" = get_airlock_image(/obj/machinery/door/airlock/security),
-		"Command" = get_airlock_image(/obj/machinery/door/airlock/command),
-		"Medical" = get_airlock_image(/obj/machinery/door/airlock/medical),
-		"Research" = get_airlock_image(/obj/machinery/door/airlock/research),
-		"Freezer" = get_airlock_image(/obj/machinery/door/airlock/freezer),
-		"Science" = get_airlock_image(/obj/machinery/door/airlock/science),
-		"Virology" = get_airlock_image(/obj/machinery/door/airlock/virology),
-		"Mining" = get_airlock_image(/obj/machinery/door/airlock/mining),
-		"Maintenance" = get_airlock_image(/obj/machinery/door/airlock/maintenance),
-		"External" = get_airlock_image(/obj/machinery/door/airlock/external),
-		"External Maintenance" = get_airlock_image(/obj/machinery/door/airlock/maintenance/external),
-		"Airtight Hatch" = get_airlock_image(/obj/machinery/door/airlock/hatch),
-		"Maintenance Hatch" = get_airlock_image(/obj/machinery/door/airlock/maintenance_hatch)
+		"Стандартный" = get_airlock_image(/obj/machinery/door/airlock),
+		"Общий" = get_airlock_image(/obj/machinery/door/airlock/public),
+		"Инженерный" = get_airlock_image(/obj/machinery/door/airlock/engineering),
+		"Атмосферный" = get_airlock_image(/obj/machinery/door/airlock/atmos),
+		"Служба безопасности" = get_airlock_image(/obj/machinery/door/airlock/security),
+		"Командование" = get_airlock_image(/obj/machinery/door/airlock/command),
+		"Медицинский" = get_airlock_image(/obj/machinery/door/airlock/medical),
+		"Исследовательский" = get_airlock_image(/obj/machinery/door/airlock/research),
+		"Морозильник" = get_airlock_image(/obj/machinery/door/airlock/freezer),
+		"Научный" = get_airlock_image(/obj/machinery/door/airlock/science),
+		"Вирусология" = get_airlock_image(/obj/machinery/door/airlock/virology),
+		"Шахтёрский" = get_airlock_image(/obj/machinery/door/airlock/mining),
+		"Технический" = get_airlock_image(/obj/machinery/door/airlock/maintenance),
+		"Внешний" = get_airlock_image(/obj/machinery/door/airlock/external),
+		"Внешний технический" = get_airlock_image(/obj/machinery/door/airlock/maintenance/external),
+		"Герметичный люк" = get_airlock_image(/obj/machinery/door/airlock/hatch),
+		"Технический люк" = get_airlock_image(/obj/machinery/door/airlock/maintenance_hatch)
 	)
 
 	var/list/glass_choices = list(
-		"Standard" = get_airlock_image(/obj/machinery/door/airlock/glass),
-		"Public" = get_airlock_image(/obj/machinery/door/airlock/public/glass),
-		"Engineering" = get_airlock_image(/obj/machinery/door/airlock/engineering/glass),
-		"Atmospherics" = get_airlock_image(/obj/machinery/door/airlock/atmos/glass),
-		"Security" = get_airlock_image(/obj/machinery/door/airlock/security/glass),
-		"Command" = get_airlock_image(/obj/machinery/door/airlock/command/glass),
-		"Medical" = get_airlock_image(/obj/machinery/door/airlock/medical/glass),
-		"Research" = get_airlock_image(/obj/machinery/door/airlock/research/glass),
-		"Science" = get_airlock_image(/obj/machinery/door/airlock/science/glass),
-		"Virology" = get_airlock_image(/obj/machinery/door/airlock/virology/glass),
-		"Mining" = get_airlock_image(/obj/machinery/door/airlock/mining/glass),
-		"Maintenance" = get_airlock_image(/obj/machinery/door/airlock/maintenance/glass),
-		"External" = get_airlock_image(/obj/machinery/door/airlock/external/glass),
-		"External Maintenance" = get_airlock_image(/obj/machinery/door/airlock/maintenance/external/glass)
+		"Стандартный" = get_airlock_image(/obj/machinery/door/airlock/glass),
+		"Общий" = get_airlock_image(/obj/machinery/door/airlock/public/glass),
+		"Инженерный" = get_airlock_image(/obj/machinery/door/airlock/engineering/glass),
+		"Атмосферный" = get_airlock_image(/obj/machinery/door/airlock/atmos/glass),
+		"Служба безопасности" = get_airlock_image(/obj/machinery/door/airlock/security/glass),
+		"Командование" = get_airlock_image(/obj/machinery/door/airlock/command/glass),
+		"Медицинский" = get_airlock_image(/obj/machinery/door/airlock/medical/glass),
+		"Исследовательский" = get_airlock_image(/obj/machinery/door/airlock/research/glass),
+		"Научный" = get_airlock_image(/obj/machinery/door/airlock/science/glass),
+		"Вирусология" = get_airlock_image(/obj/machinery/door/airlock/virology/glass),
+		"Шахтёрский" = get_airlock_image(/obj/machinery/door/airlock/mining/glass),
+		"Технический" = get_airlock_image(/obj/machinery/door/airlock/maintenance/glass),
+		"Внешний" = get_airlock_image(/obj/machinery/door/airlock/external/glass),
+		"Внешний технический" = get_airlock_image(/obj/machinery/door/airlock/maintenance/external/glass)
 	)
 
-	var/airlockcat = show_radial_menu(user, src, solid_or_glass_choices, custom_check = CALLBACK(src, PROC_REF(check_menu), user), require_near = TRUE)
+	var/airlockcat = show_radial_menu(user, get_atom_on_turf(src), solid_or_glass_choices, custom_check = CALLBACK(src, PROC_REF(check_menu), user), require_near = TRUE)
 	if(!check_menu(user))
 		return
 	switch(airlockcat)
-		if("Solid")
+		if("Цельный")
 			if(advanced_airlock_setting == 1)
-				var/airlockpaint = show_radial_menu(user, src, solid_choices, radius = 42, custom_check = CALLBACK(src, PROC_REF(check_menu), user), require_near = TRUE)
+				var/airlockpaint = show_radial_menu(user, get_atom_on_turf(src), solid_choices, radius = 42, custom_check = CALLBACK(src, PROC_REF(check_menu), user), require_near = TRUE)
 				if(!check_menu(user))
 					return
 				switch(airlockpaint)
-					if("Standard")
+					if("Стандартный")
 						airlock_type = /obj/machinery/door/airlock
-					if("Public")
+					if("Общий")
 						airlock_type = /obj/machinery/door/airlock/public
-					if("Engineering")
+					if("Инженерный")
 						airlock_type = /obj/machinery/door/airlock/engineering
-					if("Atmospherics")
+					if("Атмосферный")
 						airlock_type = /obj/machinery/door/airlock/atmos
-					if("Security")
+					if("Служба безопасности")
 						airlock_type = /obj/machinery/door/airlock/security
-					if("Command")
+					if("Командование")
 						airlock_type = /obj/machinery/door/airlock/command
-					if("Medical")
+					if("Медицинский")
 						airlock_type = /obj/machinery/door/airlock/medical
-					if("Research")
+					if("Исследовательский")
 						airlock_type = /obj/machinery/door/airlock/research
-					if("Freezer")
+					if("Морозильник")
 						airlock_type = /obj/machinery/door/airlock/freezer
-					if("Science")
+					if("Научный")
 						airlock_type = /obj/machinery/door/airlock/science
-					if("Virology")
+					if("Вирусология")
 						airlock_type = /obj/machinery/door/airlock/virology
-					if("Mining")
+					if("Шахтёрский")
 						airlock_type = /obj/machinery/door/airlock/mining
-					if("Maintenance")
+					if("Технический")
 						airlock_type = /obj/machinery/door/airlock/maintenance
-					if("External")
+					if("Внешний")
 						airlock_type = /obj/machinery/door/airlock/external
-					if("External Maintenance")
+					if("Внешний технический")
 						airlock_type = /obj/machinery/door/airlock/maintenance/external
-					if("Airtight Hatch")
+					if("Герметичный люк")
 						airlock_type = /obj/machinery/door/airlock/hatch
-					if("Maintenance Hatch")
+					if("Технический люк")
 						airlock_type = /obj/machinery/door/airlock/maintenance_hatch
 				airlock_glass = FALSE
 			else
 				airlock_type = /obj/machinery/door/airlock
 				airlock_glass = FALSE
 
-		if("Glass")
+		if("Стеклянный")
 			if(advanced_airlock_setting == 1)
-				var/airlockpaint = show_radial_menu(user, src , glass_choices, radius = 42, custom_check = CALLBACK(src, PROC_REF(check_menu), user), require_near = TRUE)
+				var/airlockpaint = show_radial_menu(user, get_atom_on_turf(src), glass_choices, radius = 42, custom_check = CALLBACK(src, PROC_REF(check_menu), user), require_near = TRUE)
 				if(!check_menu(user))
 					return
 				switch(airlockpaint)
-					if("Standard")
+					if("Стандартный")
 						airlock_type = /obj/machinery/door/airlock/glass
-					if("Public")
+					if("Общий")
 						airlock_type = /obj/machinery/door/airlock/public/glass
-					if("Engineering")
+					if("Инженерный")
 						airlock_type = /obj/machinery/door/airlock/engineering/glass
-					if("Atmospherics")
+					if("Атмосферный")
 						airlock_type = /obj/machinery/door/airlock/atmos/glass
-					if("Security")
+					if("Служба безопасности")
 						airlock_type = /obj/machinery/door/airlock/security/glass
-					if("Command")
+					if("Командование")
 						airlock_type = /obj/machinery/door/airlock/command/glass
-					if("Medical")
+					if("Медицинский")
 						airlock_type = /obj/machinery/door/airlock/medical/glass
-					if("Research")
+					if("Исследовательский")
 						airlock_type = /obj/machinery/door/airlock/research/glass
-					if("Science")
+					if("Научный")
 						airlock_type = /obj/machinery/door/airlock/science/glass
-					if("Virology")
+					if("Вирусология")
 						airlock_type = /obj/machinery/door/airlock/virology/glass
-					if("Mining")
+					if("Шахтёрский")
 						airlock_type = /obj/machinery/door/airlock/mining/glass
-					if("Maintenance")
+					if("Технический")
 						airlock_type = /obj/machinery/door/airlock/maintenance/glass
-					if("External")
+					if("Внешний")
 						airlock_type = /obj/machinery/door/airlock/external/glass
-					if("External Maintenance")
+					if("Внешний технический")
 						airlock_type = /obj/machinery/door/airlock/maintenance/external/glass
 				airlock_glass = TRUE
 			else
@@ -442,99 +478,178 @@ RLD
 			airlock_type = /obj/machinery/door/airlock
 			airlock_glass = FALSE
 
-
-/obj/item/construction/rcd/proc/rcd_create(atom/A, mob/user)
+/obj/item/construction/rcd/proc/rcd_create(atom/A, mob/user, datum/callback/extra_checks)
 	var/list/rcd_results = A.rcd_vals(user, src)
 	if(!rcd_results)
 		return FALSE
-	if(!checkResource(rcd_results["cost"], user))
+	switch(src.mode)
+		if(RCD_WINDOWGRILLE)
+			rcd_results["path"] = window_type
+		if(RCD_AIRLOCK)
+			rcd_results["path"] = airlock_type
+		if(RCD_FLOORWALL)
+			rcd_results["path"] = /turf/open/floor/plating
+		else
+			rcd_results["path"] = null
+	if(!can_place(A, rcd_results, user))
+		return FALSE
+	var/resource_cost = get_resource_cost(rcd_results)
+	if(!checkResource(resource_cost, user))
 		return FALSE
 	var/delay = rcd_results["delay"] * delay_mod
-	var/obj/effect/constructing_effect/rcd_effect = new(get_turf(A), delay, src.mode)
+	if(
+		!(construction_upgrades & RCD_UPGRADE_NO_FREQUENT_USE_COOLDOWN) \
+		&& !rcd_results[RCD_RESULT_BYPASS_FREQUENT_USE_COOLDOWN] \
+		&& current_active_effects > 0)
+		delay *= FREQUENT_USE_DEBUFF_MULTIPLIER
+	current_active_effects += 1
+	var/obj/effect/constructing_effect/rcd_effect = new(get_turf(A), delay, src.mode, construction_upgrades)
 	var/turf/the_turf = get_turf(A)
 	var/turf_coords = "[COORD(the_turf)]"
 	investigate_log("[user] is attempting to use [src] on [A] (loc [turf_coords] at [the_turf]) with cost [rcd_results["cost"]], delay [rcd_results["delay"]], mode [rcd_results["mode"]].", INVESTIGATE_RCD)
-	if(do_after(user, delay, target = A))
+	if(do_after(user, delay, target = A, extra_checks = extra_checks) && !QDELETED(src) && !QDELETED(rcd_effect) && can_place(A, rcd_results, user) && checkResource(resource_cost, user) && (!extra_checks || extra_checks.Invoke()))
 		var/atom/cached = A
 		if(A.rcd_act(user, src, rcd_results["mode"]))
 			rcd_effect.end_animation()
-			useResource(rcd_results["cost"], user)
+			useResource(resource_cost, user)
+			if(rcd_results["mode"] == RCD_WINDOWGRILLE && istype(cached, /obj/structure/grille))
+				recycle_window_debris(the_turf, user)
 			activate()
 			investigate_log("[user] used [src] on [cached] (loc [turf_coords] at [the_turf]) with cost [rcd_results["cost"]], delay [rcd_results["delay"]], mode [rcd_results["mode"]].", INVESTIGATE_RCD)
 			playsound(src, 'sound/machines/click.ogg', 50, 1)
+			current_active_effects -= 1
 			return TRUE
 	qdel(rcd_effect)
+	current_active_effects -= 1
+
+/obj/item/construction/rcd/proc/get_resource_cost(list/rcd_results)
+	return rcd_results["cost"]
+
+// Собираем только мусор на самом тайле; оплата окна уже освободила место в ёмкости.
+/obj/item/construction/rcd/proc/recycle_window_debris(turf/build_turf, mob/user)
+	var/recovered_matter = 0
+	for(var/obj/item/shard/shard in build_turf)
+		recovered_matter += sheetmultiplier
+		qdel(shard)
+	for(var/obj/item/stack/rods/rods in build_turf)
+		if(rods.is_cyborg)
+			continue
+		recovered_matter += rods.get_amount() * sheetmultiplier * 0.5
+		qdel(rods)
+	if(recovered_matter)
+		recover_matter(recovered_matter, user)
+
+// Мусор убирается целиком, но излишек не превышает вместимость РЦД.
+/obj/item/construction/rcd/proc/recover_matter(amount, mob/user)
+	. = min(amount, max(0, max_matter - matter))
+	matter += .
+	update_icon()
 
 /obj/item/construction/rcd/Initialize(mapload)
 	. = ..()
+	airlock_electronics = new(src)
+	airlock_electronics.name = "Access Control"
 	GLOB.rcd_list += src
+	update_icon()
 
 /obj/item/construction/rcd/Destroy()
+	QDEL_NULL(airlock_electronics)
 	GLOB.rcd_list -= src
 	. = ..()
 
+/obj/item/construction/rcd/builds_over_openspace()
+	return TRUE
+
 /obj/item/construction/rcd/attack_self(mob/user)
+	if(!check_menu(user))
+		return
 	..()
 	var/list/choices = list(
-		"Airlock" = image(icon = 'icons/mob/radial.dmi', icon_state = "airlock"),
-		"Grilles & Windows" = image(icon = 'icons/mob/radial.dmi', icon_state = "grillewindow"),
-		"Floors & Walls" = image(icon = 'icons/mob/radial.dmi', icon_state = "wallfloor")
+		"Шлюзы" = image(icon = 'icons/mob/radial.dmi', icon_state = "airlock"),
+		"Решётки и окна" = image(icon = 'icons/mob/radial.dmi', icon_state = "grillewindow"),
+		"Стены и пол" = image(icon = 'icons/mob/radial.dmi', icon_state = "wallfloor"),
 	)
-	if(upgrade & RCD_UPGRADE_FRAMES)
+	if(construction_upgrades & RCD_UPGRADE_FRAMES)
 		choices += list(
-		"Deconstruct" = image(icon= 'icons/mob/radial.dmi', icon_state = "delete"),
-		"Machine Frames" = image(icon = 'icons/mob/radial.dmi', icon_state = "machine"),
-		"Computer Frames" = image(icon = 'icons/mob/radial.dmi', icon_state = "computer_dir"),
+		"Демонтаж" = image(icon= 'icons/mob/radial.dmi', icon_state = "delete"),
+		"Каркасы машин" = image(icon = 'icons/mob/radial.dmi', icon_state = "machine"),
+		"Каркасы компьютеров" = image(icon = 'icons/mob/radial.dmi', icon_state = "computer_dir"),
 		)
 	if(mode == RCD_AIRLOCK)
 		choices += list(
-		"Change Access" = image(icon = 'icons/mob/radial.dmi', icon_state = "access"),
-		"Change Airlock Type" = image(icon = 'icons/mob/radial.dmi', icon_state = "airlocktype")
+		"Настроить доступ" = image(icon = 'icons/mob/radial.dmi', icon_state = "access"),
+		"Тип шлюза" = image(icon = 'icons/mob/radial.dmi', icon_state = "airlocktype")
 		)
 	else if(mode == RCD_WINDOWGRILLE)
 		choices += list(
-			"Change Window Type" = image(icon = 'icons/mob/radial.dmi', icon_state = "windowtype")
+			"Материал окон" = image(icon = 'icons/mob/radial.dmi', icon_state = "windowtype")
 		)
-	var/choice = show_radial_menu(user,src,choices, custom_check = CALLBACK(src,PROC_REF(check_menu),user))
+	var/choice = show_radial_menu(user, get_atom_on_turf(src), choices, custom_check = CALLBACK(src, PROC_REF(check_menu), user), tooltips = TRUE)
 	if(!check_menu(user))
 		return
 	switch(choice)
-		if("Floors & Walls")
-			mode = RCD_FLOORWALL
-		if("Airlock")
-			mode = RCD_AIRLOCK
-		if("Deconstruct")
-			mode = RCD_DECONSTRUCT
-		if("Grilles & Windows")
-			mode = RCD_WINDOWGRILLE
-		if("Machine Frames")
-			mode = RCD_MACHINE
-		if("Computer Frames")
-			mode = RCD_COMPUTER
+		if("Стены и пол")
+			set_mode(RCD_FLOORWALL)
+		if("Шлюзы")
+			set_mode(RCD_AIRLOCK)
+		if("Демонтаж")
+			set_mode(RCD_DECONSTRUCT)
+		if("Решётки и окна")
+			set_mode(RCD_WINDOWGRILLE)
+		if("Каркасы машин")
+			set_mode(RCD_MACHINE)
+		if("Каркасы компьютеров")
+			set_mode(RCD_COMPUTER)
 			change_computer_dir(user)
 			return
-		if("Change Access")
-			change_airlock_access(user)
+		if("Настроить доступ")
+			airlock_electronics.ui_interact(user)
 			return
-		if("Change Airlock Type")
+		if("Тип шлюза")
 			change_airlock_setting(user)
 			return
-		if("Change Window Type")
+		if("Материал окон")
 			toggle_window_type(user)
 			return
 		else
 			return
 	playsound(src, 'sound/effects/pop.ogg', 50, 0)
-	to_chat(user, "<span class='notice'>You change RCD's mode to '[choice]'.</span>")
+	to_chat(user, span_notice("Вы переключаете РЦД в режим «[choice]»."))
+
+/obj/item/construction/rcd/proc/set_mode(new_mode)
+	mode = new_mode
 
 /obj/item/construction/rcd/proc/target_check(atom/A, mob/user) // only returns true for stuff the device can actually work with
+	if(mode == RCD_DECONSTRUCT && istype(A, /obj/machinery/door/firedoor))
+		return TRUE
 	if((isturf(A) && A.density && mode==RCD_DECONSTRUCT) || (isturf(A) && !A.density) || (istype(A, /obj/machinery/door/airlock) && mode==RCD_DECONSTRUCT) || istype(A, /obj/structure/grille) || (istype(A, /obj/structure/window) && mode==RCD_DECONSTRUCT) || istype(A, /obj/structure/girder))
 		return TRUE
 	else
 		return FALSE
 
+/obj/item/construction/rcd/proc/resolve_construction_target(atom/A)
+	// Аирбаг и обломки скрывают решётку, на которую нужно поставить постоянное окно.
+	if(mode == RCD_WINDOWGRILLE && (isturf(A) || istype(A, /obj/structure/inflatable/airbag) || istype(A, /obj/item/airbag_module) || istype(A, /obj/item/shard) || istype(A, /obj/item/stack/rods)))
+		var/turf/build_turf = get_turf(A)
+		if(!build_turf)
+			return null
+		var/obj/structure/grille/grille = locate() in build_turf
+		return grille || build_turf
+	return A
+
 /obj/item/construction/rcd/afterattack(atom/A, mob/user, proximity)
 	. = ..()
+	if(!proximity && !ranged)
+		return
+	if(istype(A, /obj/item/rcd_upgrade))
+		install_upgrade(A, user)
+		return
+	if(isstack(A) || istype(A, /obj/item/rcd_ammo))
+		if(insert_matter(A, user))
+			return
+	A = resolve_construction_target(A)
+	if(!A)
+		return
 	if(!proximity)
 		if(!ranged || !range_check(A,user)) //early return not-in-range sanity.
 			return
@@ -545,10 +660,8 @@ RLD
 	rcd_create(A, user)
 
 /obj/item/construction/rcd/proc/detonate_pulse()
-	audible_message("<span class='danger'><b>[src] begins to vibrate and \
-		buzz loudly!</b></span>","<span class='danger'><b>[src] begins \
-		vibrating violently!</b></span>")
-	// 5 seconds to get rid of it
+	audible_message(span_danger("<b>[src] начинает вибрировать и громко гудеть!</b>"), span_danger("<b>[src] начинает сильно вибрировать!</b>"))
+	// До взрыва остаётся пять секунд.
 	addtimer(CALLBACK(src, PROC_REF(detonate_pulse_explode)), 50)
 
 /obj/item/construction/rcd/proc/detonate_pulse_explode()
@@ -562,17 +675,11 @@ RLD
 		if(ratio)
 			. += "[icon_state]_charge[ratio]"
 
-/obj/item/construction/rcd/Initialize(mapload)
-	. = ..()
-	update_icon()
-
 /obj/item/construction/rcd/borg
-	no_ammo_message = "<span class='warning'>Insufficient charge.</span>"
-	desc = "A device used to rapidly build walls and floors."
+	desc = "Устройство для быстрого строительства стен и полов."
+	no_ammo_message = span_warning("Недостаточно заряда.")
 	canRturf = TRUE
-	upgrade = TRUE
 	var/energyfactor = 72
-
 
 /obj/item/construction/rcd/borg/useResource(amount, mob/user)
 	if(!iscyborg(user))
@@ -600,6 +707,13 @@ RLD
 		to_chat(user, no_ammo_message)
 	return .
 
+// Борговый РЦД тратит заряд вместо материи; возвращаем эквивалент в его батарею.
+/obj/item/construction/rcd/borg/recover_matter(amount, mob/user)
+	if(!iscyborg(user))
+		return 0
+	var/mob/living/silicon/robot/borg = user
+	return borg.cell?.give(amount * energyfactor) / energyfactor
+
 /obj/item/construction/rcd/borg/syndicate
 	icon_state = "ircd"
 	item_state = "ircd"
@@ -611,21 +725,21 @@ RLD
 	matter = 160
 
 /obj/item/construction/rcd/loaded/upgraded
-	upgrade = TRUE
+	construction_upgrades = RCD_ALL_UPGRADES
 
 /obj/item/construction/rcd/combat
 	name = "combat RCD"
-	desc = "A device used to rapidly build and deconstruct. Reload with metal, plasteel, glass or compressed matter cartridges."
+	desc = "Устройство для быстрого строительства и демонтажа. Заправляется металлом, пласталью, стеклом или картриджами со сжатой материей."
 	icon_state = "ircd"
 	item_state = "ircd"
 	max_matter = 500
 	matter = 500
 	canRturf = TRUE
-	upgrade = TRUE
+	construction_upgrades = RCD_ALL_UPGRADES
 
 /obj/item/construction/rcd/combat/examine(mob/user)
 	. = ..()
-	. += "The [name] has a wavelength penetrator installed, allowing it to deconstruct reinforced walls."
+	. += "В [name] установлен волновой пробойник, позволяющий разбирать укреплённые стены."
 
 /obj/item/construction/rcd/industrial
 	name = "industrial RCD"
@@ -635,11 +749,67 @@ RLD
 	matter = 500
 	delay_mod = 0.6
 	sheetmultiplier	= 8
-	upgrade = TRUE
+	construction_upgrades = RCD_ALL_UPGRADES
+
+// Встроенный промышленный РЦД использует питание и разрешения модуля меха.
+/obj/item/construction/rcd/mecha
+	name = "exosuit RCD"
+	desc = "Встроенный промышленный РЦД экзокостюма. Работает от батареи меха."
+	icon_state = "ircd"
+	item_state = "ircd"
+	max_matter = 500
+	matter = 500
+	delay_mod = 0.35
+	sheetmultiplier = 8
+	construction_upgrades = RCD_UPGRADE_FRAMES
+	mode = RCD_DECONSTRUCT
+	canRturf = TRUE
+	has_ammobar = FALSE
+	custom_range = 3
+
+/obj/item/construction/rcd/mecha/check_menu(mob/living/user)
+	var/obj/item/mecha_parts/mecha_equipment/rcd/module = loc
+	return istype(module) && module.equip_ready && module.can_operate(user)
+
+/obj/item/construction/rcd/mecha/can_configure_access(mob/user)
+	return check_menu(user)
+
+/obj/item/construction/rcd/mecha/set_mode(new_mode)
+	..()
+	var/obj/item/mecha_parts/mecha_equipment/rcd/module = loc
+	if(istype(module))
+		module.energy_drain = mode == RCD_DECONSTRUCT ? module.energy_drain_deconstruct : initial(module.energy_drain)
+		module.update_equip_info()
+
+/obj/item/construction/rcd/mecha/get_resource_cost(list/rcd_results)
+	var/obj/item/mecha_parts/mecha_equipment/rcd/module = loc
+	return module.energy_drain
+
+/obj/item/construction/rcd/mecha/checkResource(amount, mob/user)
+	var/obj/item/mecha_parts/mecha_equipment/rcd/module = loc
+	. = istype(module) && module.can_operate(user) && module.chassis.has_charge(amount)
+	if(!. && user)
+		to_chat(user, span_warning("Недостаточно энергии либо модуль РЦД недоступен."))
+
+/obj/item/construction/rcd/mecha/useResource(amount, mob/user)
+	if(!checkResource(amount, user))
+		return FALSE
+	var/obj/item/mecha_parts/mecha_equipment/rcd/module = loc
+	return module.chassis.use_power(amount)
+
+// Сбор обломков не заряжает батарею: модуль оплачивает целую операцию, а не единицы материи.
+/obj/item/construction/rcd/mecha/recover_matter(amount, mob/user)
+	return 0
+
+/obj/item/construction/rcd/mecha/detonate_pulse_explode()
+	var/obj/item/mecha_parts/mecha_equipment/rcd/module = loc
+	..()
+	if(istype(module))
+		qdel(module)
 
 /obj/item/rcd_ammo
 	name = "compressed matter cartridge"
-	desc = "Highly compressed matter for the RCD."
+	desc = "Сильно сжатая материя для РЦД."
 	icon = 'icons/obj/ammo.dmi'
 	icon_state = "rcd"
 	item_state = "rcdammo"
@@ -650,24 +820,25 @@ RLD
 
 /obj/item/rcd_ammo/large
 	name = "large compressed matter cartridge"
-	desc = "Highly compressed matter for the RCD. Has four times the matter packed into the same space as a normal cartridge."
+	desc = "Сильно сжатая материя для РЦД. В том же объёме помещается вчетверо больше материи, чем в обычном картридже."
 	custom_materials = list(/datum/material/iron=96000, /datum/material/glass=64000)
-	ammoamt = 320 
+	ammoamt = 320
 
 
 /obj/item/construction/rcd/combat/admin
 	name = "admin RCD"
 	max_matter = INFINITY
 	matter = INFINITY
-	upgrade = TRUE
+	construction_upgrades = RCD_ALL_UPGRADES
 	ranged = TRUE
+	delay_mod = 0.1
 
 // Ranged RCD
 
 
 /obj/item/construction/rcd/arcd
 	name = "advanced rapid-construction-device (ARCD)"
-	desc = "A prototype RCD with ranged capability and extended capacity. Reload with metal, plasteel, glass or compressed matter cartridges."
+	desc = "Прототип РЦД с увеличенным запасом материи и возможностью работы на расстоянии. Заправляется металлом, пласталью, стеклом или картриджами со сжатой материей."
 	max_matter = 300
 	matter = 300
 	delay_mod = 0.6
@@ -675,7 +846,7 @@ RLD
 	icon_state = "arcd"
 	item_state = "oldrcd"
 	has_ammobar = FALSE
-	upgrade = TRUE
+	construction_upgrades = RCD_ALL_UPGRADES
 
 
 // RAPID LIGHTING DEVICE
@@ -695,6 +866,7 @@ RLD
 	actions_types = list(/datum/action/item_action/pick_color)
 	ammo_sections = 5
 	has_ammobar = TRUE
+	banned_upgrades = RCD_ALL_UPGRADES
 
 	var/wallcost = 20
 	var/floorcost = 25
@@ -707,14 +879,15 @@ RLD
 
 	var/color_choice = null
 
-
 /obj/item/construction/rld/Initialize(mapload)
 	. = ..()
 	update_icon()
 
 /obj/item/construction/rld/ui_action_click(mob/user, var/datum/action/A)
 	if(istype(A, /datum/action/item_action/pick_color))
-		color_choice = input(user,"","Choose Color",color_choice) as color
+		var/new_color = tgui_input_color(user,"","Choose Color",color_choice)
+		if(!isnull(new_color))
+			color_choice = new_color
 	else
 		..()
 
@@ -747,6 +920,9 @@ RLD
 
 /obj/item/construction/rld/afterattack(atom/A, mob/user)
 	. = ..()
+	if(isstack(A) || istype(A, /obj/item/rcd_ammo))
+		if(insert_matter(A, user))
+			return
 	if(!range_check(A,user))
 		return
 	var/turf/start = get_turf(src)
@@ -859,12 +1035,39 @@ RLD
 	var/upgrade
 
 /obj/item/rcd_upgrade/frames
-	desc = "It contains the design for machine frames, computer frames and deconstruction."
+	name = "RCD advanced upgrade: frames"
+	desc = "Содержит чертежи машинных и компьютерных рам, а также режим демонтажа."
+	icon_state = "datadisk6"
 	upgrade = RCD_UPGRADE_FRAMES
+	custom_materials = list(/datum/material/iron = 500, /datum/material/glass = 250, /datum/material/silver = 150, /datum/material/titanium = 200)
 
 /obj/item/rcd_upgrade/simple_circuits
-	desc = "It contains the design for firelock, air alarm, fire alarm, apc circuits and crap power cells."
+	name = "RCD advanced upgrade: simple circuits"
+	desc = "Содержит чертежи плат воздушной и пожарной сигнализации, контроллеров питания и простых аккумуляторов."
+	icon_state = "datadisk4"
 	upgrade = RCD_UPGRADE_SIMPLE_CIRCUITS
+	custom_materials = list(/datum/material/iron = 500, /datum/material/glass = 250, /datum/material/silver = 150, /datum/material/titanium = 200)
+
+/obj/item/rcd_upgrade/anti_interrupt
+	name = "RCD advanced upgrade: anti disruption"
+	desc = "Содержит улучшения, необходимые для предотвращения прерывания процесса строительства."
+	icon_state = "datadisk2"
+	upgrade = RCD_UPGRADE_ANTI_INTERRUPT
+	custom_materials = list(/datum/material/iron = 500, /datum/material/glass = 250, /datum/material/silver = 150, /datum/material/titanium = 200)
+
+/obj/item/rcd_upgrade/cooling
+	name = "RCD advanced upgrade: enhanced cooling"
+	desc = "Содержит улучшения, позволяющие использовать РЦД чаще."
+	icon_state = "datadisk1"
+	upgrade = RCD_UPGRADE_NO_FREQUENT_USE_COOLDOWN
+	custom_materials = list(/datum/material/iron = 500, /datum/material/glass = 250, /datum/material/silver = 150, /datum/material/titanium = 200)
+
+/datum/action/item_action/rcd_scan
+	name = "Destruction Scan"
+	desc = "Scans the surrounding area for destruction. Scanned structures will rebuild significantly faster."
+	icon_icon = 'icons/obj/tools.dmi'
+	button_icon_state = "rcd"
+
 
 /obj/item/construction/plumbing
 	name = "Plumbing Constructor"
@@ -877,6 +1080,7 @@ RLD
 	max_matter = 200
 	custom_price = PRICE_ABOVE_EXPENSIVE*1.5
 	custom_premium_price = PRICE_ABOVE_EXPENSIVE*3
+	banned_upgrades = RCD_ALL_UPGRADES
 
 	///type of the plumbing machine
 	var/blueprint = null
@@ -930,6 +1134,9 @@ RLD
 
 /obj/item/construction/plumbing/afterattack(atom/A, mob/user)
 	. = ..()
+	if(isstack(A) || istype(A, /obj/item/rcd_ammo))
+		if(insert_matter(A, user))
+			return
 	if(!range_check(A, user))
 		return
 	if(istype(A, /obj/machinery/plumbing))
@@ -942,7 +1149,6 @@ RLD
 			playsound(get_turf(src), 'sound/machines/click.ogg', 50, TRUE) //this is just such a great sound effect
 	else
 		create_machine(A, user)
-
 
 #undef GLOW_MODE
 #undef LIGHT_MODE

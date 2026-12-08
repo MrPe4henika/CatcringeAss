@@ -88,8 +88,6 @@
 
 /datum/config_entry/flag/disable_peaceborg
 
-/datum/config_entry/flag/economy	//money money money money money money money money money money money money
-
 /datum/config_entry/flag/reactionary_explosions	//If we use reactionary explosions, explosions that react to walls and doors
 
 /datum/config_entry/flag/enforce_human_authority	//If non-human species are barred from joining as a head of staff
@@ -394,11 +392,31 @@
 	default = GC_HARDDEL_LOBBY_MAX_PER_FIRE
 	min_val = 1
 
+/datum/config_entry/number/gc_harddel_defer_min_ms
+	default = GC_HARDDEL_DEFER_MIN_MS
+	min_val = 0
+
+/datum/config_entry/number/gc_harddel_defer_max
+	default = GC_HARDDEL_DEFER_MAX
+	min_val = 0
+
 /// Режим авто-скана ссылок при GC-фейлах: 0 = выкл, 1 = только помеченные типы, 2 = все warnfail.
 /datum/config_entry/number/gc_reftrack_mode
 	default = GC_REFTRACK_OFF
 	min_val = 0
 	max_val = 2
+
+/// Уводить раунд на эвакуацию, когда адресное пространство подходит к потолку. Выключение
+/// не делает раунды длиннее - оно возвращает молчаливую смерть процесса вместо экрана итогов.
+/datum/config_entry/flag/memory_pressure_evac
+	default = TRUE
+
+/// Сколько расчётных минут до потолка адресного пространства считать точкой невозврата.
+/// Вызов шаттла, перелёт и подсчёт итогов - это порядка десяти минут; остальное запас на то,
+/// что скорость роста оценивается по получасовому окну и отстаёт от разгона.
+/datum/config_entry/number/memory_pressure_evac_lead_minutes
+	default = 40
+	min_val = 5
 
 /// Минимальный интервал между авто-сканами ссылок, в секундах.
 /datum/config_entry/number/gc_reftrack_autoscan_cooldown_seconds

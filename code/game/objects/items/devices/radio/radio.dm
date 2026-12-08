@@ -3,7 +3,7 @@
 	name = "station bounced radio"
 	icon_state = "walkietalkie"
 	item_state = "walkietalkie"
-	desc = "A basic handheld radio that communicates with local telecommunication networks."
+	desc = "Простая портативная рация, связывающаяся с локальными телекоммуникационными сетями."
 	dog_fashion = /datum/dog_fashion/back
 	var/list/extra_channels = list() //Allows indivudal channels, used for borgs
 
@@ -37,6 +37,8 @@
 	var/translate_binary = FALSE  // If true, can hear the special binary channel.
 	var/independent = FALSE  // If true, can say/hear on the special CentCom channel.
 	var/syndie = FALSE  // If true, hears all well-known channels automatically, and can say/hear on the Syndicate channel.
+	//The one antagonist frequency this radio is allowed to decrypt (syndicate/inteq/pirate). 0 if it isn't a syndie one.
+	var/syndie_freq = 0
 	var/list/channels = list()  // Map from name (see communications.dm) to on/off. First entry is current department (:h).
 	var/list/secure_radio_connections
 
@@ -65,7 +67,9 @@
 	channels = list()
 	translate_binary = FALSE
 	syndie = FALSE
+	syndie_freq = 0
 	independent = FALSE
+	clearChannelConnections() //old channels have to be unhooked, or a rekeyed radio keeps listening to them
 
 	if(keyslot)
 		for(var/ch_name in keyslot.channels)
@@ -76,6 +80,7 @@
 			translate_binary = TRUE
 		if(keyslot.syndie)
 			syndie = TRUE
+			syndie_freq = keyslot.syndie_freq
 		if(keyslot.independent)
 			independent = TRUE
 
@@ -86,6 +91,15 @@
 
 	for(var/ch_name in channels)
 		secure_radio_connections[ch_name] = add_radio(src, GLOB.radiochannels[ch_name])
+
+/// Unhooks the radio from every channel it's registered on, `channels` itself is left alone.
+/obj/item/radio/proc/clearChannelConnections()
+	if(isnull(secure_radio_connections))
+		secure_radio_connections = list()
+		return
+	for(var/ch_name in secure_radio_connections)
+		remove_radio(src, secure_radio_connections[ch_name])
+	secure_radio_connections = list()
 
 /obj/item/radio/proc/make_syndie() // Turns normal radios into Syndicate radios!
 	qdel(keyslot)
@@ -106,7 +120,9 @@
 	recalculateChannels()
 
 /obj/item/radio/Destroy()
-	remove_radio_all(src) //Just to be sure
+	remove_radio(src, frequency)
+	for(var/ch_name in secure_radio_connections)
+		remove_radio(src, secure_radio_connections[ch_name])
 	QDEL_NULL(wires)
 	QDEL_NULL(keyslot)
 	return ..()
@@ -206,6 +222,10 @@
 			else
 				channels[channel] |= FREQ_LISTENING
 			. = TRUE
+		if("amplify")
+			var/obj/item/radio/headset/headset = src
+			if(istype(headset))
+				return headset.toggle_receive_amplification(params)
 		if("command")
 			use_command = !use_command
 			. = TRUE
@@ -219,6 +239,8 @@
 				. = TRUE
 
 /obj/item/radio/talk_into(atom/movable/M, message, channel, list/spans, datum/language/language)
+	if(speaker_jammed(M))
+		return ITALICS | REDUCE_RANGE
 	if(!spans)
 		spans = list(M.speech_span)
 	if(!language)
@@ -226,9 +248,15 @@
 	INVOKE_ASYNC(src, PROC_REF(talk_into_impl), M, message, channel, spans.Copy(), language)
 	return ITALICS | REDUCE_RANGE
 
+/obj/item/radio/proc/speaker_jammed(atom/movable/speaker)
+	return speaker && (SEND_SIGNAL(speaker, COMSIG_MOVABLE_USING_RADIO, src) & COMPONENT_CANNOT_USE_RADIO)
+
 /obj/item/radio/proc/talk_into_impl(atom/movable/M, message, channel, list/spans, datum/language/language)
 	if(!on)
 		return // the device has to be on
+	var/area/radio_area = get_area(src)
+	if(radio_area?.area_flags & RADIO_BLACKOUT || is_virtual_domain(src))
+		return
 	if(!M || !message)
 		return
 	if(wires.is_cut(WIRE_TX))  // Permacell and otherwise tampered-with radios
@@ -237,15 +265,6 @@
 		return
 	if(language && initial(language.visual_language))
 		return
-
-	if(use_command)
-		// BLUEMOON ADD START - чтобы работал большой текст у больших и маленький персонажей
-		if(spans & SPAN_BIG)
-			spans &= ~SPAN_BIG
-		if(spans & SPAN_SMALL)
-			spans &= ~SPAN_SMALL
-		// BLUEMOON ADD END
-		spans |= commandspan
 
 	/*
 	Roughly speaking, radios attempt to make a subspace transmission (which
@@ -279,6 +298,9 @@
 
 	// Determine the identity information which will be attached to the signal.
 	var/atom/movable/virtualspeaker/speaker = new(null, M, src)
+	if(use_command)
+		amplify_radio_spans(spans, commandspan)
+		speaker.radio_loudspeaker = TRUE
 
 	// Construct the signal
 	var/datum/signal/subspace/vocal/signal = new(src, freq, speaker, language, message, spans)
@@ -304,6 +326,9 @@
 		addtimer(CALLBACK(src, PROC_REF(backup_transmission), signal), 20)
 
 /obj/item/radio/proc/backup_transmission(datum/signal/subspace/vocal/signal)
+	var/area/radio_area = get_area(src)
+	if(radio_area?.area_flags & RADIO_BLACKOUT || is_virtual_domain(src))
+		return
 	var/turf/T = get_turf(src)
 	if (signal.data["done"] && T && (T.z in signal.levels))
 		return
@@ -311,7 +336,7 @@
 	// Okay, the signal was never processed, send a mundane broadcast.
 	signal.data["compression"] = 0
 	signal.transmission_method = TRANSMISSION_RADIO
-	signal.levels = T ? list(T.z) : list(0)
+	signal.levels = T ? SSmapping.get_connected_levels(T).Copy() : list(0)
 	signal.broadcast()
 
 /obj/item/radio/Hear(message, atom/movable/speaker, message_language, raw_message, radio_freq, list/spans, message_mode, atom/movable/source)
@@ -335,11 +360,16 @@
 
 // Checks if this radio can receive on the given frequency.
 /obj/item/radio/proc/can_receive(freq, level)
+	var/area/radio_area = get_area(src)
+	if(radio_area?.area_flags & RADIO_BLACKOUT || is_virtual_domain(src))
+		return FALSE
 	// deny checks
 	if (!on || !listening || wires.is_cut(WIRE_RX))
 		return FALSE
-	if ((freq == FREQ_SYNDICATE || freq == FREQ_INTEQ || freq == FREQ_PIRATE) && !syndie)
-		return FALSE
+	//Antagonist nets are encrypted separately - a syndicate radio only picks up syndicate chatter, an InteQ one
+	//only InteQ chatter and a pirate one only pirate chatter. They never hear each other.
+	if(freq == FREQ_SYNDICATE || freq == FREQ_INTEQ || freq == FREQ_PIRATE)
+		return freq == syndie_freq
 	if (freq == FREQ_CENTCOM)
 		return independent  // hard-ignores the z-level check
 	if (!(0 in level))
@@ -389,14 +419,14 @@
 	if(!user.canUseTopic(src, TRUE, TRUE, FALSE, TRUE))
 		return
 	broadcasting = !broadcasting
-	user.balloon_alert(user, "Микрофон [broadcasting ? "включен" : "выключен"]")
+	balloon_alert(user, "Микрофон [broadcasting ? "включен" : "выключен"]")
 
 /obj/item/radio/CtrlClick(mob/user)
 	. = ..()
 	if(!user.canUseTopic(src, TRUE, TRUE, FALSE, TRUE))
 		return
 	listening = !listening
-	user.balloon_alert(user, "Динамик [listening ? "включен" : "выключен"]")
+	balloon_alert(user, "Динамик [listening ? "включен" : "выключен"]")
 
 /obj/item/radio/emp_act(severity)
 	. = ..()
@@ -433,6 +463,7 @@
 
 /obj/item/radio/borg/Initialize(mapload)
 	. = ..()
+	recalculateChannels() //borg radios get their key without going through the headset, so the channels have to be set up here
 
 /obj/item/radio/borg/syndicate
 	syndie = 1
@@ -454,16 +485,12 @@
 
 	if(W.tool_behaviour == TOOL_SCREWDRIVER)
 		if(keyslot)
-			for(var/ch_name in channels)
-				SSradio.remove_object(src, GLOB.radiochannels[ch_name])
-				secure_radio_connections[ch_name] = null
+			clearChannelConnections()
 
-
-			if(keyslot)
-				var/turf/T = get_turf(user)
-				if(T)
-					keyslot.forceMove(T)
-					keyslot = null
+			var/turf/T = get_turf(user)
+			if(T)
+				keyslot.forceMove(T)
+				keyslot = null
 
 			recalculateChannels()
 			to_chat(user, "<span class='notice'>You pop out the encryption key in the radio.</span>")
@@ -500,3 +527,81 @@
 		qdel(implant)
 	else
 		return ..()
+
+/obj/item/radio/internal/synthetic
+	name = "встроенная радиосистема"
+	desc = "Радио, смонтированное прямо в корпусе синтетика."
+	icon_state = "walkietalkie"
+	canhear_range = 0
+	subspace_transmission = TRUE
+	var/list/obj/item/encryptionkey/keyslots = list()
+	var/jammed_until = 0
+	var/obj/item/organ/synthetic_radio/organ
+
+// BLUEMOON ADD - серверная проверка права на громкоговоритель
+/obj/item/radio/internal/synthetic/ui_act(action, params, datum/tgui/ui)
+	if(action == "command" && !command)
+		return FALSE
+	return ..()
+
+/obj/item/radio/internal/synthetic/recalculateChannels()
+	channels = list()
+	translate_binary = FALSE
+	syndie = FALSE
+	syndie_freq = 0
+	independent = FALSE
+	clearChannelConnections()
+
+	for(var/obj/item/encryptionkey/K in keyslots)
+		if(!K)
+			continue
+		for(var/ch_name in K.channels)
+			if(!(ch_name in channels))
+				channels[ch_name] = K.channels[ch_name]
+		if(K.translate_binary)
+			translate_binary = TRUE
+		if(K.syndie && !syndie)
+			syndie = TRUE
+			syndie_freq = K.syndie_freq
+		if(K.independent)
+			independent = TRUE
+
+	for(var/ch_name in channels)
+		secure_radio_connections[ch_name] = add_radio(src, GLOB.radiochannels[ch_name])
+
+/obj/item/radio/internal/synthetic/emp_act(severity)
+	start_jamming()
+	return EMP_PROTECT_SELF
+
+/obj/item/radio/internal/synthetic/proc/get_damage_ratio()
+	if(!organ || QDELETED(organ) || !organ.maxHealth)
+		return 0
+	return clamp(organ.damage / organ.maxHealth, 0, 1)
+
+/obj/item/radio/internal/synthetic/proc/corrupt_message(message)
+	var/damage = get_damage_ratio()
+	if(damage > 0)
+		message = Gibberish(message, FALSE, damage * 100)
+	if(is_jammed())
+		message = Gibberish(message, 100, 100)
+	return message
+
+/obj/item/radio/internal/synthetic/proc/has_interference()
+	return is_jammed() || get_damage_ratio() > 0
+
+/obj/item/radio/internal/synthetic/proc/start_jamming()
+	jammed_until = world.time + 1 MINUTES + get_damage_ratio() * 3 MINUTES
+
+/obj/item/radio/internal/synthetic/proc/is_jammed()
+	return world.time < jammed_until
+
+/obj/item/radio/internal/synthetic/talk_into(atom/movable/M, message, channel, list/spans, datum/language/language)
+	if(has_interference())
+		message = corrupt_message(message)
+		spans = spans ? spans.Copy() : list()
+		spans |= SPAN_RADIO_STATIC
+	return ..(M, message, channel, spans, language)
+
+/obj/item/radio/internal/synthetic/Destroy()
+	keyslots = null
+	return ..()

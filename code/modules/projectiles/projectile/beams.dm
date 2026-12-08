@@ -4,19 +4,22 @@
 	pass_flags = PASSTABLE | PASSGLASS | PASSGRILLE
 	damage = 20
 	light_range = 2
+	light_power = 0.9
 	damage_type = BURN
 	hitsound = 'sound/weapons/sear.ogg'
 	hitsound_wall = 'sound/weapons/effects/searwall.ogg'
 	flag = LASER
 	eyeblur = 2
 	impact_effect_type = /obj/effect/temp_visual/impact_effect/red_laser
-	light_color = LIGHT_COLOR_RED
+	light_color = "#FF3B3B" // красноватый для лазеров
 	ricochets_max = 50	//Honk!
 	ricochet_chance = 80
 	is_reflectable = TRUE
 	wound_bonus = 6
 	bare_wound_bonus = 8
 	armour_penetration = 15
+	glow_icon = 'icons/obj/projectiles.dmi'
+	glow_icon_state = "laser"
 	var/fire_hazard = FALSE
 
 /obj/item/projectile/beam/laser
@@ -29,6 +32,21 @@
 /obj/item/projectile/beam/laser/lasgun
 	damage = 12.5
 	armour_penetration = 10
+
+/obj/item/projectile/beam/laser/musket
+	name = "musket laser"
+	icon_state = "laser_musket"
+	impact_effect_type = /obj/effect/temp_visual/impact_effect/purple_laser
+	damage = 25
+	stamina = 25
+	light_color = COLOR_STRONG_VIOLET
+
+/obj/item/projectile/beam/laser/musket/prime
+	name = "heroic musket laser"
+	damage = 60
+	stamina = 60
+	eyeblur = 10
+	ricochet_chance = 100
 
 /obj/item/projectile/beam/laser/mutation
 	name = "ocular laser"
@@ -57,6 +75,8 @@
 	name = "heavy laser"
 	icon_state = "heavylaser"
 	damage = 40
+	wound_bonus = 16
+	bare_wound_bonus = 24
 	fire_hazard = TRUE
 	tracer_type = /obj/effect/projectile/tracer/heavy_laser
 	muzzle_type = /obj/effect/projectile/muzzle/heavy_laser
@@ -95,7 +115,7 @@
 	icon_state = "xray"
 	damage = 15
 	irradiate = 100
-	range = 15
+	range = 30
 	pass_flags = PASSTABLE | PASSGLASS | PASSGRILLE | PASSCLOSEDTURF | PASSMACHINE | PASSSTRUCTURE
 	projectile_piercing = ALL
 	is_reflectable = TRUE
@@ -122,10 +142,112 @@
 	eyeblur = 0
 	pixels_per_second = TILES_TO_PIXELS(16.667)
 	impact_effect_type = /obj/effect/temp_visual/impact_effect/blue_laser
-	light_color = LIGHT_COLOR_BLUE
+	light_range = 2
+	light_power = 0.9
+	light_color = LIGHT_COLOR_LIGHTBLUE // синий для станнеров/дизбайлеров
+	glow_icon = 'icons/obj/projectiles.dmi'
+	glow_icon_state = "omnilaser"
 	tracer_type = /obj/effect/projectile/tracer/disabler
 	muzzle_type = /obj/effect/projectile/muzzle/disabler
 	impact_type = /obj/effect/projectile/impact/disabler
+
+/obj/item/projectile/beam/disabler/on_hit(atom/target, blocked = FALSE)
+	if(iscarbon(target) && HAS_TRAIT(target, TRAIT_DISABLER_RESISTANCE))
+		do_sparks(1, TRUE, src)
+		target.visible_message(span_warning("The [name] dissipates harmlessly against [target]!"))
+		return
+	return ..()
+
+/obj/item/projectile/beam/disabler/swarmer
+	name = "swarmer laser"
+	icon = 'icons/obj/swarmer_projectiles.dmi'
+	icon_state = "default_swarmer"
+	glow_icon = null
+	glow_icon_state = null
+	damage = 23
+	hit_prone_targets = TRUE
+
+/obj/item/projectile/beam/disabler/swarmer/prehit_pierce(atom/A)
+	if(isswarmer(A))
+		return PROJECTILE_PIERCE_PHASE
+	if(istype(A, /obj/structure/swarmer))
+		var/obj/structure/swarmer/structure = A
+		if(structure.projectiles_pass)
+			return PROJECTILE_PIERCE_PHASE
+
+	damage = initial(damage)
+	damage_type = STAMINA
+	if(ishuman(A) && !HAS_TRAIT(A, TRAIT_ROBOTIC_ORGANISM))
+		damage *= SWARMER_STAMINA_SCALE
+	else if(isliving(A) || istype(A, /obj/vehicle) || istype(A, /obj/durand_shield))
+		damage_type = BURN
+		if(istype(A, /obj/vehicle/sealed/mecha))
+			// Сравниваем долю урона после энергетической брони «Дюранда» при попадании сбоку.
+			damage = round(damage * (100 - max(0, 10 - armour_penetration)) / (100 - max(0, 30 - armour_penetration)), DAMAGE_PRECISION)
+	return ..()
+
+/obj/item/projectile/beam/disabler/swarmer/on_hit(atom/target, blocked = FALSE, pierce_hit)
+	. = ..()
+	if(. && damage_type == STAMINA && ishuman(target) && blocked < 100 && !HAS_TRAIT(target, TRAIT_DISABLER_RESISTANCE))
+		var/mob/living/human_target = target
+		human_target.apply_status_effect(/datum/status_effect/swarmer_stamina_block)
+
+/obj/item/projectile/beam/disabler/swarmer/generalist
+	damage = 20
+
+/obj/item/projectile/beam/disabler/swarmer/double
+	name = "double swarmer laser"
+	icon_state = "double_shot_swarmer"
+	damage = 22
+
+/obj/item/projectile/beam/disabler/swarmer/empowered
+	name = "strong swarmer laser"
+	icon_state = "charged_shot_swarmer"
+	damage = 50
+	knockdown = 1 SECONDS
+
+/obj/item/projectile/beam/disabler/swarmer/minigun
+	damage = 15
+
+/obj/item/projectile/beam/disabler/swarmer/weak_turret
+	name = "weak turret laser"
+	damage = 10
+
+/obj/item/projectile/beam/disabler/swarmer/strong_turret
+	name = "strong turret laser"
+	damage = 45
+	armour_penetration = 30
+
+/obj/item/projectile/beam/disabler/swarmer/strong_turret/prehit_pierce(atom/A)
+	. = ..()
+	if(. == PROJECTILE_PIERCE_NONE && pierces < 2)
+		return PROJECTILE_PIERCE_HIT
+
+/obj/item/projectile/beam/disabler/swarmer/sabotage
+	name = "sabotage swarmer laser"
+	icon_state = "sabotage_shot_swarmer"
+	damage = 22
+
+/obj/item/projectile/beam/disabler/swarmer/sabotage/on_hit(atom/target, blocked = FALSE, pierce_hit)
+	. = ..()
+	if(!. || !isliving(target) || blocked >= 100)
+		return
+	var/mob/living/victim = target
+	for(var/obj/item/gun/held_gun in victim.held_items)
+		if(istype(held_gun, /obj/item/gun/energy))
+			var/obj/item/gun/energy/energy_gun = held_gun
+			var/ion_weapon = locate(/obj/item/ammo_casing/energy/ion) in energy_gun.ammo_type
+			var/drain = ion_weapon ? 0.5 : 0.25
+			var/obj/item/stock_parts/cell/cell = energy_gun.cell
+			if(cell)
+				cell.use(min(cell.charge, round(cell.maxcharge * drain)))
+			energy_gun.set_firemode_to_type(/obj/item/ammo_casing/energy/disabler)
+			energy_gun.update_icon()
+			return
+		if(istype(held_gun, /obj/item/gun/ballistic))
+			var/obj/item/gun/ballistic/ballistic_gun = held_gun
+			ballistic_gun.swarmer_unload(victim)
+			return
 
 /obj/item/projectile/beam/pulse
 	name = "pulse"
@@ -152,6 +274,7 @@
 /obj/item/projectile/beam/pulse/heavy
 	name = "heavy pulse laser"
 	icon_state = "pulse1_bl"
+	pixels_per_second = TILES_TO_PIXELS(25)
 	var/life = 20
 
 /obj/item/projectile/beam/pulse/heavy/on_hit(atom/target, blocked = FALSE)

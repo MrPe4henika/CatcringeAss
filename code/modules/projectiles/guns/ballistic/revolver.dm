@@ -140,7 +140,7 @@
 			user.take_bodypart_damage(10,10)
 			user.dropItemToGround(src)
 			return FALSE
-	..()
+	return ..()
 
 /obj/item/gun/ballistic/revolver/detective/wrench_act(mob/living/user, obj/item/I)
 	if(..())
@@ -449,6 +449,37 @@
 		user.drop_all_held_items()
 		user.DefaultCombatKnockdown(80)
 
+// -------------- Gatfruit Revolver -------------
+// Вырастает из гатфрута. Барабан намертво запечатан смолой, поэтому перезарядить его нельзя.
+/obj/item/gun/ballistic/revolver/gatfruit
+	name = "\improper .357 gatfruit revolver"
+	desc = "A suspicious revolver grown from a gatfruit. Its cylinder is fused shut by hardened plant resin, making reloading impossible."
+
+/obj/item/gun/ballistic/revolver/gatfruit/attackby(obj/item/A, mob/user, params)
+	if(istype(A, /obj/item/ammo_box) || istype(A, /obj/item/ammo_casing))
+		to_chat(user, span_warning("The [src]'s cylinder is fused shut — you can't reload it!"))
+		return TRUE
+	return ..()
+
+/obj/item/gun/ballistic/revolver/gatfruit/examine(mob/user)
+	. = ..()
+	. += span_notice("The cylinder is sealed with hardened plant resin. It cannot be reloaded.")
+
+// Испорченный плод. Внешне неотличим от обычного револьвера: имя, описание и иконка наследуются.
+/obj/item/gun/ballistic/revolver/gatfruit/bad
+
+/obj/item/gun/ballistic/revolver/gatfruit/bad/process_fire(atom/target, mob/living/user, message = TRUE, params = null, zone_override = "", bonus_spread = 0, stam_cost = 0)
+	if(user && chambered?.BB)
+		user.visible_message(
+			span_danger("[user]'s [src] jerks in [user.ru_ego()] hands and goes off right in [user.ru_ego()] face!"),
+			span_userdanger("The [src] jerks in your hands and fires straight into your face!"),
+			span_italics("You hear a gunshot!"),
+		)
+		target = user
+		zone_override = BODY_ZONE_HEAD
+		message = FALSE
+	return ..()
+
 // -------------- HoS Modular Weapon System -------------
 // ---------- Code originally from VoreStation ----------
 /obj/item/gun/ballistic/revolver/mws
@@ -558,3 +589,521 @@
 		var/mutable_appearance/charge_bar = mutable_appearance(icon,  "[initial(icon_state)]_charge", color = batt_color)
 		charge_bar.pixel_x = i
 		. += charge_bar
+
+/////////////////////////////
+//    Новые револьверы     //
+/////////////////////////////
+
+/obj/item/gun/ballistic/revolver/Condemnation
+	name = "\improper Condemnation"
+	desc = "A grim harbinger clad in blackened steel and intricate gold engravings. Condemnation does not seek repentance; it seeks an end. It is designed to look into the darkness of the Bayou, weigh the sins of the wicked, and deliver a heavy .45 caliber verdict that sends them straight to the abyss."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Apostle.ogg"
+	icon_state = "condemnation"
+	item_state = "condemnation"
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/requiem_revolver_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/requiem_revolver_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/cowboy
+	dual_wield_spread = 10
+	w_class = WEIGHT_CLASS_NORMAL
+	recoil = 0.25
+	slot_flags = ITEM_SLOT_BELT | ITEM_SLOT_POCKETS
+
+/obj/item/gun/ballistic/revolver/Salvation
+	name = "\improper Salvation"
+	desc = "The pristine mirror to its darker twin, forged from cold silver and adorned with gold filigree. Salvation represents the final mercy of the Order. It fires not out of malice, but to cleanse the flesh and release the corrupted souls from their earthly torment, granting peace through blood and fire."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Apostle.ogg"
+	icon_state = "salvation"
+	item_state = "salvation"
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/requiem_revolver_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/requiem_revolver_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/cowboy
+	dual_wield_spread = 10
+	w_class = WEIGHT_CLASS_NORMAL
+	recoil = 0.25
+	slot_flags = ITEM_SLOT_BELT | ITEM_SLOT_POCKETS
+
+/obj/item/gun/ballistic/revolver/proc/try_dual_buscadero_reload(mob/living/user)
+	// 1. Проверка пояса buscadero на талии
+	var/obj/item/storage/belt/buscadero/belt = user.get_item_by_slot(ITEM_SLOT_BELT)
+	if(!istype(belt))
+		return FALSE
+
+	// 2. Проверка наличия второго револьвера в неактивной руке
+	var/obj/item/gun/ballistic/revolver/offhand_rev = user.get_inactive_held_item()
+	if(!istype(offhand_rev))
+		return FALSE
+
+	var/reloaded_any = FALSE
+
+	// 3. Полностью вытряхивает старые гильзы из основного револьвера на пол
+	src.chambered = null
+	if(src.magazine && src.magazine.stored_ammo && src.magazine.stored_ammo.len)
+		for(var/i = src.magazine.stored_ammo.len; i > 0; i--)
+			var/obj/item/ammo_casing/CB = src.magazine.stored_ammo[i]
+			if(CB)
+				src.magazine.stored_ammo[i] = null
+				CB.forceMove(src.drop_location())
+				CB.bounce_away(FALSE, NONE)
+				reloaded_any = TRUE
+
+	// 4. Полностью вытряхивает старые гильзы из второго револьвера на пол
+	if(offhand_rev && offhand_rev.magazine && offhand_rev.magazine.stored_ammo && offhand_rev.magazine.stored_ammo.len)
+		offhand_rev.chambered = null
+		for(var/i = offhand_rev.magazine.stored_ammo.len; i > 0; i--)
+			var/obj/item/ammo_casing/CB = offhand_rev.magazine.stored_ammo[i]
+			if(CB)
+				offhand_rev.magazine.stored_ammo[i] = null
+				CB.forceMove(offhand_rev.drop_location())
+				CB.bounce_away(FALSE, NONE)
+				reloaded_any = TRUE
+
+	// Собирает все рассыпные патроны из пояса в отдельный список
+	var/list/bullets_in_belt = list()
+	for(var/obj/item/ammo_casing/B in belt.contents)
+		bullets_in_belt += B
+
+	// 5. ЗАРЯЖАЕТ ПАТРОНЫ ПОШТУЧНО ПРЯМО ИЗ ПОЯСА
+	var/actual_reload_success = FALSE
+
+	// Перебирает найденные на поясе патроны
+	for(var/obj/item/ammo_casing/bullet in bullets_in_belt)
+
+		// Заряжает основной револьвер, пока в барабане есть место
+		if(src.magazine?.give_round(bullet))
+			actual_reload_success = TRUE
+			continue // Берем следующий патрон из пояса
+
+		// Если основной полный, заряжаем левый револьвер
+		if(offhand_rev.magazine?.give_round(bullet))
+			actual_reload_success = TRUE
+			continue
+
+	// --- 6. ОБНОВЛЯЕМ КАМОРЫ И ИНТЕРФЕЙС, ЕСЛИ ХОТЬ ЧТО-ТО ЗАРЯДИЛОСЬ ---
+	if(actual_reload_success)
+		if(src.magazine)
+			src.magazine.update_icon()
+			src.chamber_round(1) // Досылаем первый патрон (spin = 1 по вашему коду)
+		if(offhand_rev && offhand_rev.magazine)
+			offhand_rev.magazine.update_icon()
+			offhand_rev.chamber_round(1)
+
+	// --- 7. ИТОГИ ---
+	if(actual_reload_success || reloaded_any)
+		playsound(user, 'sound/weapons/bulletinsert.ogg', 60, 1)
+		user.visible_message(
+			"<span class='danger'>[user] ловким движением откидывает барабаны, с треском высыпая гильзы на пол, и вслепую забивает новые патроны из пояса [belt.name] прямо в каморы!</span>",
+			"<span class='notice'>Вы ловко очистили каморы револьверов и зарядили их патронами из пояса.</span>"
+		)
+		src.update_icon()
+		offhand_rev.update_icon()
+		return TRUE
+
+	return FALSE
+
+/obj/item/gun/ballistic/revolver/Salvation/attack_self(mob/living/user)
+	if(try_dual_buscadero_reload(user))
+		return
+	return ..()
+
+/obj/item/gun/ballistic/revolver/Condemnation/attack_self(mob/living/user)
+	if(try_dual_buscadero_reload(user))
+		return
+	return ..()
+
+/obj/item/gun/ballistic/revolver/Apostle //сбухам новый револьвер, урон чуть больше чем енфорсер, меньше, чем у дека, лучше енфорсера разнообразием патрон
+	name = "\improper Apostle"
+	desc = "A precise tool of holy law crafted for the parish enforcers. Its heavy .41 caliber rounds deliver steady, unforgiving judgement, turning every standard patrol into a righteous crusade through the blighted swamps."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Apostle.ogg"
+	icon_state = "apostle"
+	item_state = "apostle"
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/apostle
+
+	fire_delay = 5
+	w_class = WEIGHT_CLASS_NORMAL
+	recoil = 0.5
+	slot_flags = ITEM_SLOT_BELT
+	unique_reskin = list(
+		"Police" = list(
+			"icon_state" = "apostle police"
+		),"M29" = list(
+			"icon_state" = "apostle m29"
+		))
+
+
+/obj/item/gun/ballistic/revolver/Dies_Irae //сбухам кит на револьвер для переделки под 308, но КРАЙНЕ МЕДЛЕННАЯ стрельба, плюс с двух рук, считай аналог винтовки с карго, но влезает в сумку ценой скорости стрельбы
+	name = "\improper Dies Iraen"
+	desc = "The Day of Wrath made manifest in cold, weathered iron. Re-engineered with an elongated frame to chamber devastating rifle cartridges, this hand-cannon shatters bone and banishes monstrosities with the thunderous roar of the final judgement."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Dies_Irae.ogg"
+	icon_state = "dies_irae"
+	item_state = "apostle"
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/dies_irae
+	fire_delay = 15
+	w_class = WEIGHT_CLASS_NORMAL
+	recoil = 5
+	slot_flags = ITEM_SLOT_BELT
+	unique_reskin = list(
+		"Police" = list(
+			"icon_state" = "dies_irae police"
+		),"M29" = list(
+			"icon_state" = "dies_irae m29"
+		),"Huntinh" = list(
+			"icon_state" = "dies_irae hunt"))
+
+/obj/item/gun/ballistic/revolver/Liturgy //Апгрейд на ревик сбух, чтоб было 18 патрон, енфорсеру всунули 28, ревику можно 18
+	name = "\improper Liturgy"
+	desc = "A mechanical sin born of desperate zealotry. Its massive, cathedral-like cylinder feeds a relentless stream of fire, ensuring the sermon of lead never falters and the final service does not end until the streets are cleansed in blood and ash."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	icon_state = "liturgy"
+	item_state = "apostle"
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Apostle.ogg"
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/liturgy
+	fire_delay = 5
+	w_class = WEIGHT_CLASS_NORMAL
+	recoil = 0.5
+	slot_flags = ITEM_SLOT_BELT
+	unique_reskin = list(
+		"Police" = list(
+			"icon_state" = "liturgy police"
+		),"M29" = list(
+			"icon_state" = "liturgy m29"
+		))
+
+/obj/item/gun/ballistic/revolver/Passing_Bell //тупа секвоя из нью вегаса антагам, калибр 45 70 давно в игре, но его нахуй никто не использует
+	name = "\improper Passing Bell"
+	desc = "A five-shot titan forged for the grim task of final rites. Its immense weight stabilizes the violent kick of full-sized rifle ammunition, ensuring that when this bell tolls, its thunderous echo signals the immediate and absolute end of whatever stands in its path."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	icon_state = "passing_bell"
+	item_state = "passing_bell"
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Dies_Irae.ogg"
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/passing_bell
+	w_class = WEIGHT_CLASS_NORMAL
+	recoil = 3
+	slot_flags = ITEM_SLOT_BELT
+
+/obj/item/gun/ballistic/revolver/Exorcist  //Сделал тот самый револьвер судья, но для баланса ввел новый калибр, лор аккурейт 410
+	name = "\improper Exorcist"
+	desc = "The ultimate tool of spatial cleansing. Its elongated, heavy cylinder turns the classic revolver silhouette into a monstrous hybrid capable of firing dense clusters of buckshot. No curse can withstand its blast, and no demon can run from the spread of its holy wrath."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	icon_state = "exorcist"
+	item_state = "exorcist"
+	fire_sound = 'modular_bluemoon/fluffs/sound/weapon/winchester1897_shot.ogg'
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/exorcist
+	fire_delay = 10
+	w_class = WEIGHT_CLASS_NORMAL
+	weapon_weight = WEAPON_MEDIUM //чтоб не стреляли с 2 рук, но не требовал вторую руку
+	recoil = 5
+	slot_flags = ITEM_SLOT_BELT
+
+/obj/item/gun/ballistic/revolver/process_fire(atom/target, mob/living/user, message = TRUE, params = null, zone_override = "", bonus_spread = 0, stam_cost = 0)
+	// Вызываем базовый выстрел (пуля/дробь вылетает во врага)
+	. = ..()
+	if(!.)
+		return
+	// Проверяем, что стрелок — живой человек
+	if(!ishuman(user))
+		return
+
+	var/mob/living/carbon/human/H = user
+
+	// СТРОГАЯ ПРОВЕРКА АКТИВНОГО ОРУЖИЯ: Стреляем ли мы сейчас из Dies_Irae или Exorcist?
+	var/is_main_heavy = (istype(src, /obj/item/gun/ballistic/revolver/Dies_Irae) || istype(src, /obj/item/gun/ballistic/revolver/Exorcist))
+	if(!is_main_heavy)
+		return // Если в активной руке другой револьвер, ничего не делаем
+
+	// СТРОГАЯ ПРОВЕРКА ВТОРОЙ РУКИ: Ищем тяжелое оружие во второй руке
+	var/obj/item/offhand_item = H.get_inactive_held_item()
+
+	// Проверяем, является ли предмет во второй руке тоже одним из этих двух револьверов
+	var/is_offhand_heavy = (istype(offhand_item, /obj/item/gun/ballistic/revolver/Dies_Irae) || istype(offhand_item, /obj/item/gun/ballistic/revolver/Exorcist))
+
+	if(!is_offhand_heavy)
+		return // Если вторая рука пуста или там любой другой предмет (нож, фонарик, легкий пистолет) — вывиха НЕТ!
+
+	// ВЫВИХ ПРАВОГО ПЛЕЧА (срабатывает только при стрельбе из двух тяжелых револьверов)
+	var/obj/item/bodypart/r_arm = H.get_bodypart(BODY_ZONE_R_ARM)
+	if(r_arm)
+		r_arm.receive_damage(brute = 15, burn = 0, wound_bonus = 0)
+		var/datum/wound/blunt/moderate/right_dislocation = new
+		right_dislocation.apply_wound(r_arm)
+		if(hasvar(r_arm, "enabled"))
+			r_arm.vars["enabled"] = FALSE
+		r_arm.update_appearance()
+
+	//  ВЫВИХ ЛЕВЕГО ПЛЕЧА
+	var/obj/item/bodypart/l_arm = H.get_bodypart(BODY_ZONE_L_ARM)
+	if(l_arm)
+		l_arm.receive_damage(brute = 15, burn = 0, wound_bonus = 0)
+		var/datum/wound/blunt/moderate/left_dislocation = new
+		left_dislocation.apply_wound(l_arm)
+		if(hasvar(l_arm, "enabled"))
+			l_arm.vars["enabled"] = FALSE
+		l_arm.update_appearance()
+
+	// БОЛЕВОЙ ШОК, ЭФФЕКТЫ И ПАДЕНИЕ ОРУЖИЯ
+	to_chat(H, "<span class='userdanger'>Попытка выстрелить из двух тяжелых револьверов одновременно сокрушительной отдачей выбивает вам оба плеча!</span>")
+
+	playsound(H.loc, 'sound/effects/wounds/crack1.ogg', 70, TRUE)
+
+	// Персонаж роняет оба револьвера на пол
+	H.drop_all_held_items()
+
+	// Болевой ступор/паралич на 3.5 секунды
+	H.Paralyze(35)
+
+
+/obj/item/gun/ballistic/revolver/judgement
+	name = "\improper Judgement"
+	desc = "The High Explosive .44 Magnum fires kinetic or glycerine rounds useful for close-quarter combat scenarios. It is the only weapon in the SRPA arsenal certified for use with glycerin rounds. Each slug carries a small, explosive charge that can be remote-detonated from a switch near the trigger guard."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	icon_state = "judgement"
+	item_state = "gun"
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Judgement.ogg"
+	lefthand_file = 'icons/mob/inhands/weapons/guns_lefthand.dmi'
+	righthand_file = 'icons/mob/inhands/weapons/guns_righthand.dmi'
+
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/judgement
+
+	var/list/active_beacons = list()
+
+// бум на Z
+/obj/item/gun/ballistic/revolver/judgement/attack_self(mob/living/user)
+	if(!active_beacons || !active_beacons.len)
+		to_chat(user, "<span class='warning'>Нет активных вживленных маячков в радиусе действия сети детонации.</span>")
+		return TRUE
+
+	to_chat(user, "<span class='userdanger'>Детонационный сигнал отправлен! Все заряды активированы!</span>")
+
+	// Перебираем каждую запись в списке (если моб добавлен 3 раза, он бабахнет 3 раза)
+	for(var/mob/living/carbon/C in active_beacons)
+		if(C && !QDELETED(C))
+			to_chat(C, "<span class='userdanger'>Вживленный внутри вас маячок детонирует по радиосигналу!</span>")
+
+			var/turf/T = get_turf(C)
+			if(T)
+				new /obj/effect/temp_visual/kinetic_blast(T)
+				playsound(T, 'sound/weapons/resonator_blast.ogg', 50, 1)
+				playsound(T, 'sound/weapons/genhit2.ogg', 50, 1)
+
+			C.ex_act(EXPLODE_LIGHT)
+
+			// Поочередно удаляем по одному импланту-детонатору из его тела
+			var/obj/item/gps/embed_gps/judgement_beacon_bomb/B = locate(/obj/item/gps/embed_gps/judgement_beacon_bomb) in C
+			if(B)
+				qdel(B)
+
+	// Полностью очищаем память пушки
+	active_beacons.Cut()
+	return TRUE
+
+/obj/item/gun/ballistic/revolver/anathema
+	name = "Anathema"
+	desc = "A single action baptism of fire. This setup leaves no room for prayer, instantly scarring the flesh of the unholy with a relentless, mechanical crown of thorns. It looks like a single action revolver, but the hammer is too tight to cock with one hand."
+	icon_state = "anathema"
+	w_class = WEIGHT_CLASS_NORMAL
+	weapon_weight = WEAPON_HEAVY
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/apostle
+	fire_delay = 3
+	projectile_damage_multiplier = 0.8
+	fire_select_modes = list(SELECT_SEMI_AUTOMATIC, SELECT_FULLY_AUTOMATIC)
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	item_state = "apostle"
+	fire_sound = "modular_bluemoon/sound/weapons/anathema.ogg"
+	load_sound = "modular_bluemoon/sound/weapons/anathema_reload.ogg"
+	load_empty_sound = "modular_bluemoon/sound/weapons/anathema_reload.ogg"
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_righthand.dmi'
+
+/obj/item/gun/ballistic/revolver/Apostle/snub
+	name = "\improper Apostle Snub"
+	desc = "A precise tool of holy law crafted for the parish enforcers. Its heavy .41 caliber rounds deliver steady, unforgiving judgement, turning every standard patrol into a righteous crusade through the blighted swamps."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Apostle.ogg"
+	icon_state = "apostle snub"
+	item_state = "apostle"
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/apostle
+	projectile_damage_multiplier = 0.8
+	fire_delay = 3
+	w_class = WEIGHT_CLASS_SMALL
+	recoil = 0.5
+	slot_flags = ITEM_SLOT_BELT | ITEM_SLOT_POCKETS
+	unique_reskin = list(
+		"Police" = list(
+			"icon_state" = "apostle police snub"
+		),"M29" = list(
+			"icon_state" = "apostle m29 snub"
+		))
+
+/obj/item/gun/ballistic/revolver/Mea_culpa
+	name = "\improper Mea Culpa"
+	desc = "True penance is a relentless process. This light-framed weapon delivers a swift rain of low-caliber judgements, forcing heretics to confess through rapid retribution. But for the unrepentant, 'Mea Culpa' holds a darker truth. With a flick of a switch, it shifts to its secondary mode—unleashing a single, roaring shotgun blast that tears the ultimate confession straight from the sinner's chest."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Apostle.ogg"
+	icon_state = "Mea_culpa"
+	item_state = "apostle"
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/weapons/revolver_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/mea_culpa
+
+	var/obj/item/gun/ballistic/underbarrel
+
+	projectile_damage_multiplier = 1.1
+	fire_delay = 1
+	w_class = WEIGHT_CLASS_NORMAL
+	recoil = 0.5
+	slot_flags = ITEM_SLOT_BELT
+
+/obj/item/gun/ballistic/revolver/Mea_culpa/Initialize(mapload)
+	. = ..()
+	underbarrel = new /obj/item/gun/ballistic/revolver/doublebarrel/improvised(src)
+
+/obj/item/gun/ballistic/revolver/Mea_culpa/altafterattack(atom/target, mob/living/user, proximity_flag, params)
+	if(!underbarrel || !istype(user))
+		return ..()
+	underbarrel.afterattack(target, user, proximity_flag, params)
+	return TRUE
+
+/obj/item/gun/ballistic/revolver/Mea_culpa/attackby(obj/item/A, mob/user, params)
+	if(underbarrel && istype(A, /obj/item/ammo_casing/shotgun))
+		return underbarrel.attackby(A, user, params)
+	return ..()
+
+/obj/item/gun/ballistic/revolver/Misericordia
+	name = "\improper Misericordia "
+	desc = "Once a modest .410 gauge implement, this weapon has undergone a violent rebirth to deliver the ultimate act of grace. Now chambered in the crushing power of the 12-gauge, 'Misericordia' is a monstrous, stock-fitted revolver-shotgun designed to grant absolute absolution. It is called mercy not because it spares the wicked, but because it leaves nothing left of them to suffer. The long, heavy barrel directs a roaring blast of holy fire that tears through flesh, bone, and sinew in a single heartbeat. A beautiful, catastrophic end for those who are beyond saving"
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	icon_state = "Misericordia"
+	item_state = "308"
+	fire_sound = 'modular_bluemoon/fluffs/sound/weapon/winchester1897_shot.ogg'
+	lefthand_file = 'modular_splurt/icons/mob/inhands/weapons/guns_lefthand.dmi'
+	righthand_file = 'modular_splurt/icons/mob/inhands/weapons/guns_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/exorcist_big
+
+	fire_delay = 10
+	w_class = WEIGHT_CLASS_BULKY
+	weapon_weight = WEAPON_HEAVY
+	recoil = 5
+
+	unique_reskin = list(
+		"Default" = list(
+			"icon" = 'modular_bluemoon/icons/obj/guns/revolvers.dmi',
+			"icon_state" = "Misericordia",
+		),
+		"Bobr" = list(
+			"icon" = 'modular_bluemoon/icons/bitrunning/guns_32.dmi',
+			"icon_state" = "bobr",
+		),
+	)
+
+/obj/item/gun/ballistic/revolver/Misericordia/bobr
+	name = "\improper Bobr 12 GA revolver"
+	desc = "An outdated sidearm rarely seen in use by some members of the CIN. A revolver type design with a five shell cylinder. That's right, shell, this one shoots twelve gauge."
+	icon = 'modular_bluemoon/icons/bitrunning/guns_32.dmi'
+	icon_state = "bobr"
+
+/obj/item/gun/ballistic/revolver/Sanctum_Officium
+	name = "\improper Sanctum Officium "
+	desc = "The bureaucracy of the Holy Inquisition is vast, cold, and absolute. This long-barreled carbine conversion embodies that very rigidity. Fitted with a heavy, unyielding shoulder stock and an extended, cold-forged barrel, 'Sanctum Officium' turns a simple sidearm into a calculated instrument of long-range execution. It eliminates the chaotic sway of human hands, ensuring that the Bureau's decree is delivered with mathematical, distant precision. When this weapon speaks, it is not a declaration of anger-it is the final, unappealable signature on a heretic's death warrant."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Dies_Irae.ogg"
+	icon_state = "Sanctum_Officium"
+	item_state = "308"
+	lefthand_file = 'modular_splurt/icons/mob/inhands/weapons/guns_lefthand.dmi'
+	righthand_file = 'modular_splurt/icons/mob/inhands/weapons/guns_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/dies_irae
+	dual_wield_spread = 100
+	fire_delay = 10
+	w_class = WEIGHT_CLASS_BULKY
+	weapon_weight = WEAPON_HEAVY
+	recoil = 5
+	slot_flags = ITEM_SLOT_BELT
+
+/obj/item/gun/ballistic/revolver/Sanctum_Officium/optic
+	name = "\improper Sanctum Officium sniper"
+	desc = "The bureaucracy of the Holy Inquisition is vast, cold, and absolute. This long-barreled carbine conversion embodies that very rigidity. Fitted with a heavy, unyielding shoulder stock and an extended, cold-forged barrel, 'Sanctum Officium' turns a simple sidearm into a calculated instrument of long-range execution. It eliminates the chaotic sway of human hands, ensuring that the Bureau's decree is delivered with mathematical, distant precision. When this weapon speaks, it is not a declaration of anger-it is the final, unappealable signature on a heretic's death warrant."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Dies_Irae.ogg"
+	icon_state = "Sanctum_Officium scope"
+	item_state = "308"
+	lefthand_file = 'modular_splurt/icons/mob/inhands/weapons/guns_lefthand.dmi'
+	righthand_file = 'modular_splurt/icons/mob/inhands/weapons/guns_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/dies_irae
+	fire_delay = 10
+	zoomable = TRUE
+	scope_range = 2
+	w_class = WEIGHT_CLASS_BULKY
+	weapon_weight = WEAPON_HEAVY
+	recoil = 5
+	slot_flags = ITEM_SLOT_BELT
+
+/obj/item/gun/ballistic/revolver/drilling
+	name = "\improper Священный Трибунал"
+	desc = "Суд на месте, не требующий присяжных. Две высокоточные карающие доктрины калибра .308 выносят приговор на дистанции, а тяжелый патрон 12-го калибра приводит его в исполнение в упор. Когда говорят все три ствола, дело считается закрытым навсегда."
+	icon = 'modular_bluemoon/icons/obj/guns/revolvers.dmi'
+	fire_sound = "modular_bluemoon/fluffs/sound/weapon/Dies_Irae.ogg"
+	icon_state = "drilling"
+	item_state = "308"
+	lefthand_file = 'modular_splurt/icons/mob/inhands/weapons/guns_lefthand.dmi'
+	righthand_file = 'modular_splurt/icons/mob/inhands/weapons/guns_righthand.dmi'
+	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/drilling
+
+	var/obj/item/gun/ballistic/underbarrel
+
+	projectile_damage_multiplier = 1.1
+	fire_delay = 5
+	w_class = WEIGHT_CLASS_BULKY
+	recoil = 10
+
+/obj/item/gun/ballistic/revolver/drilling/Initialize(mapload)
+	. = ..()
+	underbarrel = new /obj/item/gun/ballistic/revolver/doublebarrel/improvised(src)
+
+/obj/item/gun/ballistic/revolver/drilling/altafterattack(atom/target, mob/living/user, proximity_flag, params)
+	if(!underbarrel || !istype(user))
+		return ..()
+	underbarrel.afterattack(target, user, proximity_flag, params)
+	return TRUE
+
+/obj/item/gun/ballistic/revolver/drilling/attackby(obj/item/A, mob/user, params)
+	if(underbarrel && istype(A, /obj/item/ammo_casing/shotgun))
+		return underbarrel.attackby(A, user, params)
+	return ..()
+
+/obj/item/gun/ballistic/revolver/drilling/Destroy()
+	QDEL_NULL(underbarrel)
+	return ..()
+
+/obj/item/gun/ballistic/revolver/drilling/sawed
+	name = "\improper Заочный приговор"
+	fire_delay = 10
+	recoil = 20
+	desc = "Модификация Трибунала для тех, у кого нет времени на долгие разбирательства. Отпиленные стволы заставляют винтовочные пули .308 свистеть с непредсказуемой траекторией, а 12-й калибр превратился в огненное дыхание преисподней. Оружие ближнего боя, где каждый выстрел это автоматическое признание вины"
+	icon_state = "drilling sawed"
+	w_class = WEIGHT_CLASS_NORMAL
+
+/obj/item/gun/ballistic/revolver/drilling/sawed/Initialize(mapload)
+	. = ..()
+	underbarrel.recoil = recoil
+	underbarrel.fire_delay = fire_delay
+
+/obj/item/gun/ballistic/revolver/drilling/sawed/hatchet
+	name = "\improper Палач Трибунала"
+	desc = "Финальная, кровавая стадия правосудия. Под укороченные стволы намертво вварено тяжелое стальное лезвие. Два патрона .308 калибра ломают кости врага на подходе, 12-й калибр разрывает его плоть, а топор ставит жирную, неоспоримую точку. В этом оружии больше нет святости только чистая, механическая неизбежность наказания"
+	icon_state = "drilling sawed hatchet"
+	force = 15
+	sharpness = SHARP_EDGED

@@ -11,8 +11,11 @@
 	return ""
 
 /mob/living/silicon/ai/compose_job(atom/movable/speaker, message_langs, raw_message, radio_freq)
-	//Also includes the </a> for AI hrefs, for convenience.
-	return "[radio_freq ? " (" + speaker.GetJob() + ")" : ""]" + "[speaker.GetSource() ? "</a>" : ""]"
+	// BLUEMOON EDIT START
+	if(radio_freq)
+		return "[speaker.GetSource() ? "</a>" : ""]"
+	return "[speaker.GetSource() ? "</a>" : ""]"
+	// BLUEMOON EDIT END
 
 /mob/living/silicon/ai/IsVocal()
 	return !CONFIG_GET(flag/silent_ai)
@@ -48,7 +51,12 @@
 		else
 			padloc = "(UNKNOWN)"
 		src.log_talk(message, LOG_SAY, tag="HOLOPAD in [padloc]")
-		send_speech(message, 7, T, "robot", message_language = language)
+		var/use_manner = speech_manner && message[1] != "!"
+		if(use_manner)
+			message = apply_speech_manner(message, language)
+		send_speech(message, 7, T, "robot", get_speech_spans(language, with_manner = use_manner), message_language = language)
+		if(use_manner)
+			speech_manner_spoken()
 		to_chat(src, "<i><span class='game say'>Holopad transmitted, <span class='name'>[real_name]</span> <span class='message robot'>\"[message]\"</span></span></i>")
 	else
 		to_chat(src, "No holopad connected.")
@@ -80,10 +88,13 @@
 // Make sure that the code compiles with AI_VOX undefined
 #ifdef AI_VOX
 #define VOX_DELAY 1 MINUTES
+/// Сколько файлы слов едут слушателям до первого звука объявления.
+#define VOX_PRELOAD_LEAD (1 SECONDS)
 /mob/living/silicon/ai/proc/announcement(voxType = "Female", message)
 	var/static/announcing_vox = 0 // Stores the time of the last announcement
-	if(announcing_vox > world.time)
-		to_chat(src, span_notice("Please wait [DisplayTimeText(announcing_vox - world.time)]."))
+	var/next_vox = training_origin ? training_vox_at : announcing_vox
+	if(next_vox > world.time)
+		to_chat(src, span_notice("Please wait [DisplayTimeText(next_vox - world.time)]."))
 		return
 
 	last_announcement = message
@@ -116,13 +127,47 @@
 		to_chat(src, span_notice("These words are not available on the announcement system: [english_list(incorrect_words)]."))
 		return
 
-	announcing_vox = world.time + VOX_DELAY
+	if(training_origin)
+		training_vox_at = world.time + VOX_DELAY
+	else
+		announcing_vox = world.time + VOX_DELAY
 
 	log_game("[key_name(src)] made a vocal announcement with the following message: [message].")
 
-	for(var/word in words)
-		play_vox_word(word, src.z, null, voxType)
+	// В интелкарте или APC у самого ИИ z = 0, слушатели на z его турфа
+	var/turf/ai_turf = get_turf(src)
+	return play_vox_announcement(words, ai_turf?.z, voxType)
 
+/// Файлы слов заранее уходят тем, кто услышит объявление, звук - через VOX_PRELOAD_LEAD: слово, которого нет
+/// в кэше клиента, качается в момент проигрыша, и без предзагрузки слова наползают друг на друга. Возвращает id таймера.
+/proc/play_vox_announcement(list/words, z_level, voxType = "Female")
+	var/list/files = list()
+	var/total_bytes = 0
+	for(var/word in words)
+		var/file = LAZYACCESSASSOC(GLOB.vox_types, voxType, lowertext(word))
+		if(file && !(file in files))
+			files += file
+			total_bytes += vox_file_bytes(file)
+	var/list/listeners = vox_listeners(z_level)
+	for(var/mob/listener as anything in listeners)
+		for(var/file in files)
+			listener.client.Export("##action=load_rsc", file)
+	note_nondatum_alloc(NONDATUM_LEDGER_RSC_BYTES, total_bytes * length(listeners))
+	return addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(play_vox_words), words.Copy(), z_level, voxType), VOX_PRELOAD_LEAD, TIMER_STOPPABLE)
+
+/proc/play_vox_words(list/words, z_level, voxType)
+	for(var/word in words)
+		play_vox_word(word, z_level, null, voxType)
+
+/// Мобы с клиентом на z_level, которые сейчас услышат VOX.
+/proc/vox_listeners(z_level)
+	. = list()
+	for(var/mob/player as anything in GLOB.player_list)
+		if(!player.client || !(player.client.prefs.toggles & SOUND_ANNOUNCEMENTS) || !player.can_hear())
+			continue
+		var/turf/player_turf = get_turf(player)
+		if(player_turf?.z == z_level)
+			. += player
 
 /proc/play_vox_word(word, z_level, mob/only_listener, voxType = "Female")
 
@@ -133,22 +178,18 @@
 		var/sound/voice = sound(sound_file, wait = 1, channel = CHANNEL_VOX)
 		voice.status = SOUND_STREAM
 
- 		// If there is no single listener, broadcast to everyone in the same z level
 		if(!only_listener)
-			// Play voice for all mobs in the z level
-			for(var/mob/M in GLOB.player_list)
-				if(M.client && M.can_hear() && (M.client.prefs.toggles & SOUND_ANNOUNCEMENTS))
-					var/turf/T = get_turf(M)
-					if(T.z == z_level)
-						var/pref_vol = M.client?.prefs?.get_sound_volume("announcements")
-						voice.volume = pref_vol
-						SEND_SOUND(M, voice)
+			for(var/mob/listener as anything in vox_listeners(z_level))
+				voice.volume = resolve_sound_volume(listener.client, "announcements", 100)
+				listener.client?.duck_ambience(2 SECONDS, 0.35)
+				SEND_SOUND(listener, voice)
 		else
-			var/pref_vol = only_listener.client?.prefs?.get_sound_volume("announcements")
-			voice.volume = pref_vol
+			voice.volume = resolve_sound_volume(only_listener.client, "announcements", 100)
+			only_listener.client?.duck_ambience(2 SECONDS, 0.35)
 			SEND_SOUND(only_listener, voice)
 		return TRUE
 	return FALSE
 
 #undef VOX_DELAY
+#undef VOX_PRELOAD_LEAD
 #endif

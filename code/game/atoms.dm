@@ -62,15 +62,6 @@
 	///Reagents holder
 	var/datum/reagents/reagents = null
 
-	///all of this atom's HUD (med/sec, etc) images. Associative list of the form: list(hud category = hud image or images for that category).
-	///most of the time hud category is associated with a single image, sometimes its associated with a list of images.
-	///not every hud in this list is actually used. for ones available for others to see, look at active_hud_list.
-	var/list/image/hud_list = null
-	///all of this atom's HUD images which can actually be seen by players with that hud
-	var/list/image/active_hud_list = null
-	///HUD images that this atom can provide.
-	var/list/hud_possible
-
 	///Value used to increment ex_act() if reactionary_explosions is on
 	var/explosion_block = 0
 
@@ -89,32 +80,14 @@
 	  */
 	var/list/atom_colours
 
-	/// a very temporary list of overlays to remove
-	var/list/remove_overlays
-	/// a very temporary list of overlays to add
-	var/list/add_overlays
-
 	///vis overlays managed by SSvis_overlays to automaticaly turn them like other overlays
 	var/list/managed_vis_overlays
 	///overlays managed by [update_overlays][/atom/proc/update_overlays] to prevent removing overlays that weren't added by the same proc
 	var/list/managed_overlays
-	///Connected-cluster datums currently tracking this atom.
-	var/list/datum/merger/mergers
-
-	///Proximity monitor associated with this atom
-	var/datum/proximity_monitor/proximity_monitor
 	///Last fingerprints to touch this atom
 	var/fingerprintslast
 
 	var/list/filter_data //For handling persistent filters
-
-	///Price of an item in a vending machine, overriding the base vending machine price. Define in terms of paycheck defines as opposed to raw numbers.
-	var/custom_price = 25
-	///Price of an item in a vending machine, overriding the premium vending machine price. Define in terms of paycheck defines as opposed to raw numbers.
-	var/custom_premium_price = 100
-
-	//List of datums orbiting this atom
-	var/datum/component/orbiter/orbiters
 
 	var/rad_flags = NONE // Will move to flags_1 when i can be arsed to
 	/// Radiation insulation types
@@ -126,29 +99,27 @@
 	///Bitfield for how the atom handles materials.
 	var/material_flags = NONE
 	///Modifier that raises/lowers the effect of the amount of a material, prevents small and easy to get items from being death machines.
-	var/material_modifier = 1
 
-	var/datum/wires/wires = null
-
-	var/icon/blood_splatter_icon
+	// Кэш иконки кровавого пятна отсюда убран: читают его только три прока, и все три -
+	// в контексте /obj/item (clean_blood, add_blood_overlay и его оверрайд у нулл-рода).
+	// Кровь на турфе рисуется декалью, а не оверлеем, так что турфу переменная не нужна
+	// вовсе - а стояла она в каждом из полутора миллионов атомов мира. Объявление
+	// переехало в /obj/item, см. code/game/objects/items.dm.
 	var/list/fingerprints
 	var/list/fingerprintshidden
 	var/list/blood_DNA
 	var/list/suit_fibers
 
-	/// Last name used to calculate a color for the chatmessage overlays
-	var/chat_color_name
-	/// Last color calculated for the the chatmessage overlays
-	var/chat_color
-	/// A luminescence-shifted value of the last color calculated for chatmessage overlays
-	var/chat_color_darkened
+	// Цвет рунчата (chat_color/chat_color_name/chat_color_darkened) отсюда убран: он выводится
+	// ИЗ ИМЕНИ говорящего, одинаковые имена дают одинаковый цвет, и кэш ему нужен один общий,
+	// а не по три слота на каждом атоме мира. Кэш живёт в GLOB.runechat_color_names, см.
+	// /datum/chatmessage/proc/generate_image().
 
-	///Icon-smoothing behavior.
-	var/smoothing_flags = NONE
-	///What directions this is currently smoothing with. IMPORTANT: This uses the smoothing direction flags as defined in icon_smoothing.dm, instead of the BYOND flags.
-	var/smoothing_junction = null //This starts as null for us to know when it's first set, but after that it will hold a 8-bit mask ranging from 0 to 255.
-	///What smoothing groups does this atom belongs to, to match canSmoothWith. If null, nobody can smooth with it.
-	var/list/smoothing_groups = null
+	// Битмасочное сглаживание (smoothing_flags / smoothing_junction / smoothing_groups) сюда
+	// не доехало: форк остался на угловом smooth/canSmoothWith из icon_smoothing.dm, а три
+	// переменные так и стояли на КАЖДОМ атоме мира без единого читателя. При полутора
+	// миллионах атомов это десятки мегабайт адресного пространства, которых 32-битному
+	// DreamDaemon не хватает. Порт битмасок вернёт их вместе с собой.
 	// Use SET_BASE_PIXEL(x, y) to set these in typepath definitions, it'll handle pixel_x and y for you
 	///Default pixel x shifting for the atom's icon.
 	var/base_pixel_x = 0
@@ -158,22 +129,27 @@
 	var/base_icon_state
 
 	///Mobs that are currently do_after'ing this atom, to be cleared from on Destroy()
+	///Остаётся на /atom, а не уезжает к движимому: do_after() принимает и турфы.
 	var/list/targeted_by
+	// Необязательный отдельный спрайт для миникарты.
+	var/minimap_icon
+	var/minimap_icon_state
 
-	///Reference to atom being orbited
-	var/atom/orbit_target
+// Тип источника нужен для статической геометрии DMM, изменённой генерацией мира.
+/atom/proc/get_minimap_icon(atom/source_type)
+	if(source_type)
+		if(initial(source_type.minimap_icon))
+			return icon(initial(source_type.minimap_icon), initial(source_type.minimap_icon_state))
+		return null
+	if(minimap_icon)
+		return icon(minimap_icon, minimap_icon_state)
+	return getFlatIcon(image(src), no_anim = TRUE)
 
-	///AI controller that controls this atom. type on init, then turned into an instance during runtime
-	var/datum/ai_controller/ai_controller
-
-	/// Lazylist of all images (hopefully attached to us) to update when we change z levels
-	/// You will need to manage adding/removing from this yourself, but I'll do the updating for you
-	var/list/image/update_on_z
-
-	/// Lazylist of all overlays attached to us to update when we change z levels
-	/// You will need to manage adding/removing from this yourself, but I'll do the updating for you
-	/// Oh and note, if order of addition is important this WILL break that. so mind yourself
-	var/list/image/update_overlays_on_z
+// Совпадает у атомов, для которых get_minimap_icon() без типа рисует одно и то же.
+/atom/proc/get_minimap_icon_key()
+	if(minimap_icon)
+		return "minimap|[minimap_icon]|[minimap_icon_state]"
+	return flat_icon_cache_key(src)
 
 /**
  * Called when an atom is created in byond (built in engine proc)
@@ -185,15 +161,6 @@
  *
  * We also generate a tag here if the DF_USE_TAG flag is set on the atom
  */
-/// Gets the merger datum representing this atom's connected cluster.
-/atom/proc/GetMergeGroup(id, list/allowed_types)
-	RETURN_TYPE(/datum/merger)
-	var/datum/merger/candidate = mergers?[id]
-	if(!candidate)
-		new /datum/merger(id, allowed_types, src)
-		candidate = mergers?[id]
-	return candidate
-
 /atom/New(loc, ...)
 	//atom creation method that preloads variables at creation
 	if(GLOB.use_preloader && (src.type == GLOB._preloader.target_path))//in case the instanciated atom is creating other atoms in New()
@@ -262,7 +229,7 @@
 
 	if (opacity && isturf(loc))
 		var/turf/T = loc
-		T.has_opaque_atom = TRUE // No need to recalculate it in this case, it's guaranteed to be on afterwards anyways.
+		T.lighting_flags |= TURF_HAS_OPAQUE_ATOM // No need to recalculate it in this case, it's guaranteed to be on afterwards anyways.
 
 	if (canSmoothWith)
 		canSmoothWith = typelist("canSmoothWith", canSmoothWith)
@@ -296,29 +263,20 @@
  * Top level of the destroy chain for most atoms
  *
  * Cleans up the following:
- * * Removes alternate apperances from huds that see them
  * * qdels the reagent holder from atoms if it exists
- * * clears the orbiters list
  * * clears overlays and priority overlays
  * * clears the light object
+ *
+ * Альтернативные внешности, орбитёры и монитор близости чистятся не здесь, а в
+ * /atom/movable/Destroy(): сами переменные переехали на движимое, чтобы не стоять
+ * в каждом турфе мира.
  */
 /atom/Destroy()
-	if(alternate_appearances)
-		var/list/aa_snapshot = alternate_appearances
-		alternate_appearances = null
-		for(var/K in aa_snapshot)
-			var/datum/atom_hud/alternate_appearance/AA = aa_snapshot[K]
-			AA.remove_from_hud(src)
-
 	if(reagents)
 		QDEL_NULL(reagents)
 
-	orbiters = null // The component is attached to us normaly and will be deleted elsewhere
-
 	managed_vis_overlays = null
 	managed_overlays = null
-	remove_overlays = null
-	add_overlays = null
 
 	LAZYCLEARLIST(overlays)
 	clear_filters()
@@ -328,12 +286,12 @@
 		LAZYREMOVE(M.do_afters, src)
 	targeted_by = null
 
-	if(GLOB.lighting_deferred_atoms.Remove(src)) // кэш отложенных z протухает только если атом реально был запаркован
-		GLOB.lighting_deferred_z_cache = null
+	if(flags_1 & LIGHTING_DEFERRED_PARKED_1)
+		flags_1 &= ~LIGHTING_DEFERRED_PARKED_1
+		if(GLOB.lighting_deferred_atoms.Remove(src))
+			GLOB.lighting_deferred_z_cache = null
 	if(light)
 		QDEL_NULL(light)
-	if(proximity_monitor)
-		QDEL_NULL(proximity_monitor)
 
 	return ..()
 
@@ -556,10 +514,13 @@
 	return
 
 /atom/proc/emp_act(severity)
-	var/protection = SEND_SIGNAL(src, COMSIG_ATOM_EMP_ACT, severity)
-	if(!(protection & EMP_PROTECT_WIRES) && istype(wires))
+	return SEND_SIGNAL(src, COMSIG_ATOM_EMP_ACT, severity) // Pass the protection value collected here upwards
+
+/atom/movable/emp_act(severity)
+	. = ..()
+	// Проводка живёт на движимом, поэтому и импульс по ней раздаётся здесь, а не на /atom.
+	if(!(. & EMP_PROTECT_WIRES) && istype(wires))
 		wires.emp_pulse(severity)
-	return protection // Pass the protection value collected here upwards
 
 /**
  * React to a hit by a projectile object
@@ -960,16 +921,60 @@
 		return
 	add_blood_overlay()
 
+/// Потолок кэша пятен крови: (иконка, стейт, цвет). Множество замкнутое, потолок - страховка.
+#define BLOOD_SPLATTER_ICON_CACHE_MAX 1024
+/// Сколько записей снимается с головы кэша при переполнении - четверть потолка.
+#define BLOOD_SPLATTER_ICON_CACHE_EVICT 256
+
+/**
+ * Пятно крови на предмете, склеенное из иконки предмета и маски крови.
+ *
+ * КЭШ ОБЯЗАТЕЛЕН. Иконка полностью определяется тройкой (исходная иконка, исходный
+ * стейт, цвет крови), а строилась заново на КАЖДОЕ добавление крови. Один кровоточащий
+ * человек раздаёт кровь восьми надетым предметам разом (см. /mob/living/carbon/human/
+ * add_blood_DNA ниже), и каждая такая иконка - отдельный ресурс, который уезжает всем
+ * видящим клиентам и живёт у них до конца сессии. Так и выглядели "случайные текстуры
+ * крови" на проде 28.08.2026.
+ *
+ * fcopy_rsc снимает неизменяемый слепок: повторная выдача той же иконки не рассылается
+ * заново. Образец рядом - /obj/item/clothing/update_overlays().
+ */
 /obj/item/proc/add_blood_overlay()
 	if(!blood_DNA.len)
 		return
 	if(initial(icon) && initial(icon_state))
+		var/static/list/blood_splatter_icons = list()
+		var/blood_key = "[initial(icon)]-[initial(icon_state)]-[blood_DNA_to_color()]"
+		var/icon/cached_splatter = blood_splatter_icons[blood_key]
+		if(!cached_splatter)
+			// Под стражем: промах кэша - это три Blend поверх свежей рантайм-иконки, а отказ
+			// /icon/New() обрывает весь стек молча и до /world/Error не доходит. Пятно крови
+			// не стоит раунда: не собралось - предмет остаётся чистым до следующей капли.
+			// В кэш при отказе не пишется НИЧЕГО: отказ аллокации - состояние минуты, а
+			// запомненная пустышка оставила бы предмет чистым до конца раунда.
+			try
+				var/icon/splatter = icon(initial(icon), initial(icon_state), , 1)		//we only want to apply blood-splatters to the initial icon_state for each object
+				splatter.Blend("#fff", ICON_ADD) 			//fills the icon_state with white (except where it's transparent)
+				// Маска крови теперь накладывается правильно на предметы больше чем 32 на 32
+				var/icon/blood_mask = icon('icons/effects/blood.dmi', "itemblood")
+				for(var/blood_x = 0, blood_x < splatter.Width(), blood_x += blood_mask.Width())
+					for(var/blood_y = 0, blood_y < splatter.Height(), blood_y += blood_mask.Height())
+						splatter.Blend(blood_mask, ICON_MULTIPLY, blood_x, blood_y)
+				splatter.Blend(blood_DNA_to_color(), ICON_MULTIPLY)
+				cached_splatter = fcopy_rsc(splatter)
+			catch(var/exception/icon_error)
+				note_icon_alloc_failure("пятно крови на [type]", icon_error)
+				return
+			blood_splatter_icons[blood_key] = cached_splatter
+			if(length(blood_splatter_icons) > BLOOD_SPLATTER_ICON_CACHE_MAX)
+				blood_splatter_icons.Cut(1, BLOOD_SPLATTER_ICON_CACHE_EVICT + 1)
+		// Тот же слепок - работы нет вовсе: снимать оверлей и вешать его обратно значило бы
+		// пересобрать аппиранс предмета впустую на каждой капле.
+		if(blood_splatter_icon == cached_splatter)
+			return
 		if(blood_splatter_icon)
 			cut_overlay(blood_splatter_icon)
-		blood_splatter_icon = icon(initial(icon), initial(icon_state), , 1)		//we only want to apply blood-splatters to the initial icon_state for each object
-		blood_splatter_icon.Blend("#fff", ICON_ADD) 			//fills the icon_state with white (except where it's transparent)
-		blood_splatter_icon.Blend(icon('icons/effects/blood.dmi', "itemblood"), ICON_MULTIPLY) //adds blood and the remaining white areas become transparant
-		blood_splatter_icon.Blend(blood_DNA_to_color(), ICON_MULTIPLY)
+		blood_splatter_icon = cached_splatter
 		add_overlay(blood_splatter_icon)
 
 /obj/item/clothing/gloves/add_blood_DNA(list/blood_dna, list/datum/disease/diseases)
@@ -996,30 +1001,32 @@
 	if(wear_suit)
 		wear_suit.add_blood_DNA(blood_dna, diseases)
 		update_inv_wear_suit()
-	else if(w_uniform)
+	// Каждый слой защищён только одеждой, которая реально закрывает его.
+	if(w_uniform && !(wear_suit && (wear_suit.flags_inv & HIDEJUMPSUIT)))
 		w_uniform.add_blood_DNA(blood_dna, diseases)
 		update_inv_w_uniform()
-	//skyrat edit
-	else if(w_underwear)
+	if(w_underwear && !underwear_hidden())
 		w_underwear.add_blood_DNA(blood_dna, diseases)
 		update_inv_w_underwear()
-	else if(w_socks)
+	if(w_socks && !socks_hidden())
 		w_socks.add_blood_DNA(blood_dna, diseases)
 		update_inv_w_socks()
-	else if(w_shirt)
+	if(w_shirt && !undershirt_hidden())
 		w_shirt.add_blood_DNA(blood_dna, diseases)
 		update_inv_w_shirt()
-	else if(wrists)
+	var/wrists_cover_flags = wear_suit?.flags_inv | w_uniform?.flags_inv | gloves?.flags_inv
+	if(wrists && !(wrists_cover_flags & HIDEWRISTS) && !(wear_suit && (wear_suit.flags_inv & HIDEGLOVES)))
 		wrists.add_blood_DNA(blood_dna, diseases)
 		update_inv_wrists()
-	//
-	if(gloves)
-		var/obj/item/clothing/gloves/G = gloves
-		G.add_blood_DNA(blood_dna, diseases)
-	else
-		transfer_blood_dna(blood_dna, diseases)
-		bloody_hands = rand(2, 4)
-	update_inv_gloves()	//handles bloody hands overlays and updating
+	// Space suits include their own hand covering over gloves or bare hands.
+	if(!(wear_suit && (wear_suit.body_parts_covered & HANDS)))
+		if(gloves)
+			var/obj/item/clothing/gloves/G = gloves
+			G.add_blood_DNA(blood_dna, diseases)
+		else
+			transfer_blood_dna(blood_dna, diseases)
+			bloody_hands = rand(2, 4)
+		update_inv_gloves()	//handles bloody hands overlays and updating
 	return TRUE
 
 /atom/proc/blood_DNA_to_color()
@@ -1060,9 +1067,8 @@
 
 /atom/proc/rad_act(strength)
 	var/turf/open/pool/PL = get_turf(src)
-	if(istype(PL))
-		if(PL.filled == TRUE)
-			strength *= 0.15
+	if(istype(PL) && PL.liquids)
+		strength *= 0.15
 	SEND_SIGNAL(src, COMSIG_ATOM_RAD_ACT, strength)
 
 /atom/proc/narsie_act()
@@ -1113,11 +1119,9 @@
 /atom/proc/handle_atom_del(atom/A)
 	SEND_SIGNAL(src, COMSIG_ATOM_CONTENTS_DEL, A)
 
-//called when the turf the atom resides on is ChangeTurfed
+// Вызывается после замены турфа, чтобы его содержимое могло отреагировать на замену.
 /atom/proc/HandleTurfChange(turf/T)
-	for(var/a in src)
-		var/atom/A = a
-		A.HandleTurfChange(T)
+	return
 
 //the vision impairment to give to the mob whose perspective is set to that atom (e.g. an unfocused camera giving you an impaired vision when looking through it)
 /atom/proc/get_remote_view_fullscreens(mob/user)
@@ -1181,20 +1185,26 @@
 	Resets the atom's color to null, and then sets it to the highest priority
 	colour available
 */
+/// Матрица в color хранит прозрачность в себе и при смене сбрасывает её, поэтому alpha возвращается вручную.
 /atom/proc/update_atom_colour()
 	if(!atom_colours)
 		atom_colours = list()
 		atom_colours.len = COLOUR_PRIORITY_AMOUNT //four priority levels currently.
+	var/kept_alpha = alpha
+	var/matrix_applied = FALSE
 	color = null
 	for(var/C in atom_colours)
 		if(islist(C))
 			var/list/L = C
 			if(L.len)
 				color = L
-				return
+				matrix_applied = TRUE
+				break
 		else if(C)
 			color = C
-			return
+			break
+	if(matrix_applied || alpha != kept_alpha)
+		alpha = kept_alpha
 
 /atom/vv_edit_var(var_name, var_value)
 	if(!GLOB.Debug2)
@@ -1431,7 +1441,9 @@
 	var/message = "[what_done] [starget][postfix]"
 	user.log_message(message, LOG_ATTACK, color="red", target = target)
 
-	if(user != target)
+	//цель может быть и null: часть предметов логирует действие "в никуда" (батарейщик,
+	//самоподрыв, срабатывание по площади). Сторона жертвы в этом случае просто не пишется
+	if(!isnull(target) && user != target)
 		var/reverse_message = "has been [what_done] by [ssource][postfix]"
 		target.log_message(reverse_message, LOG_VICTIM, color="orange", log_globally=FALSE, target = user)
 
@@ -1478,10 +1490,11 @@
 /atom/proc/update_filters()
 	filters = null
 	filter_data = sortTim(filter_data, GLOBAL_PROC_REF(cmp_filter_data_priority), TRUE)
-	for(var/f in filter_data)
-		var/list/data = filter_data[f]
+	for(var/filter_name in filter_data)
+		var/list/data = filter_data[filter_name]
 		var/list/arguments = data.Copy()
 		arguments -= "priority"
+		arguments["name"] = filter_name
 		filters += filter(arglist(arguments))
 	UNSETEMPTY(filter_data)
 
@@ -1514,10 +1527,11 @@
 /atom/proc/get_filter(name)
 	if(!length(filter_data) || !filter_data[name])
 		return
-	var/filter_index = filter_data.Find(name)
-	if(!filter_index || filter_index > length(filters))
-		return
-	return filters[filter_index]
+	// Движок не принимает пустую строку как имя фильтра.
+	if(name == "")
+		var/filter_index = filter_data.Find(name)
+		return filter_index && filter_index <= length(filters) ? filters[filter_index] : null
+	return filters[name]
 
 /// Returns the indice in filters of the given filter name.
 /// If it is not found, returns null.
@@ -1544,8 +1558,10 @@
 	filter_data = null
 	filters = null
 
-/atom/proc/intercept_zImpact(atom/movable/AM, levels = 1)
-	. |= SEND_SIGNAL(src, COMSIG_ATOM_INTERCEPT_Z_FALL, AM, levels)
+/// Шанс перехватить падение. falling_movables — вся группа, что летит вместе.
+/atom/proc/intercept_zImpact(list/falling_movables, levels = 1)
+	SHOULD_CALL_PARENT(TRUE)
+	. |= SEND_SIGNAL(src, COMSIG_ATOM_INTERCEPT_Z_FALL, falling_movables, levels)
 
 ///Sets the custom materials for an item.
 /atom/proc/set_custom_materials(list/materials, multiplier = 1)
@@ -1555,13 +1571,24 @@
 			custom_material.on_removed(src, custom_materials[i], material_flags) //Remove the current materials
 
 	if(!length(materials))
-		custom_materials = null
+		// Гард не косметика: запись null в уже-null переменную BYOND считает настоящей
+		// записью и заводит под неё слот в блоке инстанса (замер: та же цена, что у записи
+		// любого другого значения, ступенями по 4 слота). Материалов нет у подавляющего
+		// большинства из полутора миллионов атомов мира, и раньше каждый из них платил за
+		// эту строчку. Прок при этом по-прежнему зовётся - переопределения у стака и монеты
+		// на своём месте.
+		if(custom_materials)
+			custom_materials = null
 		return
 
 	if(material_flags)
+		// Множитель материала стоит на движимом (стопки, статуи): у турфа он всегда единица,
+		// а слот на каждом турфе мира стоит мегабайты.
+		var/atom/movable/movable_source = ismovable(src) ? src : null
+		var/modifier = movable_source ? movable_source.material_modifier : 1
 		for(var/x in materials)
 			var/datum/material/custom_material = SSmaterials.GetMaterialRef(x)
-			custom_material.on_applied(src, materials[x] * multiplier * material_modifier, material_flags)
+			custom_material.on_applied(src, materials[x] * multiplier * modifier, material_flags)
 
 	custom_materials = SSmaterials.FindOrCreateMaterialCombo(materials, multiplier)
 
@@ -1613,7 +1640,7 @@
 		if(!forced_gravity.len)
 			SEND_SIGNAL(T, COMSIG_TURF_HAS_GRAVITY, src, forced_gravity)
 		if(forced_gravity.len)
-			var/max_grav
+			var/max_grav = forced_gravity[1]
 			for(var/i in forced_gravity)
 				max_grav = max(max_grav, i)
 			return max_grav
@@ -1663,7 +1690,9 @@
 //hovered atom once per tick instead of on every input event (tg port).
 /atom/MouseEntered(location, control, params)
 	. = ..()
-	if(isnull(usr) || !usr.client)
+	if(isnull(usr))
+		return
+	if(!usr.client)
 		return
 	SSmouse_entered.hovers[usr.client] = src
 
@@ -1703,8 +1732,11 @@
 	var/extra_lines = 0
 	var/extra_context = ""
 	var/auxiliary_name = ""
-
-	if(ishuman(src))
+	var/display_name = name
+	if(isliving(user) && user.stat == UNCONSCIOUS && src != user && (ishuman(src) || iscyborg(src)))
+		display_name = "Неизвестный"
+		auxiliary_name = ""
+	else if(ishuman(src))
 		var/mob/living/carbon/human/H = src
 		if(istype(H.wear_neck, /obj/item/clothing/neck/petcollar))
 			var/obj/item/clothing/neck/petcollar/collar = H.wear_neck
@@ -1712,84 +1744,86 @@
 				auxiliary_name = "\[[collar.tagname]\]"
 
 	if ((isliving(user) || isovermind(user) || isaicamera(user)) && (user.client.prefs.screentip_pref != SCREENTIP_PREFERENCE_NO_CONTEXT))
-		if (flags_1 & HAS_CONTEXTUAL_SCREENTIPS_1 || held_item?.item_flags & ITEM_HAS_CONTEXTUAL_SCREENTIPS)
-			var/list/context = list()
+		var/list/context = list()
+		if (collect_screentip_context(user, held_item, context) & CONTEXTUAL_SCREENTIP_SET)
+			var/screentip_images = user.client.prefs.screentip_images
+			// LMB and RMB on one line...
+			var/lmb_text = build_context(context, SCREENTIP_CONTEXT_LMB, screentip_images)
+			var/rmb_text = build_context(context, SCREENTIP_CONTEXT_RMB, screentip_images, user.right_click_screentip_prefix(FALSE, src))
 
-			var/contextual_screentip_returns = \
-				SEND_SIGNAL(src, COMSIG_ATOM_REQUESTING_CONTEXT_FROM_ITEM, context, held_item, user) \
-				| (held_item && SEND_SIGNAL(held_item, COMSIG_ITEM_REQUESTING_CONTEXT_FOR_TARGET, context, src, user))
+			if (lmb_text != "")
+				lmb_rmb_line = lmb_text
+				if (rmb_text != "")
+					lmb_rmb_line += " | [rmb_text]"
+			else if (rmb_text != "")
+				lmb_rmb_line = rmb_text
 
-			if (contextual_screentip_returns & CONTEXTUAL_SCREENTIP_SET)
-				var/screentip_images = user.client.prefs.screentip_images
-				// LMB and RMB on one line...
-				var/lmb_text = build_context(context, SCREENTIP_CONTEXT_LMB, screentip_images)
-				var/rmb_text = build_context(context, SCREENTIP_CONTEXT_RMB, screentip_images)
+			// Ctrl-LMB, Ctrl-RMB on one line...
+			if (lmb_rmb_line != "")
+				lmb_rmb_line += "<br>"
+				extra_lines++
+			if (SCREENTIP_CONTEXT_CTRL_LMB in context)
+				ctrl_lmb_ctrl_rmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_LMB, screentip_images)
 
-				if (lmb_text != "")
-					lmb_rmb_line = lmb_text
-					if (rmb_text != "")
-						lmb_rmb_line += " | [rmb_text]"
-				else if (rmb_text != "")
-					lmb_rmb_line = rmb_text
-
-				// Ctrl-LMB, Ctrl-RMB on one line...
-				if (lmb_rmb_line != "")
-					lmb_rmb_line += "<br>"
-					extra_lines++
-				if (SCREENTIP_CONTEXT_CTRL_LMB in context)
-					ctrl_lmb_ctrl_rmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_LMB, screentip_images)
-
-				if (SCREENTIP_CONTEXT_CTRL_RMB in context)
-					if (ctrl_lmb_ctrl_rmb_line != "")
-						ctrl_lmb_ctrl_rmb_line += " | "
-					ctrl_lmb_ctrl_rmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_RMB, screentip_images)
-
-				// Alt-LMB, Alt-RMB on one line...
+			if (SCREENTIP_CONTEXT_CTRL_RMB in context)
 				if (ctrl_lmb_ctrl_rmb_line != "")
-					ctrl_lmb_ctrl_rmb_line += "<br>"
-					extra_lines++
-				if (SCREENTIP_CONTEXT_ALT_LMB in context)
-					alt_lmb_alt_rmb_line += build_context(context, SCREENTIP_CONTEXT_ALT_LMB, screentip_images)
-				if (SCREENTIP_CONTEXT_ALT_RMB in context)
-					if (alt_lmb_alt_rmb_line != "")
-						alt_lmb_alt_rmb_line += " | "
-					alt_lmb_alt_rmb_line += build_context(context, SCREENTIP_CONTEXT_ALT_RMB, screentip_images)
+					ctrl_lmb_ctrl_rmb_line += " | "
+				ctrl_lmb_ctrl_rmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_RMB, screentip_images, user.right_click_screentip_prefix(TRUE))
 
-				// Shift-LMB, Ctrl-Shift-LMB on one line...
+			// Alt-LMB, Alt-RMB on one line...
+			if (ctrl_lmb_ctrl_rmb_line != "")
+				ctrl_lmb_ctrl_rmb_line += "<br>"
+				extra_lines++
+			if (SCREENTIP_CONTEXT_ALT_LMB in context)
+				alt_lmb_alt_rmb_line += build_context(context, SCREENTIP_CONTEXT_ALT_LMB, screentip_images)
+			if (SCREENTIP_CONTEXT_ALT_RMB in context)
 				if (alt_lmb_alt_rmb_line != "")
-					alt_lmb_alt_rmb_line += "<br>"
-					extra_lines++
-				if (SCREENTIP_CONTEXT_SHIFT_LMB in context)
-					shift_lmb_ctrl_shift_lmb_line += build_context(context, SCREENTIP_CONTEXT_SHIFT_LMB, screentip_images)
-				if (SCREENTIP_CONTEXT_CTRL_SHIFT_LMB in context)
-					if (shift_lmb_ctrl_shift_lmb_line != "")
-						shift_lmb_ctrl_shift_lmb_line += " | "
-					shift_lmb_ctrl_shift_lmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_SHIFT_LMB, screentip_images)
+					alt_lmb_alt_rmb_line += " | "
+				alt_lmb_alt_rmb_line += build_context(context, SCREENTIP_CONTEXT_ALT_RMB, screentip_images, user.right_click_screentip_prefix(TRUE))
 
+			// Shift-LMB, Ctrl-Shift-LMB on one line...
+			if (alt_lmb_alt_rmb_line != "")
+				alt_lmb_alt_rmb_line += "<br>"
+				extra_lines++
+			if (SCREENTIP_CONTEXT_SHIFT_LMB in context)
+				shift_lmb_ctrl_shift_lmb_line += build_context(context, SCREENTIP_CONTEXT_SHIFT_LMB, screentip_images)
+			if (SCREENTIP_CONTEXT_CTRL_SHIFT_LMB in context)
 				if (shift_lmb_ctrl_shift_lmb_line != "")
-					extra_lines++
+					shift_lmb_ctrl_shift_lmb_line += " | "
+				shift_lmb_ctrl_shift_lmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_SHIFT_LMB, screentip_images)
 
-				if(extra_lines)
-					extra_context = "<br><span class='subcontext'>[lmb_rmb_line][ctrl_lmb_ctrl_rmb_line][alt_lmb_alt_rmb_line][shift_lmb_ctrl_shift_lmb_line]</span>"
-					if(screentip_images)
-						//first extra line pushes atom name line up 16px, subsequent lines push it up 12px, this offsets that and keeps the first line in the same place
-						active_hud.screentip_text.maptext_y = -6 + (extra_lines - 1) * -12
-					else
-						//first extra line pushes atom name line up 11px, subsequent lines push it up 8px, this offsets that and keeps the first line in the same place
-						active_hud.screentip_text.maptext_y = -1 + (extra_lines - 1) * -8
+			if (shift_lmb_ctrl_shift_lmb_line != "")
+				extra_lines++
+
+			if(extra_lines)
+				extra_context = "<br><span class='subcontext'>[lmb_rmb_line][ctrl_lmb_ctrl_rmb_line][alt_lmb_alt_rmb_line][shift_lmb_ctrl_shift_lmb_line]</span>"
+				if(screentip_images)
+					//first extra line pushes atom name line up 16px, subsequent lines push it up 12px, this offsets that and keeps the first line in the same place
+					active_hud.screentip_text.maptext_y = -6 + (extra_lines - 1) * -12
+				else
+					//first extra line pushes atom name line up 11px, subsequent lines push it up 8px, this offsets that and keeps the first line in the same place
+					active_hud.screentip_text.maptext_y = -1 + (extra_lines - 1) * -8
+
+	// Коробка по числу строк, а не по худшему случаю. Платится ОБЪЯВЛЕННЫЙ размер коробки на
+	// КАЖДУЮ уникальную строку maptext, а меняется она по 2-4 раза в секунду, пока игрок водит
+	// мышью. У подавляющего большинства атомов контекстных строк нет вовсе, и им хватает одной
+	// строки имени - прежние фиксированные 128 они платили впустую. См. code/__DEFINES/screentips.dm.
+	var/screentip_height = SCREENTIP_BOX_HEIGHT_BASE
+	if(extra_lines)
+		screentip_height = min(SCREENTIP_BOX_HEIGHT_BASE + extra_lines * SCREENTIP_BOX_HEIGHT_PER_LINE, SCREENTIP_BOX_MAX_HEIGHT)
+	active_hud.screentip_text.maptext_height = screentip_height
 
 	if (screentips_enabled == SCREENTIP_PREFERENCE_CONTEXT_ONLY && extra_context == "")
 		active_hud.screentip_text.maptext = ""
 	else
-		//We inline a MAPTEXT() here, because there's no good way to statically add to a string like this
-		active_hud.screentip_text.maptext = "<span class='context' style='text-align: center; color: [user.client.prefs.screentip_color]'>[name] [auxiliary_name][extra_context]</span>"
+		active_hud.screentip_text.maptext = "<span class='context' style='text-align: center; color: [user.client.prefs.screentip_color]'>[display_name] [auxiliary_name][extra_context]</span>"
 
 /**
  * Recursive getter method to return a list of all ghosts orbitting this atom
  *
  * This will work fine without manually passing arguments.
  */
-/atom/proc/get_all_orbiters(list/processed, source = TRUE)
+/atom/movable/proc/get_all_orbiters(list/processed, source = TRUE)
 	var/list/output = list()
 	if (!processed)
 		processed = list()
@@ -1799,7 +1833,7 @@
 		output += src
 	processed += src
 	for (var/o in orbiters?.orbiters)
-		var/atom/atom_orbiter = o
+		var/atom/movable/atom_orbiter = o
 		output += atom_orbiter.get_all_orbiters(processed, source = FALSE)
 	return output
 
@@ -1835,9 +1869,12 @@
 			pixel_x = pixel_west
 
 /// Sets the wire datum of an atom
-/atom/proc/set_wires(datum/wires/new_wires)
+/atom/movable/proc/set_wires(datum/wires/new_wires)
 	wires = new_wires
 
 ///Return the air if we can analyze it
 /atom/proc/return_analyzable_air()
 	return null
+
+#undef BLOOD_SPLATTER_ICON_CACHE_MAX
+#undef BLOOD_SPLATTER_ICON_CACHE_EVICT

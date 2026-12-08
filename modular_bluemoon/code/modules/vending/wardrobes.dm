@@ -223,6 +223,7 @@
 		/obj/item/clothing/head/hardhat = 5,
 		/obj/item/clothing/mask/balaclava/breath/redscarf/yellowscarf = 4,
 		/obj/item/clothing/head/hardhat/weldhat = 3,
+		/obj/item/storage/bag/construction = 3,
 	)
 	refill_canister = /obj/item/vending_refill/wardrobe/engi_wardrobe
 	payment_department = ACCOUNT_ENG
@@ -269,6 +270,7 @@
 		/obj/item/clothing/suit/hooded/wintercoat/cargo = 3,
 		/obj/item/clothing/under/rank/cargo/tech = 3,
 		/obj/item/clothing/under/rank/cargo/tech/skirt = 3,
+		/obj/item/clothing/under/rank/cargo/bitrunner = 3,
 		/obj/item/clothing/under/rank/cargo/util = 3,
 		/obj/item/clothing/suit/toggle/labcoat/depjacket/sup = 3,
 		/obj/item/clothing/under/rank/cargo/tech/long = 3,
@@ -278,6 +280,8 @@
 		/obj/item/clothing/mask/balaclava/breath/redscarf/yellowscarf = 4,
 		/obj/item/radio/headset/headset_cargo = 3,
 		/obj/item/mailmat_deployer = 3,
+		/obj/item/mod/control/pre_equipped/cargo = 3,
+		/obj/item/mod/module/magnet = 3,
 	)
 	premium = list(
 		/obj/item/clothing/head/mailman = 1,
@@ -582,7 +586,6 @@
 	vend_reply = "Спасибо за использование DeusVend!"
 	products = list(
 		/obj/item/choice_beacon/holy = 1,
-		/obj/item/staff/bostaff/chaplain = 1,
 		/obj/item/storage/backpack/cultpack = 2,
 		/obj/item/clothing/accessory/pocketprotector/cosmetology = 2,
 		/obj/item/clothing/under/rank/civilian/chaplain = 2,
@@ -605,8 +608,8 @@
 		/obj/item/clothing/suit/hooded/chaplain_hoodie/monk_robe = 2, //BlueMoon changes,
 		/obj/item/clothing/suit/hooded/genetor = 2, //BlueMoon changes,
 		/obj/item/clothing/suit/hooded/genetor_follower = 4, //BlueMoon changes,
-		/obj/item/clothing/neck/oldcross = 6,  //BlueMoon changes,
-		/obj/item/clothing/neck/epitrachelion = 1, //BlueMoon changes,
+		/obj/item/clothing/neck/bm/oldcross = 6,  //BlueMoon changes,
+		/obj/item/clothing/neck/bm/epitrachelion = 1, //BlueMoon changes,
 		/obj/item/clothing/neck/cloak/bishop = 1, //BlueMoon changes,
 		/obj/item/clothing/neck/cloak/bishopblack= 1, //BlueMoon changes,
 		/obj/item/reagent_containers/glass/mortar/urn = 10,
@@ -667,8 +670,8 @@
 	product_slogans = "Идеально подходит для безумного ученого!"
 	vend_reply = "Спасибо за использование GeneDrobe!"
 	products = list(
-		/obj/item/clothing/under/rank/medical/geneticist = 3,
-		/obj/item/clothing/under/rank/medical/geneticist/skirt = 3,
+		/obj/item/clothing/under/rank/rnd/geneticist = 3,
+		/obj/item/clothing/under/rank/rnd/geneticist/skirt = 3,
 		/obj/item/clothing/suit/hooded/wintercoat/genetics = 3,
 		/obj/item/clothing/shoes/sneakers/white = 3,
 		/obj/item/clothing/suit/toggle/labcoat/genetics = 3,
@@ -775,6 +778,8 @@
 					/obj/item/clothing/under/bm/caprevskirt = 2, // BlueMoon Add
 					/obj/item/clothing/under/bm/regaloutfit = 2, // BlueMoon Add
 					/obj/item/clothing/suit/captunic = 1,
+					/obj/item/clothing/suit/toggle/captains_parade/syndicate/winter = 1, // BlueMoon Add
+					/obj/item/clothing/suit/toggle/captains_parade/syndicate = 1, // BlueMoon Add
 					/obj/item/clothing/under/rank/captain/femformal = 2,
 					/obj/item/clothing/glasses/sunglasses/gar/supergar = 1,
 					/obj/item/clothing/gloves/color/captain = 1,

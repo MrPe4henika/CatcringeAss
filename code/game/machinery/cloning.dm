@@ -81,17 +81,18 @@
 	. = ..()
 	var/mob/living/mob_occupant = occupant
 	. += span_notice("<i>Связующее</i> устройство может быть <i>отсканировано</i> мультитулом.</span>")
-	if(mess)
+	if(mess && in_range(user, src))
 		. += "Наполнено кровю и потрохами. Вы покляться можете, что оно двинулось..."
-	if(in_range(user, src) || isobserver(user))
-		. += span_notice("Статус-дисплей сообщает: \n\
-		- Скорость клонирования: <b>[speed_coeff*50]%</b> \n\
-		- Ожидаемые клеточные травмы: <b>[100-heal_level]%</b>.")
-		if(efficiency > 5)
-			to_chat(user, span_notice("Капсула улучшена и поддерживает автообработку."))
 	if(is_operational() && mob_occupant)
 		if(mob_occupant.stat != DEAD)
 			. += "Текущий цикл клонирования завершён на [round(get_completion())]%"
+
+/obj/machinery/clonepod/examine_display_content(mob/user)
+	. += "\
+	– Скорость клонирования: <b>[speed_coeff*50]%</b> \n\
+	– Ожидаемые клеточные травмы: <b>[100-heal_level]%</b>."
+	if(efficiency > 5)
+		. += "\nКапсула улучшена и поддерживает автообработку."
 
 /obj/machinery/clonepod/return_air()
 	// We want to simulate the clone not being in contact with
@@ -112,7 +113,7 @@
 	return examine(user)
 
 //Start growing a human clone in the pod!
-/obj/machinery/clonepod/proc/growclone(ckey, clonename, ui, mutation_index, mindref, blood_type, datum/species/mrace, list/features, factions, list/quirks, datum/bank_account/insurance, list/traumas)
+/obj/machinery/clonepod/proc/growclone(ckey, clonename, ui, mutation_index, mindref, blood_type, datum/species/mrace, list/features, factions, list/quirks, datum/bank_account/insurance, list/traumas, unique_enzymes, nameless = FALSE)
 	if(panel_open)
 		return FALSE
 	if(mess || attempting)
@@ -128,13 +129,16 @@
 				return FALSE
 			if(AmBloodsucker(clonemind.current)) //If the mind is a bloodsucker
 				return FALSE
-		if(clonemind.active)	//somebody is using that mind
+			// Старый снимок не обходит запрет клонирования после поглощения; улучшенный сканер сохраняет своё исключение.
+			if(HAS_TRAIT_FROM(clonemind.current, TRAIT_NOCLONE, CHANGELING_DRAIN) && (!connected?.scanner || connected.scanner.scan_level < 2))
+				return FALSE
+		if(!QDELETED(clonemind.current) && clonemind.current.client)
 			if( ckey(clonemind.key)!=ckey )
 				return FALSE
 		else
 			// get_ghost() will fail if they're unable to reenter their body
 			var/mob/dead/observer/G = clonemind.get_ghost()
-			if(!G)
+			if(!G?.client)
 				return FALSE
 			if(G.suiciding) // The ghost came from a body that is suiciding.
 				return FALSE
@@ -143,22 +147,27 @@
 			mess = TRUE
 			update_icon()
 			return FALSE
+		if(!QDELETED(clonemind.current) && !clonemind.current.can_be_medically_revived())
+			return FALSE
 	current_insurance = insurance
 	attempting = TRUE //One at a time!!
 	countdown.start()
 
 	var/mob/living/carbon/human/H = new /mob/living/carbon/human(src)
 
-	H.hardset_dna(ui, mutation_index, H.real_name, blood_type, mrace, features)
+	if(!clonename)
+		clonename = "clone ([rand(1,999)])"
+	H.hardset_dna(ui, mutation_index, clonename, blood_type, mrace, features)
+	H.name = clonename
+	H.nameless = nameless
+	H.dna.nameless = nameless
+	if(unique_enzymes)
+		H.dna.unique_enzymes = unique_enzymes
 
 	H.easy_randmut(NEGATIVE+MINOR_NEGATIVE) //100% bad mutation. Can be cured with mutadone.
 
 	H.silent = 20 //Prevents an extreme edge case where clones could speak if they said something at exactly the right moment.
 	occupant = H
-
-	if(!clonename)	//to prevent null names
-		clonename = "clone ([rand(1,999)])"
-	H.real_name = clonename
 
 	//Get the clone body ready
 	maim_clone(H)
@@ -229,15 +238,11 @@
 				connected_message("Клон извлечён: нет банковского аккаунта.")
 				if(internal_radio)
 					SPEAK("Клонирование субъекта [mob_occupant.real_name] было отменено ввиду отсутствия банковского аккаунта для взымания оплаты.")
-			else if(!current_insurance.adjust_money(-fair_market_price))
+			else if(!SSeconomy.move(current_insurance, SSeconomy.get_dep_account(payment_department), fair_market_price, ECON_PURCHASE, mob_occupant, "Оплата клонирования"))
 				go_out()
 				connected_message("CКлон извлечён: недостаточно средств.")
 				if(internal_radio)
 					SPEAK("Клонирование субъекта [mob_occupant.real_name] было заранее отменено ввиду отсутствия средств для оплаты.")
-			else
-				var/datum/bank_account/D = SSeconomy.get_dep_account(payment_department)
-				if(D)
-					D.adjust_money(fair_market_price)
 		if(mob_occupant && (mob_occupant.stat == DEAD) || (mob_occupant.suiciding) || mob_occupant.hellbound)  //Autoeject corpses and suiciding dudes.			connected_message("Clone Rejected: Deceased.")
 			if(internal_radio)
 				SPEAK("Клонирование было \
@@ -275,15 +280,23 @@
 				SPEAK("Цикл клонирования завершён.")
 
 			// If the cloner is upgraded to debugging high levels, sometimes
-			// organs and limbs can be missing.
-			for(var/i in unattached_flesh)
-				if(isorgan(i))
-					var/obj/item/organ/O = i
+			// organs and limbs can be missing. Идём по снимку списка: если один
+			// вид-специфичный орган (например, у тешари) не встаёт, он
+			// снимается один - остальные конечности/органы всё равно
+			// пришиваются, и клон выходит целым.
+			var/list/leftover_flesh = unattached_flesh.Copy()
+			for(var/obj/item/I in leftover_flesh)
+				unattached_flesh -= I
+				if(isorgan(I))
+					var/obj/item/organ/O = I
 					O.organ_flags &= ~ORGAN_FROZEN
-					O.Insert(mob_occupant)
-				else if(isbodypart(i))
-					var/obj/item/bodypart/BP = i
+					if(!O.Insert(mob_occupant))
+						qdel(I)
+				else if(isbodypart(I))
+					var/obj/item/bodypart/BP = I
 					BP.attach_limb(mob_occupant)
+				else
+					qdel(I)
 
 			go_out()
 			mob_occupant.copy_from_prefs_vr()

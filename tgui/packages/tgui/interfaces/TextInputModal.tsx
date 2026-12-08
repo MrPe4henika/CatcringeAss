@@ -8,6 +8,7 @@ import { InputButtons } from './common/InputButtons';
 import { Loader } from './common/Loader';
 
 type TextInputData = {
+  hint?: string;
   large_buttons: boolean;
   max_length: number;
   message: string;
@@ -20,6 +21,7 @@ type TextInputData = {
 export const TextInputModal = (_) => {
   const { act, data } = useBackend<TextInputData>();
   const {
+    hint,
     large_buttons,
     max_length,
     message = "",
@@ -36,11 +38,15 @@ export const TextInputModal = (_) => {
     setInput(value);
   };
   // Dynamically changes the window height based on the message.
+  // Base 150 fits a short prompt + singleline input + large buttons;
+  // 140 clipped the buttons against the window edge.
   const windowHeight
-    = 140
+    = 150
     + (message.length > 30 ? Math.ceil(message.length * 0.45) : 0)
     + (multiline ? 195 : 0)
-    + (message.length && large_buttons ? 5 : 0);
+    + (message.length && large_buttons ? 5 : 0)
+    + (message.split('\n').length - 1) * 12
+    + (hint ? 165 : 0);
 
   // Window width based multiline.
   const windowWidth
@@ -63,8 +69,19 @@ export const TextInputModal = (_) => {
         <Section fill>
           <Stack fill vertical>
             <Stack.Item>
-              <Box color="label">{message}</Box>
+              <Box color="label" preserveWhitespace>{message}</Box>
             </Stack.Item>
+            {!!hint && (
+              <Stack.Item>
+                <Box
+                  color="label"
+                  preserveWhitespace
+                  style={{ maxHeight: '150px', overflowY: 'auto' }}
+                >
+                  {hint}
+                </Box>
+              </Stack.Item>
+            )}
             <Stack.Item grow>
               <InputArea input={input} onType={onType} />
             </Stack.Item>
@@ -106,7 +123,7 @@ const InputArea = (props) => {
           event.preventDefault();
       } }}
       onInput={(_, value) => onType(value)}
-      placeholder="Type something..."
+      placeholder="Введите текст..."
       value={input}
     />
   );

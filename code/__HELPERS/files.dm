@@ -52,18 +52,23 @@
 /proc/md5asfile(file)
 	var/static/notch = 0
 	// md5filepath теперь на rust-g (hash_file): вызов по-прежнему синхронный и блокирующий, не спящий - просто заметно короче нативного md5(file()).
+#ifdef UNIT_TESTS
+	// Параллельные тестовые миры стартуют в одну десятую секунды, и имена совпадали бы.
+	var/filename = "tmp/[unit_test_shard_subdir()]md5asfile.[world.realtime].[world.timeofday].[world.time].[world.tick_usage].[notch]"
+#else
 	var/filename = "tmp/md5asfile.[world.realtime].[world.timeofday].[world.time].[world.tick_usage].[notch]"
+#endif
 	notch = WRAP(notch+1, 0, 2^15)
 	fcopy(file, filename)
 	. = md5filepath(filename)
 	fdel(filename)
 
-/// Basic checks so shelleo / shell snippets are not abused via crafted paths (admin-only endpoints, still).
+// Проверяет путь перед передачей в команды оболочки просмотрщика логов.
 /proc/is_safe_path_for_admin_shell(path)
-	if(!path || length(path) > 1024 || findtext(path, ".."))
+	if(!istext(path) || !length(path) || length(path) > 1024 || findtext(path, ".."))
 		return FALSE
 	// "%" - от разворачивания %VAR% в cmd.exe: на Windows оно работает даже внутри кавычек.
-	var/static/list/bad_substrings = list(";", "&", "|", "`", "\n", "<", ">", "\"", "*", "%")
+	var/static/list/bad_substrings = list(";", "&", "|", "`", "\n", "<", ">", "\"", "*", "%", "$", "\\")
 	for(var/bad in bad_substrings)
 		if(findtext(path, bad))
 			return FALSE

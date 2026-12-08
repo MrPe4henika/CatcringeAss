@@ -18,6 +18,8 @@ SUBSYSTEM_DEF(shuttle)
 
 	var/list/transit_requesters = list()
 	var/list/transit_request_failures = list()
+	/// shuttle_id шаттлов, которые летают почти каждый раунд и получают транзит заранее.
+	var/list/pregenerated_transit_ids = list("arrivals", "supply", "mining", "laborcamp", "emergency")
 
 		//emergency shuttle stuff
 	var/obj/docking_port/mobile/emergency/emergency
@@ -120,6 +122,15 @@ SUBSYSTEM_DEF(shuttle)
 	for(var/s in stationary)
 		var/obj/docking_port/stationary/S = s
 		S.load_roundstart()
+		CHECK_TICK
+	pregenerate_transit_docks()
+
+/// Транзит регулярно летающих шаттлов строится при инициализации: в раунде это один неделимый кусок на 30-70 мс.
+/datum/controller/subsystem/shuttle/proc/pregenerate_transit_docks()
+	for(var/obj/docking_port/mobile/port as anything in mobile)
+		if(QDELETED(port) || port.assigned_transit || !(port.shuttle_id in pregenerated_transit_ids))
+			continue
+		generate_transit_dock(port)
 		CHECK_TICK
 
 /datum/controller/subsystem/shuttle/fire()
@@ -286,7 +297,7 @@ SUBSYSTEM_DEF(shuttle)
 	var/area/A = get_area(user)
 
 	log_shuttle("[key_name(user)] has called the emergency shuttle.")
-	log_game("[key_name(src)] has called the emergency shuttl: [emergency_reason]")
+	log_game("[key_name(user)] has called the emergency shuttle: [emergency_reason]")
 	deadchat_broadcast(" has called the shuttle at [span_name("[A.name]")].", span_name("[user.real_name]"), user, message_type=DEADCHAT_ANNOUNCEMENT)
 	if(call_reason)
 		SSblackbox.record_feedback("text", "shuttle_reason", 1, "[call_reason]")
@@ -439,9 +450,10 @@ SUBSYSTEM_DEF(shuttle)
 		priority_announce("На станции обнаружено особо враждебное присутствие. Отлет отложен на неопределенный срок до разрешения конфликта.", null, 'sound/misc/notice1.ogg', "Priority")
 	if(!emergencyNoEscape && (emergency.mode == SHUTTLE_STRANDED))
 		emergency.mode = SHUTTLE_DOCKED
-		emergency.setTimer(emergencyDockTime)
+		var/boarding_time = EMERGENCY_BOARDING_TIME(emergency)
+		emergency.setTimer(boarding_time)
 		priority_announce("Враждебное присутствие искоренено. \
-			У вас есть три минуты, чтобы взойти на борт шаттла.",
+			Время на посадку: [DisplayTimeText(boarding_time)].",
 			null, "shuttledock", "Priority")
 #endif
 
@@ -588,13 +600,10 @@ SUBSYSTEM_DEF(shuttle)
 	GLOB.lighting_defer_active = FALSE
 
 	// Expand deferred starlight into space turfs, queue for SSlighting Phase -1
-	var/list/starlight_batch = list()
 	for(var/turf/deferred_turf as anything in GLOB.lighting_deferred_starlight)
 		for(var/turf/open/space/space_tile in RANGE_TURFS(1, deferred_turf))
-			starlight_batch |= space_tile
+			space_tile.queue_starlight()
 	GLOB.lighting_deferred_starlight.Cut()
-	if(starlight_batch.len)
-		GLOB.lighting_starlight_queue |= starlight_batch
 
 	// Boost SSlighting processing cap to drain post-transit queues faster
 	SSlighting.temp_cap_boost = 50
@@ -694,10 +703,8 @@ SUBSYSTEM_DEF(shuttle)
 		if(!port || port.z != z)
 			continue
 		var/list/bounds = port.return_coords()
-		var/list/overlap = get_overlap(x0, y0, x1, y1, bounds[1], bounds[2], bounds[3], bounds[4])
-		var/list/xs = overlap[1]
-		var/list/ys = overlap[2]
-		if(xs.len && ys.len)
+		var/list/overlap = get_rect_overlap(x0, y0, x1, y1, bounds[1], bounds[2], bounds[3], bounds[4])
+		if(overlap)
 			.[port] = overlap
 
 /datum/controller/subsystem/shuttle/proc/update_hidden_docking_ports(list/remove_turfs, list/add_turfs)
@@ -1075,7 +1082,7 @@ SUBSYSTEM_DEF(shuttle)
 					to_chat(user, span_warning("Эвакуационный шаттл не в транзите (гиперпространство)."))
 					return
 				var/obj/docking_port/mobile/emergency/eshut = M
-				var/evac_duration = emergencyEscapeTime * eshut.engine_coeff
+				var/evac_duration = EMERGENCY_RETURN_FLIGHT_TIME(eshut)
 				var/datum/shuttle_event/new_event = eshut.add_shuttle_event(event_type)
 				new_event?.start_up_event(evac_duration, TRUE)
 				message_admins("[key_name_admin(usr)] forced hyperspace event [event_type] on the evacuation shuttle.")

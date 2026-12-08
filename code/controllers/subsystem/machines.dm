@@ -3,6 +3,7 @@ SUBSYSTEM_DEF(machines)
 	init_order = INIT_ORDER_MACHINES
 	flags = SS_KEEP_TIMING
 	wait = 2 SECONDS
+	paced = TRUE
 
 	/// Assosciative list of all machines that exist.
 	VAR_PRIVATE/list/machines_by_type = list()
@@ -133,6 +134,9 @@ SUBSYSTEM_DEF(machines)
 /datum/controller/subsystem/machines/stat_entry(msg)
 	msg = "M:[length(all_machines)]|MT:[length(machines_by_type)]|PM:[length(processing)]|SLP:[sleeping_machines]|PN:[length(powernets)]"
 	return ..()
+
+/datum/controller/subsystem/machines/last_task()
+	return "машин в проходе [length(currentrun)] из [length(processing)], спит [sleeping_machines]"
 
 /datum/controller/subsystem/machines/proc/setup_template_powernets(list/cables)
 	var/obj/structure/cable/PC

@@ -106,17 +106,24 @@
 
 	set_new_hud(hud_owner = null)
 
+/atom/movable/screen/proc/clear()
+	invisibility = INVISIBILITY_ABSTRACT
+
+/atom/movable/screen/proc/show()
+	invisibility = 0
+
 /atom/movable/screen/text
 	icon = null
 	icon_state = null
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
-	screen_loc = "CENTER-7,CENTER-7"
+	screen_loc = ui_fullscreen
+	appearance_flags = APPEARANCE_UI | TILE_BOUND
 	maptext_height = 480
 	maptext_width = 480
 
 /atom/movable/screen/swap_hand
 	plane = HUD_PLANE
-	name = "swap hand"
+	name = "Сменить руку"
 	mouse_over_pointer = MOUSE_HAND_POINTER
 
 /atom/movable/screen/swap_hand/Click()
@@ -131,7 +138,7 @@
 	return TRUE
 
 // /atom/movable/screen/skills
-// 	name = "skills"
+// 	name = "Навыки"
 // 	icon = 'icons/mob/screen_midnight.dmi'
 // 	icon_state = "skills"
 // 	screen_loc = ui_skill_menu
@@ -142,14 +149,14 @@
 // 		H.mind.print_levels(H)
 
 /atom/movable/screen/craft
-	name = "crafting menu"
+	name = "Крафт-меню"
 	icon = 'icons/mob/screen_midnight.dmi'
 	icon_state = "craft"
 	screen_loc = ui_crafting
 	mouse_over_pointer = MOUSE_HAND_POINTER
 
 /atom/movable/screen/area_creator
-	name = "create new area"
+	name = "Создать новую зону"
 	icon = 'icons/mob/screen_midnight.dmi'
 	icon_state = "area_edit"
 	screen_loc = ui_building
@@ -165,7 +172,7 @@
 	create_area(usr)
 
 /atom/movable/screen/language_menu
-	name = "language menu"
+	name = "Языковое меню"
 	icon = 'icons/mob/screen_midnight.dmi'
 	icon_state = "talk_wheel"
 	screen_loc = ui_language_menu
@@ -186,6 +193,9 @@
 	plane = HUD_PLANE
 
 /atom/movable/screen/inventory/Click(location, control, params)
+	if((slot_id == ITEM_SLOT_FEET || slot_id == ITEM_SLOT_SOCKS) && hud?.mymob && HAS_TRAIT(hud.mymob, TRAIT_NAGA_ANATOMY))
+		to_chat(usr, span_notice("На опорный хвост нельзя надеть обувь или носки."))
+		return
 	// At this point in client Click() code we have passed the 1/10 sec check and little else
 	// We don't even know if it's a middle click
 
@@ -291,7 +301,7 @@
 	return TRUE
 
 // /atom/movable/screen/close
-// 	name = "close"
+// 	name = "Закрыть"
 // 	plane = ABOVE_HUD_PLANE
 // 	icon_state = "backpack_close"
 
@@ -305,7 +315,7 @@
 // 	return TRUE
 
 /atom/movable/screen/drop
-	name = "drop"
+	name = "Уронить"
 	icon = 'icons/mob/screen_midnight.dmi'
 	icon_state = "act_drop"
 	plane = HUD_PLANE
@@ -316,7 +326,7 @@
 		usr.dropItemToGround(usr.get_active_held_item())
 
 /atom/movable/screen/act_intent
-	name = "intent"
+	name = "Намерение"
 	icon_state = "help"
 	screen_loc = ui_acti
 	mouse_over_pointer = MOUSE_HAND_POINTER
@@ -362,7 +372,7 @@
 	screen_loc = ui_borg_intents
 
 /atom/movable/screen/mov_intent
-	name = "run/walk toggle"
+	name = "Бег/шаг"
 	icon = 'icons/mob/screen_midnight.dmi'
 	icon_state = "running"
 	mouse_over_pointer = MOUSE_HAND_POINTER
@@ -391,7 +401,7 @@
 	user.toggle_move_intent(user)
 
 /atom/movable/screen/pull
-	name = "stop pulling"
+	name = "Прекратить тащить"
 	icon = 'icons/mob/screen_midnight.dmi'
 	icon_state = "pull"
 	base_icon_state = "pull"
@@ -407,7 +417,7 @@
 	return ..()
 
 /atom/movable/screen/resist
-	name = "resist"
+	name = "Сопротивляться"
 	icon = 'icons/mob/screen_midnight.dmi'
 	icon_state = "act_resist"
 	mouse_over_pointer = MOUSE_HAND_POINTER
@@ -418,7 +428,7 @@
 		L.resist()
 
 /atom/movable/screen/rest
-	name = "rest"
+	name = "Лечь"
 	icon = 'icons/mob/screen_midnight.dmi'
 	icon_state = "act_rest"
 	base_icon_state = "act_rest"
@@ -437,7 +447,7 @@
 	return ..()
 
 /atom/movable/screen/throw_catch
-	name = "throw/catch"
+	name = "Кинуть/поймать"
 	icon = 'icons/mob/screen_midnight.dmi'
 	icon_state = "act_throw_off"
 	mouse_over_pointer = MOUSE_HAND_POINTER
@@ -452,7 +462,7 @@
 			S.toggle_throw_mode()
 
 /atom/movable/screen/zone_sel
-	name = "damage zone"
+	name = "Выбор зоны повреждения"
 	icon_state = "zone_sel"
 	screen_loc = ui_zonesel
 	mouse_over_pointer = MOUSE_HAND_POINTER
@@ -463,6 +473,23 @@
 /atom/movable/screen/zone_sel/Destroy()
 	QDEL_LIST_ASSOC_VAL(hover_overlays_cache)
 	return ..()
+
+/atom/movable/screen/zone_sel/set_new_hud(datum/hud/hud_owner)
+	var/mob/previous_owner = get_mob()
+	if(previous_owner)
+		previous_owner.unregister_mousewheel_handler(src)
+	. = ..()
+	if(iscarbon(hud_owner?.mymob))
+		hud_owner.mymob.register_mousewheel_handler(src, PROC_REF(on_mousewheel))
+
+/atom/movable/screen/zone_sel/proc/on_mousewheel(mob/user, atom/target, delta_x, delta_y, list/modifiers)
+	if(!delta_y || user != get_mob() || user.hud_used?.zone_select != src)
+		return FALSE
+	var/static/list/zones = BODY_ZONE_LIST_ALL
+	if(!(user.zone_selected in zones))
+		return FALSE
+	var/next_zone = delta_y < 0 ? next_list_item(user.zone_selected, zones) : previous_list_item(user.zone_selected, zones)
+	return set_selected_zone(next_zone, user)
 
 /atom/movable/screen/zone_sel/Click(location, control,params)
 	if(isobserver(usr))
@@ -500,6 +527,7 @@
 		overlay_object = new
 		overlay_object.icon_state = "[choice]"
 		hover_overlays_cache[choice] = overlay_object
+	overlay_object.icon = overlay_icon
 	vis_contents += overlay_object
 
 /obj/effect/overlay/zone_sel
@@ -584,17 +612,21 @@
 	plane = FULLSCREEN_PLANE
 
 /atom/movable/screen/damageoverlay
-	icon = 'icons/mob/screen_full.dmi'
+	// Свой лист screen_full.dmi повторял 33 стейта из fullscreen_15x15.dmi слово в слово,
+	// а тип никто не создаёт (screenoverlays не заполняется нигде), так что второй копии
+	// хватило бы только на то, чтобы однажды уехать клиенту целиком.
+	icon = 'icons/screen/fullscreen_15x15.dmi'
 	icon_state = "oxydamageoverlay0"
 	name = "dmg"
 	blend_mode = BLEND_MULTIPLY
-	screen_loc = "CENTER-7,CENTER-7"
+	screen_loc = ui_fullscreen
+	appearance_flags = APPEARANCE_UI | TILE_BOUND
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 	layer = UI_DAMAGE_LAYER
 	plane = FULLSCREEN_PLANE
 
 /atom/movable/screen/healths
-	name = "health"
+	name = "Здоровье"
 	icon_state = "health0"
 	screen_loc = ui_health
 
@@ -607,23 +639,23 @@
 	screen_loc = ui_borg_health
 
 /atom/movable/screen/healths/blob
-	name = "blob health"
+	name = "Здоровье (Блоб)"
 	icon_state = "block"
 	screen_loc = ui_internal
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 
 /atom/movable/screen/healths/blob/naut
-	name = "health"
+	name = "Здоровье"
 	icon = 'icons/mob/blob.dmi'
 	icon_state = "nauthealth"
 
 /atom/movable/screen/healths/blob/naut/core
-	name = "overmind health"
+	name = "Здоровье (Сверхразум)"
 	screen_loc = ui_health
 	icon_state = "corehealth"
 
 /atom/movable/screen/healths/guardian
-	name = "summoner health"
+	name = "Здоровье (Призыватель)"
 	icon = 'icons/mob/guardian.dmi'
 	icon_state = "base"
 	screen_loc = ui_health
@@ -641,7 +673,7 @@
 	screen_loc = ui_internal
 
 /atom/movable/screen/healths/revenant
-	name = "essence"
+	name = "Эссенция"
 	icon = 'icons/mob/actions.dmi'
 	icon_state = "bg_revenant"
 	screen_loc = ui_health
@@ -659,8 +691,10 @@
 	screen_loc = ui_health
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 
+///////////////////////////////////////////////////
+
 /atom/movable/screen/healthdoll
-	name = "health doll"
+	name = "Кукла здоровья"
 	screen_loc = ui_healthdoll
 	mouse_over_pointer = MOUSE_HAND_POINTER
 	/// Last state the overlays were drawn for, see /mob/living/carbon/human/proc/get_healthdoll_cache_key.
@@ -677,14 +711,55 @@
 	screen_loc = ui_living_healthdoll
 	var/filtered = FALSE //so we don't repeatedly create the mask of the mob every update
 
+/atom/movable/screen/healthdoll/Click(location, control, params)
+	if(hud?.mymob)
+		return hud.mymob.Click(arglist(args))
+
+/atom/movable/screen/healthdoll/examine(mob/user)
+	if(hud?.mymob)
+		return hud.mymob.examine(arglist(args))
+
+/atom/movable/screen/healthdoll/examine_more(mob/user)
+	if(hud?.mymob)
+		return hud.mymob.examine_more(arglist(args))
+
+/atom/movable/screen/healthdoll/MouseEntered(location, control, params)
+	if(hud?.mymob)
+		return hud.mymob.MouseEntered(arglist(args))
+
+/atom/movable/screen/healthdoll/MouseExited(location, control, params)
+	if(hud?.mymob)
+		return hud.mymob.MouseExited(arglist(args))
+
+/atom/movable/screen/healthdoll/MouseDown(location, control, params)
+	if(hud?.mymob)
+		return hud.mymob.MouseDown(arglist(args))
+
+/atom/movable/screen/healthdoll/MouseUp(location, control, params)
+	if(hud?.mymob)
+		return hud.mymob.MouseUp(arglist(args))
+
+/atom/movable/screen/healthdoll/MouseDrag(over_object, src_location, over_location, src_control, over_control, params)
+	if(hud?.mymob)
+		return hud.mymob.MouseDrag(arglist(args))
+
+///////////////////////////////////////////////////
+
 /atom/movable/screen/mood
-	name = "mood"
+	name = "Настроение"
 	icon_state = "mood5"
 	screen_loc = ui_mood
 	mouse_over_pointer = MOUSE_HAND_POINTER
 
 /atom/movable/screen/mood/attack_tk()
 	return
+
+// Mousedrop won't work, behavior is usually defined on the thing that MouseDrag started on
+/atom/movable/screen/sanity
+	name = "Рассудок"
+	icon = 'modular_sand/icons/mob/sanity.dmi'
+	icon_state = "sanity3"
+	screen_loc = ui_mood
 
 /atom/movable/screen/splash
 	icon = 'icons/blank_title.png'
@@ -706,13 +781,11 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen/splash)
 	if(!visible)
 		alpha = 0
 
-	if(!use_previous_title)
-		if(SStitle.icon)
-			icon = SStitle.icon
-	else
-		if(!SStitle.previous_icon)
-			return INITIALIZE_HINT_QDEL
-		icon = SStitle.previous_icon
+	var/splash_icon = title_splash_icon(use_previous_title)
+	if(use_previous_title && !splash_icon)
+		return INITIALIZE_HINT_QDEL
+	if(splash_icon)
+		icon = splash_icon
 
 	holder.screen += src
 
@@ -779,15 +852,32 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen/splash)
 	mouse_over_pointer = MOUSE_HAND_POINTER
 
 /atom/movable/screen/floor_changer/Click(location, control, params)
+	var/mob/user = get_mob()
+	if(!user || usr != user)
+		return
+	var/direction = clicked_direction(params)
+	pressed(direction)
+	user.move_vertically(direction)
+
+/// Верхняя половина кнопки ведёт вверх, нижняя вниз.
+/atom/movable/screen/floor_changer/proc/clicked_direction(params)
 	var/list/modifiers = params2list(params)
-	var/mouse_y = text2num(LAZYACCESS(modifiers, "icon-y"))
+	return text2num(LAZYACCESS(modifiers, ICON_Y)) > world.icon_size / 2 ? UP : DOWN
+
+/atom/movable/screen/floor_changer/proc/pressed(direction)
+	return
+
+/atom/movable/screen/floor_changer/ghost
+	icon = 'icons/mob/screen_ghost.dmi'
+
+/atom/movable/screen/floor_changer/ghost/Click(location, control, params)
 	var/mob/dead/observer/ghost = usr
 	if(!isobserver(ghost))
 		return
 	var/turf/current = get_turf(ghost)
 	if(!current)
 		return
-	var/target_z = (mouse_y > 16) ? current.z + 1 : current.z - 1
+	var/target_z = (clicked_direction(params) == UP) ? current.z + 1 : current.z - 1
 	if(target_z < 1 || target_z > world.maxz)
 		return
 	var/turf/target = locate(current.x, current.y, target_z)
@@ -795,6 +885,196 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen/splash)
 		return
 	ghost.forceMove(target)
 
-/atom/movable/screen/floor_changer/ghost
-	icon = 'icons/mob/screen_ghost.dmi'
+/atom/movable/screen/hunger
+	name = "Голод"
+	icon = 'modular_sand/icons/hud/screen_gen.dmi'
+	icon_state = "nutrition0"
+	screen_loc = ui_hunger_thirst
 
+/atom/movable/screen/thirst
+	name = "Жажда"
+	icon = 'modular_sand/icons/hud/screen_gen.dmi'
+	icon_state = "hydration0"
+	screen_loc = ui_hunger_thirst
+
+/// "Голод" для синтетов
+/atom/movable/screen/hunger/robotic
+	name = "Заряд"
+	icon_state = "charge0"
+	mouse_over_pointer = MOUSE_HAND_POINTER
+
+/atom/movable/screen/hunger/robotic/Click(location, control, params)
+	. = ..()
+	if(!ishuman(usr))
+		return
+	var/mob/living/carbon/human/H = usr
+	var/obj/item/stock_parts/cell/cell = H.synth_battery
+	var/info_text = ""
+	info_text += span_info("<div align=center><b>Диагностика энергосистем</b></div>")
+	info_text += "<hr>"
+	if(cell)
+		var/charge_percent = round(cell.percent(), 1)
+		var/charge_status
+		switch(charge_percent)
+			if(0 to 20)
+				charge_status = span_danger("низкий")
+			if(20 to 60)
+				charge_status = span_notice("средний")
+			else
+				charge_status = span_green("высокий")
+		info_text += "<div style='margin-top:6px'>Батарея: <b>[capitalize(cell.name)]</b>.</div>"
+		info_text += "<div style='margin-top:6px'>Уровень заряда: <b>[charge_percent]%</b> ([charge_status]).</div>"
+		info_text += "<div style='margin-top:6px'>Доступно энергии: <b>[round(cell.charge, 1)]</b> из [cell.maxcharge] GQ.</div>"
+		info_text += "<div style='margin-top:6px'>[charge_percent <= 20 ? "Работает энергосберегающий режим. Ожидается торможение физических узлов" : "Система питания в норме"].</div>"
+	else
+		info_text += "<div style='margin-top:6px'><b>Батарея не установлена.</b></div>"
+	to_chat(H, examine_block(info_text))
+/////////////////////////////////////////
+
+/atom/movable/screen/devil
+	invisibility = INVISIBILITY_ABSTRACT
+
+/atom/movable/screen/devil/soul_counter
+	icon = 'icons/mob/screen_gen.dmi'
+	name = "Душ во владении"
+	icon_state = "Devil-6"
+	screen_loc = ui_devilsouldisplay
+
+/atom/movable/screen/devil/soul_counter/proc/update_counter(souls = 0)
+	invisibility = 0
+	maptext = MAPTEXT("<div align='center' valign='middle' style='position:relative; top:0px; left:6px'><font color='#FF0000'>[souls]</font></div>")
+	switch(souls)
+		if(0,null)
+			icon_state = "Devil-1"
+		if(1,2)
+			icon_state = "Devil-2"
+		if(3 to 5)
+			icon_state = "Devil-3"
+		if(6 to 8)
+			icon_state = "Devil-4"
+		if(9 to INFINITY)
+			icon_state = "Devil-5"
+		else
+			icon_state = "Devil-6"
+
+/atom/movable/screen/ling
+	invisibility = INVISIBILITY_ABSTRACT
+
+/atom/movable/screen/ling/sting
+	name = "Текущее жало"
+	screen_loc = ui_lingstingdisplay
+	mouse_over_pointer = MOUSE_HAND_POINTER
+
+/atom/movable/screen/ling/sting/Click()
+	if(isobserver(usr))
+		return
+	var/mob/living/carbon/U = usr
+	U.unset_sting()
+
+/atom/movable/screen/ling/chems
+	name = "Запас химикатов"
+	icon_state = "power_display"
+	screen_loc = ui_lingchemdisplay
+
+/////////////////////////////////////////
+
+/atom/movable/screen/synth
+	invisibility = INVISIBILITY_ABSTRACT
+
+/atom/movable/screen/synth/proc/update_counter(mob/living/carbon/human/owner)
+	invisibility = 0
+
+/atom/movable/screen/synth/coolant_counter
+	icon = 'icons/mob/screen_synth.dmi'
+	name = "Система гидравлической жидкости" // BLUEMOON EDIT - написал "гидравлическая жидкость"
+	icon_state = "coolant-3-1"
+	screen_loc = ui_coolant_display
+	mouse_over_pointer = MOUSE_HAND_POINTER
+	var/jammed = 0
+
+/atom/movable/screen/synth/coolant_counter/Click(location, control, params)
+	. = ..()
+	show_stats()
+
+/atom/movable/screen/synth/coolant_counter/update_counter(mob/living/carbon/owner)
+	..()
+	var/valuecolor = "#ff2525"
+	if(owner.stat == DEAD)
+		maptext = MAPTEXT("<div align='center' valign='middle' style='position:relative; top:0px; left:6px'><font color='[valuecolor]'>ERR-0F</font></div>")
+		icon_state = "coolant-3-1"
+		return
+	var/coolant_efficiency
+	var/coolant
+	if(!jammed)
+		coolant_efficiency = owner.get_cooling_efficiency()
+		coolant = owner.blood_volume
+	else
+		coolant_efficiency = rand(1, 15) / 10
+		coolant = rand(1, 600)
+		jammed--
+	if(coolant > BLOOD_VOLUME_SAFE * owner.blood_ratio)	//I unfortunately have to use this else-if stack because switch doesn't support variables.
+		valuecolor =  "#4bbd34"
+	else if(coolant > BLOOD_VOLUME_OKAY * owner.blood_ratio)
+		valuecolor = "#dabb0d"
+	else if(coolant > BLOOD_VOLUME_BAD * owner.blood_ratio)
+		valuecolor =  "#dd8109"
+	else if(coolant > BLOOD_VOLUME_SURVIVE * owner.blood_ratio)
+		valuecolor = "#e7520d"
+	maptext = MAPTEXT("<div align='center' valign='middle' style='position:relative; top:0px; left:0px'><font color='[valuecolor]'>[round((coolant / (BLOOD_VOLUME_NORMAL * owner.blood_ratio)) * 100, 1)]</font></div>")
+	maptext_x = -2
+
+	var/efficiency_suffix
+	var/state_suffix
+	switch(coolant_efficiency)
+		if(-INFINITY to 0.4)
+			efficiency_suffix = "1"
+		if(0.4 to 0.75)
+			efficiency_suffix = "2"
+		if(0.75 to 0.95)
+			efficiency_suffix = "3"
+		if(0.95 to 1.3)
+			efficiency_suffix = "4"
+		else
+			efficiency_suffix = "5"
+	var/obj/item/organ/lungs/ipc/L = owner.getorganslot(ORGAN_SLOT_LUNGS)
+	if(istype(L) && L.is_cooling)
+		state_suffix = "2"
+	else
+		state_suffix = "1"
+	icon_state = "coolant-[efficiency_suffix]-[state_suffix]"
+
+/atom/movable/screen/synth/coolant_counter/proc/show_stats(mob/user)
+	var/mob/living/carbon/human/owner = hud.mymob
+	if(owner.stat == DEAD)
+		return
+	var/coolant
+	var/total_efficiency
+	var/environ_efficiency
+	var/suitlink_efficiency
+	if(!jammed)
+		coolant = owner.blood_volume
+		total_efficiency = owner.get_cooling_efficiency()
+		environ_efficiency = owner.get_environment_cooling_efficiency()
+		suitlink_efficiency = owner.check_suitlinking() // BLUEMOON TODO REDO - suitlink больше нет у синтетиков
+	else
+		coolant = rand(1, 600)
+		total_efficiency = rand(1, 15) / 10
+		environ_efficiency = rand(1, 20) / 10
+	if(isliving(usr))
+		var/mob/living/L = usr
+		var/info_text = ""
+		info_text += span_info("<div align=center><b>Диагностика систем охлаждения</b></div>")
+		info_text += "<hr>"
+		info_text += "<div style='margin-top:6px'>Кол-во гидравлической жидкости: [span_notice("[coolant]u")], <b>[round(coolant / (BLOOD_VOLUME_NORMAL * owner.blood_ratio) * 100, 0.1)]%</b>.</div>"
+		info_text += "<div style='margin-top:6px'>Эффективность охлаждения: <b>[round(total_efficiency * 100, 0.1)]%</b>.</div>"
+		info_text += "<div style='margin-top:6px'>[suitlink_efficiency ? "<font color='green'>Обнаружен активный suit-линк</font>, \
+		обеспечивающий <font color='green'>[suitlink_efficiency * 100]%</font> охладительной эффективности." : \
+		"Охладительная мощность атмосферы: <b>[round(environ_efficiency * 100, 0.1)]%</b>."]</div>"
+		to_chat(L, examine_block(info_text))
+
+/atom/movable/screen/synth/coolant_counter/proc/jam(amount, cap = 20)
+	if(jammed > cap)	//Preserve previous more impactful event.
+		return
+	jammed = min(jammed + amount, cap)
+
+/////////////////////////////////////////

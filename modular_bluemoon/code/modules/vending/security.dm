@@ -8,6 +8,8 @@
 	light_mask = "sec-light-mask"
 	req_access = list(ACCESS_SECURITY)
 	products = list(
+		/obj/item/mod/module/pepper_shoulders = 3,
+		/obj/item/mod/module/shove_blocker = 3,
 		/obj/item/restraints/handcuffs = 6,
 		/obj/item/restraints/handcuffs/kinky = 6,
 		/obj/item/restraints/handcuffs/cable/zipties = 6,
@@ -19,7 +21,6 @@
 		/obj/item/restraints/legcuffs/bola/energy = 12,
 		/obj/item/evidencebag = 20,
 		/obj/item/secbat = 5,
-		/obj/item/fee_terminal = 10,
 		/obj/item/ammo_box/magazine/e45/taser = 10,
 		/obj/item/device/hailer = 10,
 		/obj/item/clothing/suit/armor/vest/peacekeeper = 5,
@@ -33,6 +34,8 @@
 		/obj/item/armorkit/security = 5,
 		/obj/item/armorkit/security/helmet = 5,
 		/obj/item/storage/box/forensic_cards = 1,
+		/obj/item/storage/belt/cowboy_holster = 5,
+		/obj/item/ammo_box/cal41 = 10,
 	)
 	contraband = list(
 		/obj/item/clothing/glasses/sunglasses = 2,

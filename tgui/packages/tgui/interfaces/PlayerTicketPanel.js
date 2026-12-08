@@ -13,6 +13,7 @@ import {
   Tabs,
 } from '../components';
 import { Window } from '../layouts';
+import { sanitizeTicketHtml } from '../sanitize';
 
 const STATE_COLORS = {
   1: '#f87171',
@@ -33,9 +34,10 @@ export const PlayerTicketPanel = (props) => {
     ticket = null,
     has_mentor_ticket = false,
     mentor_ticket = null,
+    initial_tab = 'admin',
   } = data;
 
-  const [tab, setTab] = useState(1);
+  const [tab, setTab] = useState(initial_tab === 'mentor' ? 2 : 1);
 
   return (
     <Window
@@ -115,8 +117,6 @@ const NewTicketPanel = (props) => {
           </Box>
           <Input
             fluid
-            multiline
-            rows={6}
             placeholder={
               isAdmin
                 ? 'Опишите проблему...'
@@ -282,7 +282,7 @@ const TicketChatPanel = (props) => {
                 borderRadius: '3px',
                 wordBreak: 'break-word',
               }}
-              dangerouslySetInnerHTML={{ __html: msg }}
+              dangerouslySetInnerHTML={{ __html: sanitizeTicketHtml(msg) }}
             />
           ))}
           <AutoScrollToBottom triggerKey={(ticket.interactions || []).length} />

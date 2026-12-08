@@ -25,7 +25,7 @@
 /mob/add_context(atom/source, list/context, obj/item/held_item, mob/living/user)
 	. = ..()
 	if(user.GetComponent(/datum/component/interaction_menu_granter))
-		LAZYSET(context[SCREENTIP_CONTEXT_CTRL_SHIFT_LMB], INTENT_ANY, "Interact with")
+		LAZYSET(context[SCREENTIP_CONTEXT_CTRL_SHIFT_LMB], INTENT_ANY, "Взаимодействовать")
 		return CONTEXTUAL_SCREENTIP_SET
 
 ///Adjust the thirst of a mob
@@ -113,7 +113,7 @@
 
 /mob/proc/can_use_mechfab_topic(obj/machinery/mecha_part_fabricator/machine_target, action)
 	// Basic actions that are always permitted
-	if(action == "sync_rnd")
+	if((machine_target.obj_flags & EMAGGED) || action == "sync_rnd")
 		return TRUE
 
 	// Define user's access type

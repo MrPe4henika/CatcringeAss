@@ -9,6 +9,27 @@
 /datum/supply_pack/misc
 	group = "Miscellaneous Supplies"
 
+/datum/supply_pack/misc/modsuit
+	name = "Стандартный MOD"
+	desc = "Один стандартный MOD с батареей и установленными штатными модулями."
+	cost = 2500
+	contains = list(/obj/item/mod/control/pre_equipped/standard)
+	crate_name = "стандартный MOD"
+
+/datum/supply_pack/misc/mod_mirage
+	name = "MOD-диспенсер гранат Mirage"
+	desc = "Один MOD-модуль, создающий гранаты с голографическими копиями владельца."
+	cost = 5000
+	contains = list(/obj/item/mod/module/dispenser/mirage)
+	crate_name = "MOD-диспенсер гранат Mirage"
+
+/datum/supply_pack/misc/mod_jaeger_sprint
+	name = "MOD-модуль Jaeger Sprint"
+	desc = "Один модуль ускорения сервоприводов MOD-костюма."
+	cost = 15000
+	contains = list(/obj/item/mod/module/jaeger_sprint)
+	crate_name = "MOD-модуль Jaeger Sprint"
+
 //////////////////////////////////////////////////////////////////////////////
 //////////////////// Paperwork and Writing Supplies //////////////////////////
 //////////////////////////////////////////////////////////////////////////////
@@ -316,6 +337,13 @@
 	cost = 10000
 	contains = list(/obj/machinery/jukebox)
 	crate_name = "Jukebox"
+
+/datum/supply_pack/misc/snow_machine
+	name = "Snow Machine"
+	desc = "Просто добавь воды - и у тебя тоже будет собственная зимняя сказка! Колядники не входят в комплект."
+	cost = 5000
+	contains = list(/obj/machinery/snow_machine)
+	crate_name = "snow machine crate"
 
 /datum/supply_pack/misc/moniq // BLUEMOON FINK ADD
 	name = "Jukebox (Muz-TV)"

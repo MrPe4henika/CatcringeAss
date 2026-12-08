@@ -548,8 +548,10 @@
 	revert_syndicate_nuke_pinpointers_disk()
 
 /obj/machinery/nuclearbomb/proc/really_actually_explode(off_station)
+	// Cinematic спит, а его колбек удаляет бомбу: этажи берутся до него.
+	var/list/doomed_levels = SSmapping.get_connected_levels(get_turf(src))
 	Cinematic(get_cinematic_type(off_station),world,CALLBACK(SSticker, TYPE_PROC_REF(/datum/controller/subsystem/ticker, station_explosion_detonation),src))
-	INVOKE_ASYNC(GLOBAL_PROC, GLOBAL_PROC_REF(KillEveryoneOnZLevel), z)
+	INVOKE_ASYNC(GLOBAL_PROC, GLOBAL_PROC_REF(KillEveryoneOnZLevels), doomed_levels)
 
 /obj/machinery/nuclearbomb/proc/get_cinematic_type(off_station)
 	if(off_station < 2)
@@ -617,17 +619,19 @@
 	var/datum/effect_system/foam_spread/foam = new
 	foam.set_up(200, get_turf(src), R)
 	foam.start()
+	qdel(R)
 	disarm()
 
 /obj/machinery/nuclearbomb/beer/really_actually_explode()
 	disarm()
 
-/proc/KillEveryoneOnZLevel(z)
-	if(!z)
-		return
-	for(var/mob/M in GLOB.mob_list)
-		if(M.stat != DEAD && M.z == z)
-			M.gib()
+/proc/KillEveryoneOnZLevels(list/z_levels)
+	for(var/mob/victim as anything in GLOB.mob_list)
+		if(victim.stat == DEAD)
+			continue
+		var/turf/victim_turf = get_turf(victim)
+		if(victim_turf && (victim_turf.z in z_levels))
+			victim.gib()
 
 /*
 This is here to make the tiles around the station mininuke change when it's armed.
@@ -662,19 +666,21 @@ This is here to make the tiles around the station mininuke change when it's arme
 	drop_sound = 'sound/items/handling/disk_drop.ogg'
 	pickup_sound = 'sound/items/handling/disk_pickup.ogg'
 
+#define NUKE_DISK_OPERATIVE_WEIGHT_INTERVAL (2 MINUTES)
+
 /obj/item/disk/nuclear
 	name = "nuclear authentication disk"
 	desc = "Better keep this safe."
 	icon_state = "nucleardisk"
 	persistence_replacement = /obj/item/disk/nuclear/fake
 	max_integrity = 250
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 30, BIO = 0, RAD = 0, FIRE = 100, ACID = 100)
+	armor_type = /datum/armor/bomb30_fire100_acid100
 	resistance_flags = INDESTRUCTIBLE | LAVA_PROOF | FIRE_PROOF | ACID_PROOF
 	var/fake = FALSE
 	var/stationloving = TRUE
 	var/turf/lastlocation
-	var/last_disk_move
 	var/process_tick = 0
+	var/next_operative_weight_at
 
 /obj/item/disk/nuclear/Initialize(mapload)
 	. = ..()
@@ -682,7 +688,8 @@ This is here to make the tiles around the station mininuke change when it's arme
 
 	if(!fake)
 		GLOB.poi_list |= src
-		last_disk_move = world.time
+		lastlocation = get_turf(src)
+		next_operative_weight_at = world.time + NUKE_DISK_OPERATIVE_WEIGHT_INTERVAL
 		START_PROCESSING(SSobj, src)
 
 /obj/item/disk/nuclear/ComponentInitialize()
@@ -696,37 +703,63 @@ This is here to make the tiles around the station mininuke change when it's arme
 		STOP_PROCESSING(SSobj, src)
 		CRASH("A fake nuke disk tried to call process(). Who the fuck and how the fuck")
 	var/turf/newturf = get_turf(src)
+	var/current_time = world.time
 
-	if(newturf && lastlocation == newturf)
+	if(newturf != lastlocation)
+		lastlocation = newturf
+		next_operative_weight_at = current_time + NUKE_DISK_OPERATIVE_WEIGHT_INTERVAL
+		reset_operative_weights(newturf)
+		return
+	if(!newturf)
+		return
 
-	// How comfy is disky?
+	if(current_time >= next_operative_weight_at)
+		grow_operative_weights(newturf)
+		next_operative_weight_at = current_time + NUKE_DISK_OPERATIVE_WEIGHT_INTERVAL
+
+	if(!(process_tick % 30))
+		// Кровать и одеяло нужны только для сообщения о спящем диске.
 		var/disk_comfort_level = 0
-
-		// Checking for items that make disky comfy
 		for(var/obj/comfort_item in loc)
 			if(istype(comfort_item, /obj/item/bedsheet) || istype(comfort_item, /obj/structure/bed))
 				disk_comfort_level++
+		if(disk_comfort_level >= 2)
+			visible_message(span_notice("[src] крепко спит."))
 
-		if(disk_comfort_level >= 2) //Sleep tight, disky.
-			if(!(process_tick % 30))
-				visible_message("<span class='notice'>[src] sleeps soundly. Sleep tight, disky.</span>")
-		if(last_disk_move < world.time - 5000 && prob((world.time - 5000 - last_disk_move)*0.0001 / max(disk_comfort_level,1)))
-			var/datum/round_event_control/operative/loneop = locate(/datum/round_event_control/operative) in SSdirector.event_controls()
-			if(istype(loneop) && loneop.occurrences < loneop.max_occurrences)
-				loneop.weight += 1
-				if(loneop.weight % 5 == 0 && SSticker.totalPlayers > 1 && (CONFIG_GET(flag/admin_disk_inactive_msg))) //players count now
-					message_admins("[src] is stationary in [ADMIN_VERBOSEJMP(newturf)]. The weight of Lone Operative is now [loneop.weight].")
-				log_game("[src] is stationary for too long in [loc_name(newturf)], and has increased the weight of the Lone Operative event to [loneop.weight].")
+#undef NUKE_DISK_OPERATIVE_WEIGHT_INTERVAL
 
-	else
-		lastlocation = newturf
-		last_disk_move = world.time
-		var/datum/round_event_control/operative/loneop = locate(/datum/round_event_control/operative) in SSdirector.event_controls()
-		if(istype(loneop) && loneop.occurrences < loneop.max_occurrences && prob(loneop.weight))
-			loneop.weight = max(loneop.weight - 1, 0)
-			if(loneop.weight % 5 == 0 && SSticker.totalPlayers > 1)
-				message_admins("[src] is on the move (currently in [ADMIN_VERBOSEJMP(newturf)]). The weight of Lone Operative is now [loneop.weight].")
-			log_game("[src] being on the move has reduced the weight of the Lone Operative event to [loneop.weight].")
+// Вес растёт только у события текущего режима: боевого одиночки или защитника диска.
+/obj/item/disk/nuclear/proc/operative_controls()
+	var/list/controls = list()
+	for(var/datum/round_event_control/operative/control in SSdirector.actions)
+		if(control.required_round_type && !(GLOB.round_type in control.required_round_type))
+			continue
+		controls += control
+	return controls
+
+/// +1 к весу оперативных событий, пока диск лежит. Стартовый вес обоих контролов нулевой,
+/// поэтому неподвижность диска остаётся единственной причиной оперативника в раунде.
+/obj/item/disk/nuclear/proc/grow_operative_weights(turf/where)
+	for(var/datum/round_event_control/operative/control as anything in operative_controls())
+		if(control.occurrences >= control.max_occurrences)
+			continue
+		control.weight += 1
+		// Пишем в лог каждую десятую прибавку веса, чтобы не засорять его.
+		if(control.weight % 10)
+			continue
+		log_game("[src] is stationary for too long in [loc_name(where)], and has increased the weight of the [control.name] event to [control.weight].")
+		// В админ-чат рост веса идёт только если админ сам включил флаг: лежащий диск -
+		// обычно скучная рутина, а не повод для сообщений.
+		if(SSticker.totalPlayers > 1 && CONFIG_GET(flag/admin_disk_inactive_msg))
+			message_admins("[src] is stationary in [ADMIN_VERBOSEJMP(where)]. The weight of [control.name] is now [control.weight].")
+
+// Смена клетки обнуляет накопленный вес и у событий, недоступных в текущем режиме.
+/obj/item/disk/nuclear/proc/reset_operative_weights(turf/where)
+	for(var/datum/round_event_control/operative/control in SSdirector.actions)
+		if(control.weight <= 0)
+			continue
+		control.weight = 0
+		log_game("Ядерный диск переместился ([loc_name(where)]). Вес события [control.name] сброшен до нуля.")
 
 /obj/item/disk/nuclear/examine(mob/user)
 	. = ..()
@@ -735,7 +768,8 @@ This is here to make the tiles around the station mininuke change when it's arme
 
 /obj/item/disk/nuclear/examine_more(mob/user)
 	. = ..()
-	if(HAS_TRAIT(user?.mind, TRAIT_DISK_VERIFIER))
+	var/datum/mind/viewer_mind = user?.mind
+	if(viewer_mind && HAS_TRAIT(viewer_mind, TRAIT_DISK_VERIFIER))
 		. += span_notice("The serial numbers on [src] are [fake ? "in" : ""]correct.")
 	else
 		. += span_notice("It has a serial number on it, but it doesn't mean anything to you.")
@@ -772,7 +806,7 @@ This is here to make the tiles around the station mininuke change when it's arme
 
 /obj/item/disk/nuclear/suicide_act(mob/user)
 	user.visible_message("<span class='suicide'>[user] is going delta! It looks like [user.p_theyre()] trying to commit suicide!</span>")
-	playsound(src, 'sound/machines/alarm.ogg', 50, -1, TRUE)
+	playsound(src, 'sound/machines/alarm.ogg', 80, -1, FALSE)
 	for(var/i in 1 to 100)
 		addtimer(CALLBACK(user, TYPE_PROC_REF(/atom, add_atom_colour), (i % 2)? "#00FF00" : "#FF0000", ADMIN_COLOUR_PRIORITY), i)
 	addtimer(CALLBACK(src, PROC_REF(manual_suicide), user), 101)
@@ -781,8 +815,7 @@ This is here to make the tiles around the station mininuke change when it's arme
 /obj/item/disk/nuclear/proc/manual_suicide(mob/living/user)
 	user.remove_atom_colour(ADMIN_COLOUR_PRIORITY)
 	user.visible_message("<span class='suicide'>[user] is destroyed by the nuclear blast!</span>")
-	user.adjustOxyLoss(200)
-	user.death(0)
+	user.gib(TRUE, drop_items = TRUE)
 
 /obj/item/disk/nuclear/fake
 	fake = TRUE
@@ -791,8 +824,8 @@ This is here to make the tiles around the station mininuke change when it's arme
 	name = "cheap plastic imitation of the nuclear authentication disk"
 	desc = "How anyone could mistake this for the real thing is beyond you."
 	stationloving = FALSE
-	resistance_flags = NONE
-	armor = null
+	resistance_flags = FLAMMABLE
+	armor_type = /datum/armor/none
 
 /obj/item/disk/nuclear/fake/obvious/mail
 	name = "nuclearning auth disk"

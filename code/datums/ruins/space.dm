@@ -283,14 +283,14 @@
 
 /datum/map_template/ruin/space/djstation
 	id = "djstation"
-	suffix = "djstation.dmm"
+	suffix = "DJstation.dmm"
 	name = "DJ Station"
 	description = "Until very recently this pirate radio station was used to harangue local space stations over a variety of perceived \"ethics violations\". \
 	It seems like someone finally got sick of it, but the equipment still works."
 
 /datum/map_template/ruin/space/thederelict
 	id = "thederelict"
-	suffix = "thederelict.dmm"
+	suffix = "TheDerelict.dmm"
 	name = "Kosmicheskaya Stantsiya 13"
 	description = "The true fate of Kosmicheskaya Stantsiya 13 is an open question to this day. Most corporations deny its existence, for fear of questioning on what became of its crew."
 
@@ -322,16 +322,6 @@
 	name = "Crashed UFO"
 	description = "Turns out even high-tech ships of abductors happen to crash into stray asteroids. \
 	Who knows what secrets might be unearthed from the wreckage?"
-
-/datum/map_template/ruin/space/listeningstation
-	id = "listeningstation"
-	suffix = "listeningstation.dmm"
-	name = "Syndicate Listening Station"
-	description = "Listening stations form the backbone of the syndicate's information gathering operations. \
-	Assignment to these stations is dreaded by most agents, as it entails long and lonely shifts listening to nearby stations chatter incessently about the most meaningless things."
-	allow_duplicates = FALSE
-	always_place = TRUE
-
 
 /datum/map_template/ruin/space/oldAIsat
 	id = "oldAIsat"
@@ -494,12 +484,6 @@
 	suffix = "spacehive.dmm"
 	name = "Space Hive"
 	description = "A hydroponics experiment gone horribly, horribly wrong!"
-
-/datum/map_template/ruin/space/swarmerstation
-	id = "swarmerstation13"
-	suffix = "swarmerstation13.dmm"
-	name = "Swarmer Station"
-	description = "Shat is left of a syndicate radio station, after swarmers infiltrated it."
 
 /datum/map_template/ruin/space/refference
 	id = "refference"

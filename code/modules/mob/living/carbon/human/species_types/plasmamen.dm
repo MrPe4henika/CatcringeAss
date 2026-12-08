@@ -45,12 +45,13 @@
 /datum/species/plasmaman/spec_life(mob/living/carbon/human/H)
 	var/datum/gas_mixture/environment = H.loc.return_air()
 	var/atmos_sealed = FALSE
-	if (H.wear_suit && H.head && istype(H.wear_suit, /obj/item/clothing) && istype(H.head, /obj/item/clothing))
+	var/head_sealed = HAS_TRAIT(H, TRAIT_HEAD_ATMOS_SEALED)
+	if(istype(H.wear_suit, /obj/item/clothing))
 		var/obj/item/clothing/CS = H.wear_suit
 		var/obj/item/clothing/CH = H.head
-		if (CS.clothing_flags & CH.clothing_flags & STOPSPRESSUREDAMAGE)
+		if((CS.clothing_flags & STOPSPRESSUREDAMAGE) && (head_sealed || (CH?.clothing_flags & STOPSPRESSUREDAMAGE)))
 			atmos_sealed = TRUE
-	if((!istype(H.w_uniform, /obj/item/clothing/under/plasmaman) || !istype(H.head, /obj/item/clothing/head/helmet/space/plasmaman)) && !atmos_sealed)
+	if((!istype(H.w_uniform, /obj/item/clothing/under/plasmaman) || (!head_sealed && !istype(H.head, /obj/item/clothing/head/helmet/space/plasmaman))) && !atmos_sealed)
 		if(environment)
 			if(environment.total_moles())
 				if(environment.get_moles(GAS_O2) >= 1) //Same threshhold that extinguishes fire
@@ -81,7 +82,15 @@
 			O = new J.plasma_outfit
 
 	H.equipOutfit(O, visualsOnly)
-	H.internal = H.get_item_for_held_index(2)
+	//в руке может оказаться не баллон: рука была занята, свой plasma_outfit профессии
+	//положил туда что-то другое. В internal пускаем только танк, иначе дыхание каждый тик
+	//падает на remove_air_volume()
+	var/obj/item/tank/plasma_tank = H.get_item_for_held_index(2)
+	if(istype(plasma_tank))
+		H.internal = plasma_tank
+	//кнопка внутренних баллонов рисует состояние по H.internal - без этого она остаётся
+	//выключенной, хотя дыхание уже идёт из баллона (канон - /datum/outfit/equipOutfit)
+	H.update_action_buttons_icon()
 	return FALSE
 
 /datum/species/plasmaman/random_name(gender,unique,lastname)

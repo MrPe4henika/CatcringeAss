@@ -11,6 +11,8 @@
 	/// What mob type the ruleset is restricted to.
 	var/required_type = /mob/living/carbon/human
 	var/should_use_midround_pref = TRUE
+	/// An additional job ban to check alongside the ruleset role and InteQ.
+	var/additional_jobban
 	var/list/living_players = list()
 	var/list/living_antags = list()
 	var/list/dead_players = list()
@@ -35,16 +37,28 @@
 /datum/dynamic_ruleset/midround/director_preflight()
 	return null
 
+/datum/mind
+	/// Игрок сам отказался от антаг-роли в этом раунде: мидраунд-инжекции его больше не выбирают.
+	var/declined_antag_role = FALSE
+
+/// Живого члена экипажа роль находит без опроса, поэтому отошедший от клавиатуры (10782: пробуждение
+/// еретика досталось игроку без ввода 10 минут) и отказавшийся от роли в кандидаты не идут.
+/proc/midround_crew_pick_blocked(mob/living/player)
+	var/datum/client_interface/player_client = GET_CLIENT(player)
+	if(player_client?.is_afk())
+		return TRUE
+	return !!player.mind?.declined_antag_role
+
 /// Повторная фильтрация живых кандидатов непосредственно перед выдачей роли: между отбором
 /// (trim на бите) и отложенным исполнением игрок мог умереть, отключиться, улететь на ЦК
 /// или уже стать антагом другой инжекцией - протухший кандидат ронял бы execute() рантаймом.
 /datum/dynamic_ruleset/midround/proc/prune_stale_living_players()
 	for(var/mob/living/player in living_players.Copy())
-		if(QDELETED(player) || player.stat == DEAD || !player.client || !player.mind)
+		if(QDELETED(player) || player.stat == DEAD || !GET_CLIENT(player) || !player.mind)
 			living_players -= player
 		else if(is_centcom_level(player.z))
 			living_players -= player
-		else if(player.mind.special_role || player.mind.antag_datums?.len > 0)
+		else if(player.mind.special_role || player.mind.antag_datums?.len > 0 || midround_crew_pick_blocked(player))
 			living_players -= player
 
 /// Общий безопасный preflight для рулсетов, которые после trim_candidates() кладут всех
@@ -76,6 +90,9 @@
 
 /datum/dynamic_ruleset/midround/trim_candidates()
 	living_players = trim_list(mode.current_players[CURRENT_LIVING_PLAYERS])
+	for(var/mob/living/player in living_players.Copy())
+		if(midround_crew_pick_blocked(player))
+			living_players -= player
 	living_antags = trim_list(mode.current_players[CURRENT_LIVING_ANTAGS])
 	dead_players = trim_list(mode.current_players[CURRENT_DEAD_PLAYERS])
 	list_observers = trim_list(mode.current_players[CURRENT_OBSERVERS])
@@ -115,6 +132,9 @@
 			trimmed_list.Remove(M)
 			continue
 		if(jobban_isbanned(M, ROLE_INTEQ) || QDELETED(M))
+			trimmed_list.Remove(M)
+			continue
+		if(additional_jobban && (jobban_isbanned(M, additional_jobban) || QDELETED(M)))
 			trimmed_list.Remove(M)
 			continue
 		if (M.mind)
@@ -164,7 +184,7 @@
 		return FALSE
 	var/eligible_ghosts = length(dead_players) + length(list_observers)
 	if(eligible_ghosts < required_applicants)
-		var/role_preference = antag_flag_override ? antag_flag_override : antag_flag
+		var/role_preference = DYNAMIC_ANTAG_PREFERENCE(src)
 		ready_failure_reason = "подходящих гостов [eligible_ghosts] из [required_applicants] (нужна включённая роль [role_preference], без бана и ограничений)"
 		return FALSE
 	director_preflight_detail = "подходящих гостов: [eligible_ghosts], требуется: [required_applicants]"
@@ -196,8 +216,16 @@
 		return
 	message_admins("Polling [possible_volunteers.len] players to apply for the [name] ruleset.")
 	log_game("DYNAMIC: Polling [possible_volunteers.len] players to apply for the [name] ruleset.")
-	var/flag = antag_flag_override ? antag_flag_override : antag_flag
-	candidates = pollGhostCandidates("The mode is looking for volunteers to become [antag_flag] for [name]", flag, be_special_flag = flag, ignore_category = antag_flag, poll_time = 300, poll_header = "[name] ([antag_flag])", poll_alert_pic = /obj/item/card/id/syndicate)
+	var/role_to_bancheck = antag_flag_override ? antag_flag_override : antag_flag
+	candidates = pollGhostCandidates(
+		"The mode is looking for volunteers to become [antag_flag] for [name]",
+		role_to_bancheck,
+		be_special_flag = DYNAMIC_ANTAG_PREFERENCE(src),
+		ignore_category = antag_flag,
+		poll_header = "[name] ([antag_flag])",
+		poll_alert_pic = /obj/item/card/id/syndicate,
+		additional_jobban = additional_jobban,
+	)
 
 	if(!length(candidates))
 		execution_failure_reason = "на гост-опрос не откликнулся ни один подходящий игрок"
@@ -274,7 +302,7 @@
 	antag_datum = /datum/antagonist/traitor
 	antag_flag = "traitor mid"
 	antag_flag_override = ROLE_TRAITOR
-	protected_roles = list("Expeditor", "Prisoner", "NanoTrasen Representative", "Internal Affairs Agent", "Blueshield", "Peacekeeper", "Brig Physician", "Security Officer", "Warden", "Detective", "Head of Security","Bridge Officer", "Captain", "Head of Personnel", "Quartermaster", "Chief Engineer", "Chief Medical Officer", "Research Director")  //BLUEMOON CHANGES
+	protected_roles = list("Vanguard Operative", "Prisoner", "NanoTrasen Representative", "Internal Affairs Agent", "Blueshield", "Peacekeeper", "Brig Physician", "Security Officer", "Warden", "Detective", "Head of Security","Bridge Officer", "Captain", "Head of Personnel", "Quartermaster", "Chief Engineer", "Chief Medical Officer", "Research Director")  //BLUEMOON CHANGES
 	restricted_roles = list("Cyborg", "AI", "Positronic Brain")
 	required_candidates = 1
 	required_round_type = list(ROUNDTYPE_DYNAMIC_HARD, ROUNDTYPE_DYNAMIC_MEDIUM, ROUNDTYPE_DYNAMIC_LIGHT) // BLUEMOON ADD
@@ -301,7 +329,7 @@
 
 /datum/dynamic_ruleset/midround/autotraitor/ready(forced = FALSE)
 	if (required_candidates > living_players.len)
-		ready_failure_reason = "подходящих членов экипажа [living_players.len] из [required_candidates] (преференс midround, роль, бан и возраст)"
+		ready_failure_reason = "подходящих членов экипажа [living_players.len] из [required_candidates] (преференс midround, роль, бан, возраст и активность)"
 		return FALSE
 	. = ..()
 	if(.)
@@ -321,12 +349,23 @@
 		return FALSE
 	// BLUEMOON ADD END
 	var/mob/M = pick_n_take(living_players)
+	if(!M.mind.add_antag_datum(antag_datum))
+		execution_failure_reason = "не удалось выдать роль предателя"
+		return FALSE
 	assigned += M.mind // mind, не моб: по assigned директор считает вклад в intensity
-	var/datum/antagonist/traitor/newTraitor = new
-	M.mind.add_antag_datum(newTraitor)
 	message_admins("[ADMIN_LOOKUPFLW(M)] was selected by the [name] ruleset and has been made into a midround traitor.")
 	log_game("DYNAMIC: [key_name(M)] was selected by the [name] ruleset and has been made into a midround traitor.")
 	return TRUE
+
+/datum/dynamic_ruleset/midround/autotraitor/team_based
+	name = "InteQ Evacuation Saboteur"
+	antag_datum = /datum/antagonist/traitor/team_based
+	required_round_type = list(ROUNDTYPE_DYNAMIC_TEAMBASED)
+	weight = 1
+	earliest_start = 30 MINUTES
+	min_players = 25
+	max_occurrences = 1
+	repeatable = FALSE
 
 //////////////////////////////////////////////
 //                                          //
@@ -349,16 +388,17 @@
 /datum/dynamic_ruleset/midround/crew_conversion/trim_candidates()
 	. = ..()
 	for(var/mob/living/player in living_players.Copy())
-		if(issilicon(player))
+		if(!can_convert(player))
 			living_players -= player
-		else if(is_centcom_level(player.z))
-			living_players -= player
-		else if(player.mind && (player.mind.special_role || player.mind.antag_datums?.len > 0))
-			living_players -= player
+
+/datum/dynamic_ruleset/midround/crew_conversion/proc/can_convert(mob/living/player)
+	if(issilicon(player) || is_centcom_level(player.z) || player.stat != CONSCIOUS || midround_crew_pick_blocked(player))
+		return FALSE
+	return !(player.mind && (player.mind.special_role || player.mind.antag_datums?.len > 0))
 
 /datum/dynamic_ruleset/midround/crew_conversion/ready(forced = FALSE)
 	if(required_candidates > living_players.len)
-		ready_failure_reason = "подходящих членов экипажа [living_players.len] из [required_candidates] (преференс midround, роль, бан и возраст)"
+		ready_failure_reason = "подходящих членов экипажа [living_players.len] из [required_candidates] (преференс midround, роль, бан, возраст, сознание и активность)"
 		return FALSE
 	. = ..()
 	if(.)
@@ -383,17 +423,74 @@
 	log_game("DYNAMIC: [key_name(picked)] was selected by the [name] ruleset.")
 	return TRUE
 
+/datum/dynamic_ruleset/midround/crew_conversion/revolution
+	name = "Revolutionary Uprising"
+	antag_datum = /datum/antagonist/rev/head
+	antag_flag = "rev head mid"
+	antag_flag_override = ROLE_REV
+	protected_roles = list("NanoTrasen Representative", "Internal Affairs Agent", "Blueshield", "Peacekeeper", "Brig Physician", "Security Officer", "Warden", "Detective", "Bridge Officer")
+	required_candidates = 2
+	required_round_type = list(ROUNDTYPE_DYNAMIC_TEAMBASED)
+	team_based_hourly = TRUE
+	weight = 3
+	cost = 20
+	intensity = 45
+	antag_heavy = TRUE
+	flags = HIGH_IMPACT_RULESET
+	persistent = TRUE
+	repeatable = FALSE
+	blocking_rules = list(/datum/dynamic_ruleset/roundstart/revs, /datum/dynamic_ruleset/latejoin/provocateur)
+	var/datum/team/revolution/revolution
+	var/finished
+
+/datum/dynamic_ruleset/midround/crew_conversion/revolution/can_convert(mob/living/player)
+	var/turf/player_turf = get_turf(player)
+	return ..() && player.mind && !player.mind.unconvertable && !(player.mind.assigned_role in GLOB.command_positions) \
+		&& player_turf && is_station_level(player_turf.z) && !HAS_TRAIT(player, TRAIT_MINDSHIELD)
+
+/datum/dynamic_ruleset/midround/crew_conversion/revolution/ready(forced = FALSE)
+	if(!length(SSjob.get_living_heads()))
+		ready_failure_reason = "нет глав для целей революции"
+		return FALSE
+	return ..()
+
+/datum/dynamic_ruleset/midround/crew_conversion/revolution/execute()
+	trim_candidates()
+	if(!ready())
+		execution_failure_reason = ready_failure_reason
+		return FALSE
+	revolution = new
+	for(var/i in 1 to required_candidates)
+		var/mob/living/founder = pick_n_take(living_players)
+		if(revolution.equip_founder(founder.mind))
+			founder.mind.special_role = ROLE_REV_HEAD
+			assigned += founder.mind
+	if(!length(assigned))
+		execution_failure_reason = "не удалось выдать роли глав революции"
+		QDEL_NULL(revolution)
+		return FALSE
+	revolution.start_revolution()
+	return TRUE
+
+/datum/dynamic_ruleset/midround/crew_conversion/revolution/rule_process()
+	finished = revolution.process_victory(20)
+	if(!isnull(finished))
+		return RULESET_STOP_PROCESSING
+
+/datum/dynamic_ruleset/midround/crew_conversion/revolution/round_result()
+	revolution.round_result(finished)
+
 /// Ересь среди экипажа: мидраунд-зеркало латеджойн-контрабандиста для уже играющих.
 /datum/dynamic_ruleset/midround/crew_conversion/heretic
 	name = "Heretic Awakening"
 	antag_datum = /datum/antagonist/heretic
 	antag_flag = "heretic mid"
 	antag_flag_override = ROLE_HERETIC
-	protected_roles = list("NanoTrasen Representative", "Internal Affairs Agent", "Blueshield", "Peacekeeper", "Brig Physician", "Security Officer", "Warden", "Detective", "Head of Security","Bridge Officer", "Captain", "Prisoner", "Head of Personnel", "Quartermaster", "Chief Engineer", "Chief Medical Officer", "Research Director")
+	protected_roles = list("Vanguard Operative", "NanoTrasen Representative", "Internal Affairs Agent", "Blueshield", "Peacekeeper", "Brig Physician", "Security Officer", "Warden", "Detective", "Head of Security","Bridge Officer", "Captain", "Prisoner", "Head of Personnel", "Quartermaster", "Chief Engineer", "Chief Medical Officer", "Research Director")
 	required_round_type = list(ROUNDTYPE_DYNAMIC_HARD, ROUNDTYPE_DYNAMIC_MEDIUM)
-	weight = 4
+	weight = 10
 	family = "heretic" // с латеджойн-контрабандистом: не подряд
-	requirements = list(101,101,101,50,40,20,20,15,10,10)
+	requirements = list(101,10,10,10,10,10,10,10,10,10)
 	// Мидраунд-еретик просыпается с нулём знаний и до первых жертв полчаса-час тихо фармит
 	// влияния: по базовой цене конверсии (10) он опустошал антаг-кошелёк, а intensity 15
 	// держала клапан нагрузки и глушила другие антаг-инжекции при нулевом движе. Разгон
@@ -401,13 +498,23 @@
 	cost = 6
 	intensity = 8
 
+/datum/dynamic_ruleset/midround/crew_conversion/heretic/can_convert(mob/living/player)
+	return ..() && !HAS_TRAIT(player, TRAIT_MINDSHIELD)
+
+/datum/dynamic_ruleset/midround/crew_conversion/heretic/ready(forced = FALSE)
+	var/block_reason = heretic_injection_block_reason(length(mode.current_players[CURRENT_LIVING_PLAYERS]))
+	if(!forced && block_reason)
+		ready_failure_reason = block_reason
+		return FALSE
+	return ..()
+
 /// Тихий генлинг среди экипажа: мидраунд-зеркало латеджойн-варианта.
 /datum/dynamic_ruleset/midround/crew_conversion/changeling
 	name = "Latent Changeling"
 	antag_datum = /datum/antagonist/changeling
 	antag_flag = "changeling mid crew"
 	antag_flag_override = ROLE_CHANGELING
-	protected_roles = list("Expeditor", "Prisoner", "NanoTrasen Representative", "Internal Affairs Agent", "Security Officer", "Blueshield", "Peacekeeper", "Brig Physician", "Warden", "Detective", "Head of Security","Bridge Officer", "Captain", "Head of Personnel", "Quartermaster", "Chief Engineer", "Chief Medical Officer", "Research Director")
+	protected_roles = list("Vanguard Operative", "Prisoner", "NanoTrasen Representative", "Internal Affairs Agent", "Security Officer", "Blueshield", "Peacekeeper", "Brig Physician", "Warden", "Detective", "Head of Security","Bridge Officer", "Captain", "Head of Personnel", "Quartermaster", "Chief Engineer", "Chief Medical Officer", "Research Director")
 	required_round_type = list(ROUNDTYPE_DYNAMIC_HARD, ROUNDTYPE_DYNAMIC_MEDIUM)
 	weight = 4
 	family = "changeling" // с метеором и латеджойн-генлингом: не подряд
@@ -643,10 +750,11 @@
 	required_candidates = 5
 	weight = 2
 	// Тяжёлый раунд-дефайнер не открывает смену: earliest_start уводит его из первого получаса
-	// (как и мага). Дальше и так гейтится 5 гостами + cost 30.
+	// (как и мага). Дальше нужны минимум три желающих и бюджет на тяжёлый отряд.
 	earliest_start = 35 MINUTES
-	cost = 30 //BLUEMOON CHANGES
+	cost = 25
 	antag_heavy = TRUE
+	team_based_hourly = TRUE
 	intensity = 45
 	required_round_type = list(ROUNDTYPE_DYNAMIC_TEAMBASED, ROUNDTYPE_DYNAMIC_HARD, ROUNDTYPE_DYNAMIC_MEDIUM) // BLUEMOON ADD
 	requirements = list(101,101,101,101,101,101,60,40,30,10) //BLUEMOON CHANGES
@@ -678,11 +786,10 @@
 	new_character.mind.special_role = "Nuclear Operative"
 	new_character.mind.assigned_role = "Nuclear Operative"
 	if (index == 1) // Our first guy is the leader
-		var/datum/antagonist/nukeop/leader/new_role = new
-		nuke_team = new_role.nuke_team
-		new_character.mind.add_antag_datum(new_role)
+		var/datum/antagonist/nukeop/leader/new_role = new_character.mind.add_antag_datum(/datum/antagonist/nukeop/leader)
+		nuke_team = new_role?.nuke_team
 	else
-		return ..()
+		new_character.mind.add_antag_datum(antag_datum, nuke_team)
 
 //////////////////////////////////////////////
 //                                          //
@@ -706,6 +813,7 @@
 	weight = 3
 	cost = 20
 	antag_heavy = TRUE
+	team_based_hourly = TRUE
 	intensity = 45
 	requirements = list(101,101,101,101,50,40,30,20,10,10)
 	var/list/clock_cap = list(1,1,1,2,3,4,5,5,5,5)
@@ -716,15 +824,21 @@
 	/// Сколько обращаемых культ пытается взять при достатке (цель clock_cap); execute берёт
 	/// столько, сколько есть, но не меньше required_candidates и не больше цели.
 	var/target_candidates = 0
+	var/datum/team/clockcult/main_clockcult
 	flags = HIGH_IMPACT_RULESET
 
 /datum/dynamic_ruleset/midround/ratvar_awakening/acceptable(population=0, threat=0)
-	if (locate(/datum/dynamic_ruleset/roundstart/clockcult) in mode.executed_rules)
+	if(GLOB.round_type != ROUNDTYPE_DYNAMIC_TEAMBASED && (locate(/datum/dynamic_ruleset/roundstart/clockcult) in mode.executed_rules))
 		return FALSE // Unavailable if clockies exist at round start
 	indice_pop = min(clock_cap.len, round(population/5)+1)
 	target_candidates = clock_cap[indice_pop]
 	required_candidates = min(target_candidates, minimum_candidates)
 	return ..()
+
+/datum/dynamic_ruleset/midround/ratvar_awakening/hourly_reinforcement_team()
+	var/datum/dynamic_ruleset/roundstart/clockcult/roundstart_cult = locate() in mode.executed_rules
+	var/datum/dynamic_ruleset/roundstart/cultwar/cultwar = locate() in mode.executed_rules
+	return main_clockcult || roundstart_cult?.main_clockcult || cultwar?.main_clockcult
 
 /datum/dynamic_ruleset/midround/ratvar_awakening/director_preflight()
 	return director_preflight_candidates()
@@ -738,7 +852,7 @@
 /datum/dynamic_ruleset/midround/ratvar_awakening/trim_candidates()
 	..()
 	candidates = living_players
-	for(var/mob/living/player as anything in candidates)
+	for(var/mob/living/player as anything in candidates.Copy())
 		var/turf/player_turf = get_turf(player)
 		if(!player_turf || !is_station_level(player_turf.z))
 			candidates -= player //no ghost roles
@@ -752,28 +866,33 @@
 			candidates -= player //no double dipping
 
 /datum/dynamic_ruleset/midround/ratvar_awakening/execute()
-	// BLUEMOON ADD START - если нет кандидатов и не выданы все роли, иначе выдаст рантайм
-	// candidates ссылается на living_players (trim_candidates) - прунинг чистит оба списка.
-	prune_stale_living_players()
-	if(candidates.len <= 0)
-		message_admins("Рулсет [name] не был активирован по причине отсутствия кандидатов.")
+	if(!load_reebe())
+		execution_failure_reason = "не удалось загрузить Риб"
 		return FALSE
-	// BLUEMOON ADD END
-	// Цель - target_candidates (полный clock_cap), но берём сколько есть сверх минимума.
-	var/to_convert = max(target_candidates, required_candidates)
-	for(var/i = 0; i < to_convert; i++)
-		if(!candidates.len)
-			break
+	trim_candidates()
+	var/minimum = GLOB.round_type == ROUNDTYPE_DYNAMIC_TEAMBASED ? required_candidates : 1
+	if(length(candidates) < minimum)
+		execution_failure_reason = "кандидаты культа Ратвара выбыли перед выдачей ролей"
+		return FALSE
+	var/datum/team/clockcult/team = GLOB.round_type == ROUNDTYPE_DYNAMIC_TEAMBASED ? hourly_reinforcement_team() : null
+	var/assigned_before = length(assigned)
+	var/to_convert = min(length(candidates), max(target_candidates, required_candidates))
+	for(var/i in 1 to to_convert)
 		var/mob/living/clock_antag = pick_n_take(candidates)
+		var/datum/antagonist/clockcult/servant = add_servant_of_ratvar(clock_antag, team = team)
+		if(!servant)
+			continue
+		team = servant.clock_team
 		assigned += clock_antag.mind
-	for(var/datum/mind/M in assigned) //add them to the clockwork team
-		add_servant_of_ratvar(M.current)
-		SSticker.mode.equip_servant(M.current)
-		SSticker.mode.greet_servant(M.current)
-		message_admins("[ADMIN_LOOKUPFLW(M.current)] was selected by the [name] ruleset and has been made into a midround clock cultist.")
-		log_game("DYNAMIC: [key_name(M.current)] was selected by the [name] ruleset and has been made into a midround clock cultist.")
-	load_reebe()
-	return ..()
+		mode.equip_servant(clock_antag)
+		mode.greet_servant(clock_antag)
+		message_admins("[ADMIN_LOOKUPFLW(clock_antag)] was selected by the [name] ruleset and has been made into a midround clock cultist.")
+		log_game("DYNAMIC: [key_name(clock_antag)] was selected by the [name] ruleset and has been made into a midround clock cultist.")
+	if(length(assigned) == assigned_before)
+		execution_failure_reason = "не удалось выдать роли культа Ратвара"
+		return FALSE
+	main_clockcult = team
+	return TRUE
 
 //////////////////////////////////////////////
 //                                          //
@@ -797,6 +916,7 @@
 	weight = 3
 	cost = 20
 	antag_heavy = TRUE
+	team_based_hourly = TRUE
 	intensity = 45
 	requirements = list(101,101,101,101,50,40,30,20,10,10)
 	var/list/blood_cap = list(1,1,2,3,4,5,6,6,6,6)
@@ -809,12 +929,17 @@
 	flags = HIGH_IMPACT_RULESET
 
 /datum/dynamic_ruleset/midround/narsie_awakening/acceptable(population=0, threat=0)
-	if (locate(/datum/dynamic_ruleset/roundstart/bloodcult) in mode.executed_rules)
+	if(GLOB.round_type != ROUNDTYPE_DYNAMIC_TEAMBASED && (locate(/datum/dynamic_ruleset/roundstart/bloodcult) in mode.executed_rules))
 		return FALSE
 	indice_pop = min(blood_cap.len, round(population/5)+1)
 	target_candidates = blood_cap[indice_pop]
 	required_candidates = min(target_candidates, minimum_candidates)
 	return ..()
+
+/datum/dynamic_ruleset/midround/narsie_awakening/hourly_reinforcement_team()
+	var/datum/dynamic_ruleset/roundstart/bloodcult/roundstart_cult = locate() in mode.executed_rules
+	var/datum/dynamic_ruleset/roundstart/cultwar/cultwar = locate() in mode.executed_rules
+	return main_cult || roundstart_cult?.main_cult || cultwar?.main_cult
 
 /datum/dynamic_ruleset/midround/narsie_awakening/director_preflight()
 	return director_preflight_candidates()
@@ -828,13 +953,14 @@
 /datum/dynamic_ruleset/midround/narsie_awakening/trim_candidates()
 	..()
 	candidates = living_players
-	for(var/mob/living/player as anything in candidates)
+	var/datum/team/cult/team = GLOB.round_type == ROUNDTYPE_DYNAMIC_TEAMBASED ? hourly_reinforcement_team() : null
+	for(var/mob/living/player as anything in candidates.Copy())
 		var/turf/player_turf = get_turf(player)
 		if(!player_turf || !is_station_level(player_turf.z))
 			candidates -= player //no ghost roles
 			continue
 
-		if(!is_eligible_servant(player))
+		if(!is_convertable_to_cult(player, team))
 			candidates -= player
 			continue
 
@@ -842,30 +968,41 @@
 			candidates -= player //no double dipping
 
 /datum/dynamic_ruleset/midround/narsie_awakening/execute()
-	// BLUEMOON ADD START - если нет кандидатов и не выданы все роли, иначе выдаст рантайм
-	// candidates ссылается на living_players (trim_candidates) - прунинг чистит оба списка.
-	prune_stale_living_players()
-	if(candidates.len <= 0)
-		message_admins("Рулсет [name] не был активирован по причине отсутствия кандидатов.")
+	trim_candidates()
+	var/minimum = GLOB.round_type == ROUNDTYPE_DYNAMIC_TEAMBASED ? required_candidates : 1
+	if(length(candidates) < minimum)
+		execution_failure_reason = "кандидаты культа Нар'Си выбыли перед выдачей ролей"
 		return FALSE
-	// BLUEMOON ADD END
-	// Цель - target_candidates (полный blood_cap), но берём сколько есть сверх минимума.
-	var/to_convert = max(target_candidates, required_candidates)
-	for(var/i = 0; i < to_convert; i++)
-		if(!candidates.len)
-			break
+	var/datum/team/cult/team = GLOB.round_type == ROUNDTYPE_DYNAMIC_TEAMBASED ? hourly_reinforcement_team() : null
+	var/new_team = !team
+	if(new_team)
+		team = new
+	var/assigned_before = length(assigned)
+	var/to_convert = min(length(candidates), max(target_candidates, required_candidates))
+	for(var/i in 1 to to_convert)
 		var/mob/living/blood_antag = pick_n_take(candidates)
-		assigned += blood_antag.mind
-	main_cult = new
-	for(var/datum/mind/M in assigned) //add them to the clockwork team
 		var/datum/antagonist/cult/new_cultist = new antag_datum()
-		new_cultist.cult_team = main_cult
+		new_cultist.cult_team = team
 		new_cultist.give_equipment = TRUE
-		M.add_antag_datum(new_cultist)
-		message_admins("[ADMIN_LOOKUPFLW(M.current)] was selected by the [name] ruleset and has been made into a midround blood cultist.")
-		log_game("DYNAMIC: [key_name(M.current)] was selected by the [name] ruleset and has been made into a midround blood cultist.")
-	main_cult.setup_objectives()
-	return ..()
+		if(!blood_antag.mind.add_antag_datum(new_cultist, team))
+			continue
+		assigned += blood_antag.mind
+		message_admins("[ADMIN_LOOKUPFLW(blood_antag)] was selected by the [name] ruleset and has been made into a midround blood cultist.")
+		log_game("DYNAMIC: [key_name(blood_antag)] was selected by the [name] ruleset and has been made into a midround blood cultist.")
+	if(length(assigned) == assigned_before)
+		if(new_team)
+			qdel(team)
+		execution_failure_reason = "не удалось выдать роли культа Нар'Си"
+		return FALSE
+	main_cult = team
+	if(new_team)
+		team.setup_objectives()
+		for(var/i in (assigned_before + 1) to length(assigned))
+			var/datum/mind/cultist_mind = assigned[i]
+			var/datum/antagonist/cult/cultist = cultist_mind.has_antag_datum(antag_datum)
+			cultist.add_objectives()
+			cultist_mind.announce_objectives()
+	return TRUE
 
 //////////////////////////////////////////////
 //                                          //
@@ -1087,8 +1224,9 @@
 	name = "Nightmare"
 	admin_only = TRUE
 	antag_datum = /datum/antagonist/nightmare
-	antag_flag = "Nightmare"
+	antag_flag = ROLE_NIGHTMARE
 	antag_flag_override = ROLE_ALIEN
+	antag_preference_override = ROLE_NIGHTMARE
 	enemy_roles = list("Blueshield", "Peacekeeper", "Brig Physician", "Security Officer", "Warden", "Detective", "Head of Security","Bridge Officer", "Captain") //BLUEMOON CHANGES
 	required_enemies = list(0,0,0,4,4,3,3,2,0,0) //BLUEMOON CHANGES
 	required_candidates = 1
@@ -1356,19 +1494,15 @@
 	repeatable = TRUE
 
 /datum/dynamic_ruleset/midround/swarmers/execute()
-	var/list/spawn_locs = list()
-	for(var/x in GLOB.xeno_spawn)
-		var/turf/spawn_turf = x
-		var/light_amount = spawn_turf.get_lumcount()
-		if(light_amount < SHADOW_SPECIES_LIGHT_THRESHOLD)
-			spawn_locs += spawn_turf
-	if(!spawn_locs.len)
-		message_admins("No valid spawn locations found in GLOB.xeno_spawn, aborting swarmer spawning...")
-		return MAP_ERROR
-	var/obj/effect/mob_spawn/swarmer/spawner = new(get_turf(GLOB.the_gateway))
-	spawner.director_source_action = src
-	spawner.director_refund_cost = director_pending_cost
-	log_game("A Swarmer was spawned via Dynamic Mode.")
+	var/turf/landing_turf
+	if(usr?.client?.holder)
+		var/selection = select_swarmer_pod_landing(usr)
+		if(selection == ADMIN_CANCEL_EVENT)
+			return FALSE
+		landing_turf = selection
+	var/result = launch_swarmer_pod(src, director_pending_cost, landing_turf)
+	if(result != SUCCESSFUL_SPAWN)
+		return FALSE
 	return ..()
 
 /datum/dynamic_ruleset/midround/swarmers/director_execution_detail(assigned_this_attempt)
@@ -1388,7 +1522,7 @@
 	antag_flag_override = ROLE_NINJA
 	enemy_roles = list("Blueshield", "Peacekeeper", "Brig Physician", "Security Officer", "Warden", "Detective", "Head of Security","Bridge Officer", "Captain") //BLUEMOON CHANGES
 	required_enemies = list(0,0,0,0,5,5,4,4,3,0) //BLUEMOON CHANGES
-	required_round_type = list(ROUNDTYPE_DYNAMIC_TEAMBASED, ROUNDTYPE_DYNAMIC_HARD, ROUNDTYPE_DYNAMIC_MEDIUM) // BLUEMOON ADD
+	required_round_type = list(ROUNDTYPE_DYNAMIC_HARD, ROUNDTYPE_DYNAMIC_MEDIUM)
 	required_candidates = 1
 	weight = 6 //BLUEMOON CHANGES
 	cost = 10
@@ -1618,82 +1752,3 @@
 
 /datum/dynamic_ruleset/midround/warmongers/director_execution_detail(assigned_this_attempt)
 	return "исполнение подтверждено; роли назначит запущенное событие после ответа станции"
-
-// BLUEMOON ADD START
-
-//////////////////////////////////////////////
-//                                          //
-//            BLOODSUCKERS                  //
-//                                          //
-//////////////////////////////////////////////
-
-/datum/dynamic_ruleset/midround/bloodsuckers
-	name = "Bloodsuckers"
-	// Кровососы сломаны и ждут починки/упрощения: естественно не выдаются ни в одном типе раунда.
-	// Прежний хак (только team-based) заменён честным выключателем - ручной форс админом работает.
-	admin_only = TRUE
-	antag_flag = "Bloodsucker Mid"
-	antag_flag_override = ROLE_BLOODSUCKER
-	antag_datum = /datum/antagonist/bloodsucker
-	protected_roles = list("Prisoner", "NanoTrasen Representative", "Internal Affairs Agent", "Security Officer", "Blueshield", "Peacekeeper", "Brig Physician", "Warden", "Detective", "Head of Security","Bridge Officer", "Captain")
-	restricted_roles = list("AI", "Cyborg", "Positronic Brain")
-	enemy_roles = list("Blueshield", "Peacekeeper", "Brig Physician", "Security Officer", "Warden", "Detective", "Head of Security","Bridge Officer", "Captain") //BLUEMOON CHANGES
-	required_enemies = list(3,3,3,3,3,3,3,3,3,3)
-	required_candidates = 1
-	required_round_type = list(ROUNDTYPE_DYNAMIC_LIGHT, ROUNDTYPE_DYNAMIC_MEDIUM, ROUNDTYPE_DYNAMIC_HARD, ROUNDTYPE_DYNAMIC_TEAMBASED)
-	weight = 6
-	cost = 8
-	intensity = 15
-	family = "bloodsuckers"
-	scaling_cost = 10
-	requirements = list(101,101,60,50,40,30,20,15,10,10)
-	antag_cap = list("denominator" = 39, "offset" = 1)
-
-/datum/dynamic_ruleset/midround/bloodsuckers/trim_candidates()
-	. = ..()
-	candidates = living_players
-	for(var/mob/living/player in candidates.Copy())
-		if(issilicon(player)) // никаких боргов
-			candidates -= player
-		else if(is_centcom_level(player.z))  // никаких ЦКшников
-			candidates -= player
-		else if(player.mind && (player.mind.special_role || player.mind.antag_datums?.len > 0)) // никаких мульти-антагонистов
-			candidates -= player
-		else if(HAS_TRAIT(player, TRAIT_MINDSHIELD)) // никаких кровососов с защитой разума
-			candidates -= player
-		else if(player.mob_weight > MOB_WEIGHT_HEAVY) // никаких сверхтяжёлых кровососов
-			candidates -= player
-		else if(HAS_TRAIT(player, TRAIT_ROBOTIC_ORGANISM)) // никаких роботов-вампиров из далекого космоса
-			candidates -= player
-
-/datum/dynamic_ruleset/midround/bloodsuckers/ready(forced = FALSE)
-	var/needed = get_antag_cap(length(living_players)) * (scaled_times + 1)
-	if(length(candidates) < needed)
-		ready_failure_reason = "подходящих членов экипажа [length(candidates)] из [needed] для кровососов"
-		return FALSE
-	return ..()
-
-/datum/dynamic_ruleset/midround/bloodsuckers/director_preflight()
-	. = director_preflight_candidates()
-	if(.)
-		var/needed = get_antag_cap(length(living_players)) * (scaled_times + 1)
-		director_preflight_detail = "подходящих членов экипажа: [length(candidates)], требуется: [needed]"
-
-/datum/dynamic_ruleset/midround/bloodsuckers/pre_execute(population)
-	. = ..()
-	// BLUEMOON ADD START - если нет кандидатов и не выданы все роли, иначе выдаст рантайм
-	// candidates ссылается на living_players (trim_candidates) - прунинг чистит оба списка.
-	prune_stale_living_players()
-	if(candidates.len <= 0)
-		message_admins("Рулсет [name] не был активирован по причине отсутствия кандидатов.")
-		return FALSE
-	// BLUEMOON ADD END
-	var/num_bloodsuckers = get_antag_cap(population) * (scaled_times + 1)
-	for (var/i = 1 to num_bloodsuckers)
-		if(!candidates.len)
-			break
-		var/mob/M = pick_n_take(candidates)
-		assigned += M.mind
-		M.mind.restricted_roles = restricted_roles
-		M.mind.special_role = antag_flag
-	return TRUE

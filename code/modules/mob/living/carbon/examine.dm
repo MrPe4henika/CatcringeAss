@@ -40,10 +40,15 @@
 			disabled += BP
 		missing -= BP.body_zone
 		for(var/obj/item/I in BP.embedded_objects)
-			if(I.isEmbedHarmless())
-				msg += "<B>[t_He] \a [icon2html(I, user)] [I] врезался в [t_his] [BP.ru_name_v]!</B>\n"
+			var/datum/component/embedded/embed = get_embedded_component(src, I, BP)
+			if(!I.isEmbedHarmless())
+				msg += "<B>[t_He] \a [icon2html(I, user)] [I] застрял в [t_his] [BP.ru_name_v]!</B>"
 			else
-				msg += "<B>[t_He] \a [icon2html(I, user)] [I] застрял в [t_his] [BP.ru_name_v]!</B>\n"
+				msg += "<B>[t_He] \a [icon2html(I, user)] [I] врезался в [t_his] [BP.ru_name_v]!</B>"
+			// BLUEMOON ADD - любой стоящий рядом может вытащить застрявший предмет прямо из осмотра
+			if(embed?.can_be_ripped_by(user))
+				msg += " <a href='?src=[REF(src)];embedded_object=[REF(I)];embedded_limb=[REF(BP)]' class='warning'>[I.isEmbedHarmless() ? "Вы можете снять [I]!" : "Вы можете вырвать [I]!"]</a>"
+			msg += "\n"
 		for(var/i in BP.wounds)
 			var/datum/wound/W = i
 			msg += "[W.get_examine_description(user)]\n"
@@ -133,7 +138,7 @@
 	if(SEND_SIGNAL(src, COMSIG_COMBAT_MODE_CHECK, COMBAT_MODE_ACTIVE))
 		. += "[t_He] напрягается[CHECK_MOBILITY(src, MOBILITY_STAND) ? "." : ", и встает в боевую стойку."]"
 
-	var/trait_exam = common_trait_examine()
+	var/trait_exam = common_trait_examine(examiner = user)
 	if (!isnull(trait_exam))
 		. += trait_exam
 
@@ -162,6 +167,10 @@
 	. = ..()
 	if(!LAZYLEN(all_scars))
 		return
+	var/anonymous = FALSE
+	if(ishuman(src))
+		var/mob/living/carbon/human/human = src
+		anonymous = human.is_gender_obscured(user)
 	var/list/visible_scars
 	for(var/i in all_scars)
 		var/datum/scar/S = i
@@ -171,6 +180,6 @@
 	if(visible_scars)
 		for(var/i in visible_scars)
 			var/datum/scar/S = i
-			var/scar_text = S.get_examine_description(user)
+			var/scar_text = S.get_examine_description(user, anonymous)
 			if(scar_text)
 				. += "[scar_text]"

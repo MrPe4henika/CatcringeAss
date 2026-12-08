@@ -13,8 +13,9 @@ multiple modular subtrees with behaviors
 */
 
 /datum/ai_controller
-	///The atom this controller is controlling
-	var/atom/pawn
+	///Движимый атом, которым управляет контроллер. Не /atom: пешкой бывает моб или предмет,
+	///но никогда турф - а ai_controller живёт на /atom/movable, чтобы не стоять в каждом турфе мира.
+	var/atom/movable/pawn
 	/**
 	 * This is a list of variables the AI uses and can be mutated by actions.
 	 *
@@ -57,6 +58,8 @@ multiple modular subtrees with behaviors
 	var/datum/idle_behavior/idle_behavior = null
 	///Окно ячеек грида вокруг пауна: по нему решаем сон/пробуждение
 	var/datum/cell_tracker/our_cells
+	///Сон надо перепроверить на ближайшем шаге даже внутри тех же ячеек: проснулись или клиент выпал из канала рядом
+	var/idle_recheck_due = FALSE
 
 	// Movement related things here
 	///Reference to the movement datum we use. Is a type on initialize but becomes a ref afterwards.
@@ -121,6 +124,7 @@ multiple modular subtrees with behaviors
 		PossessPawn(new_pawn)
 
 /datum/ai_controller/Destroy(force)
+	GLOB.ai_tactical_cache_owners -= src
 	release_ai_target_reservation()
 	release_pack_focus()
 	UnpossessPawn(FALSE)
@@ -157,7 +161,7 @@ multiple modular subtrees with behaviors
 	var/mob/mob_pawn = pawn
 	if(islava(candidate))
 		return istype(mob_pawn) && ((mob_pawn.movement_type & (FLYING | FLOATING)) || HAS_TRAIT(mob_pawn, TRAIT_LAVA_IMMUNE))
-	if(istype(candidate, /turf/open/chasm) || istype(candidate, /turf/open/openspace))
+	if(istype(candidate, /turf/open/chasm) || isopenspaceturf(candidate))
 		return istype(mob_pawn) && (mob_pawn.movement_type & (FLYING | FLOATING))
 	return isspaceturf(candidate) && can_path_through_space()
 
@@ -191,10 +195,8 @@ multiple modular subtrees with behaviors
 		RegisterSignal(current_movement_target, COMSIG_MOVABLE_MOVED, PROC_REF(on_movement_target_move))
 		RegisterSignal(current_movement_target, COMSIG_PARENT_PREQDELETED, PROC_REF(on_movement_target_delete))
 	else
-		//Без цели двигаться некуда. Отпускаем запись сразу: датумы /datum/ai_movement -
-		//бессмертные синглтоны из SSai_movement, и moving_controllers[src] держит уже
-		//удалённую цель до следующего прогона поведения или до смерти пешки. Для мобов,
-		//которые после потери цели уходят в AI_STATUS_IDLE, это "до конца раунда".
+		//Без цели двигаться некуда: снимаем луп и запись в синглтоне движения сразу,
+		//не дожидаясь следующего прогона поведения - его у уснувшего моба может не быть.
 		stop_ai_movement()
 	if(new_movement)
 		change_ai_movement_type(new_movement)
@@ -235,7 +237,7 @@ multiple modular subtrees with behaviors
 	return clears_obstacles_cached
 
 ///Proc to move from one pawn to another, this will destroy the target's existing controller.
-/datum/ai_controller/proc/PossessPawn(atom/new_pawn)
+/datum/ai_controller/proc/PossessPawn(atom/movable/new_pawn)
 	SHOULD_CALL_PARENT(TRUE)
 	if(pawn) //Reset any old signals
 		UnpossessPawn(FALSE)
@@ -305,7 +307,11 @@ multiple modular subtrees with behaviors
 	if(isnull(our_turf))
 		clear_tracked_cells()
 		return
-
+	if(AI_CROWD_SAVINGS && our_cells.window_unchanged(our_turf))
+		if(idle_recheck_due)
+			recalculate_idle()
+		return
+	AI_METRIC_INC(cell_windows)
 	var/list/cell_collections = our_cells.recalculate_cells(our_turf)
 
 	for(var/datum/old_grid as anything in cell_collections[2])
@@ -323,7 +329,7 @@ multiple modular subtrees with behaviors
 		return
 	for(var/datum/spatial_grid_cell/cell as anything in our_cells.member_cells)
 		UnregisterSignal(cell, list(SPATIAL_GRID_CELL_ENTERED(SPATIAL_GRID_CONTENTS_TYPE_CLIENTS), SPATIAL_GRID_CELL_EXITED(SPATIAL_GRID_CONTENTS_TYPE_CLIENTS)))
-	our_cells.member_cells.Cut()
+	our_cells.forget_cells()
 
 ///TRUE, если в отслеживаемых ячейках нет живых клиентов и можно засыпать
 /datum/ai_controller/proc/should_idle()
@@ -351,8 +357,10 @@ multiple modular subtrees with behaviors
 		distance = get_dist(pawn, exited_atom)
 
 	if(distance <= interesting_dist) //ушедший всё ещё внутри окна интересности
+		idle_recheck_due = TRUE
 		return
 
+	idle_recheck_due = FALSE
 	if(should_idle())
 		set_ai_status(AI_STATUS_IDLE)
 
@@ -468,11 +476,12 @@ multiple modular subtrees with behaviors
 
 /datum/ai_controller/proc/setup_able_to_run()
 	//paused_until обрабатывается вручную в PauseAi()
+	RegisterSignal(pawn, SIGNAL_TRAIT(TRAIT_AI_PAUSED), PROC_REF(update_able_to_run))
 	RegisterSignal(pawn, SIGNAL_ADDTRAIT(TRAIT_AI_PAUSED), PROC_REF(update_able_to_run))
 	RegisterSignal(pawn, SIGNAL_REMOVETRAIT(TRAIT_AI_PAUSED), PROC_REF(update_able_to_run))
 
 /datum/ai_controller/proc/clear_able_to_run()
-	UnregisterSignal(pawn, list(SIGNAL_ADDTRAIT(TRAIT_AI_PAUSED), SIGNAL_REMOVETRAIT(TRAIT_AI_PAUSED)))
+	UnregisterSignal(pawn, list(SIGNAL_TRAIT(TRAIT_AI_PAUSED), SIGNAL_ADDTRAIT(TRAIT_AI_PAUSED), SIGNAL_REMOVETRAIT(TRAIT_AI_PAUSED)))
 
 /datum/ai_controller/proc/update_able_to_run()
 	SIGNAL_HANDLER
@@ -490,6 +499,14 @@ multiple modular subtrees with behaviors
 		return AI_UNABLE_TO_RUN
 	if(world.time < paused_until)
 		return AI_UNABLE_TO_RUN
+	//Труп не бегает. Без этого гарда любой форс статуса (легаси toggle_ai(AI_ON),
+	//которым таймстоп и прочие паузы снимают заморозку) поднимает мёртвого пауна
+	//обратно в бакет ON в обход проверки stat в get_expected_ai_status(); stat у
+	//трупа больше не меняется, так что планировщик гоняет его до конца раунда.
+	if(!(ai_traits & CAN_ACT_WHILE_DEAD) && isliving(pawn))
+		var/mob/living/living_pawn = pawn
+		if(living_pawn.stat == DEAD)
+			return AI_UNABLE_TO_RUN
 	return NONE
 
 ///Runs any actions that are currently running
@@ -500,16 +517,10 @@ multiple modular subtrees with behaviors
 		UnpossessPawn(FALSE)
 		return
 	for(var/datum/ai_behavior/current_behavior as anything in current_behaviors)
-
-		// Convert the current behaviour action cooldown to realtime seconds from deciseconds
-		// Then pick the max of this and the delta_time passed to ai_controller.process()
-		// Action cooldowns cannot happen faster than delta_time, so delta_time should be the value used in this scenario.
-		var/action_delta_time = max(current_behavior.get_cooldown(src) * 0.1, delta_time)
-
 		if(!(current_behavior.behavior_flags & AI_BEHAVIOR_REQUIRE_MOVEMENT))
 			if(behavior_cooldowns[current_behavior] > world.time) //Still on cooldown
 				continue
-			ProcessBehavior(action_delta_time, current_behavior)
+			ProcessBehavior(behavior_delta_time(current_behavior, delta_time), current_behavior)
 			return
 
 		if(isnull(current_movement_target))
@@ -520,15 +531,15 @@ multiple modular subtrees with behaviors
 		var/atom/movable/moving_pawn = pawn
 		var/can_reach = !(current_behavior.behavior_flags & AI_BEHAVIOR_REQUIRE_REACH) || moving_pawn.CanReach(current_movement_target)
 		if(can_reach && current_behavior.required_distance >= get_dist(moving_pawn, current_movement_target)) ///Are we close enough to engage?
-			if(ai_movement.moving_controllers[src] == current_movement_target) //We are close enough, if we're moving stop.
+			if(ai_movement.is_moving_towards(src, current_movement_target)) //We are close enough, if we're moving stop.
 				ai_movement.stop_moving_towards(src)
 
 			if(behavior_cooldowns[current_behavior] > world.time) //Still on cooldown
 				continue
-			ProcessBehavior(action_delta_time, current_behavior)
+			ProcessBehavior(behavior_delta_time(current_behavior, delta_time), current_behavior)
 			return
 
-		if(ai_movement.moving_controllers[src] != current_movement_target) //We're too far, if we're not already moving start doing it.
+		if(!ai_movement.is_moving_towards(src, current_movement_target)) //We're too far, if we're not already moving start doing it.
 			ai_movement.start_moving_towards(src, current_movement_target, current_behavior.required_distance) //Then start moving
 
 		if(current_behavior.behavior_flags & AI_BEHAVIOR_MOVE_AND_PERFORM) //If we can move and perform then do so.
@@ -539,9 +550,14 @@ multiple modular subtrees with behaviors
 			//раньше файндера, морил восприятие голодом на всю погоню: последняя
 			//подтверждённая позиция протухала, разжалование скрывшейся цели не
 			//наступало до самой адьяценси, перевыбор целей был мёртв.
-			if(ProcessBehavior(action_delta_time, current_behavior) == AI_BEHAVIOR_INSTANT)
+			if(ProcessBehavior(behavior_delta_time(current_behavior, delta_time), current_behavior) == AI_BEHAVIOR_INSTANT)
 				continue
 			return
+
+///Кулдаун поведения в секундах, но не меньше delta_time прохода: чаще delta_time действие не случается.
+///Считается только перед реальным исполнением - поведение на кулдауне за него не платит.
+/datum/ai_controller/proc/behavior_delta_time(datum/ai_behavior/behavior, delta_time)
+	return max(behavior.get_cooldown(src) * 0.1, delta_time)
 
 ///This is where you decide what actions are taken by the AI.
 /datum/ai_controller/proc/SelectBehaviors(delta_time)
@@ -552,7 +568,12 @@ multiple modular subtrees with behaviors
 		if(subtree.SelectBehaviors(src, delta_time) == SUBTREE_RETURN_FINISH_PLANNING)
 			break
 
-	for(var/datum/ai_behavior/forgotten_behavior as anything in current_behaviors - planned_behaviors)
+	//вычитание списков аллоцировало новый список каждый план, хотя забытых почти никогда нет
+	var/list/forgotten_behaviors
+	for(var/datum/ai_behavior/kept_behavior as anything in current_behaviors)
+		if(!planned_behaviors[kept_behavior])
+			LAZYADD(forgotten_behaviors, kept_behavior)
+	for(var/datum/ai_behavior/forgotten_behavior as anything in forgotten_behaviors)
 		var/list/arguments = list(src, FALSE)
 		var/list/stored_arguments = behavior_args[forgotten_behavior.type]
 		if(stored_arguments)
@@ -646,6 +667,8 @@ multiple modular subtrees with behaviors
 	stop_previous_processing()
 	ai_status = new_ai_status
 	GLOB.ai_controllers_by_status[new_ai_status] += src
+	if(new_ai_status == AI_STATUS_ON)
+		idle_recheck_due = TRUE
 	//проснувшийся с целью моб перестаёт быть "спокойным дальним" для троттла
 	//Life - снимаем бронь бакета SSmobs
 	if(new_ai_status == AI_STATUS_ON && isliving(pawn) && !isnull(blackboard[BB_AI_CURRENT_TARGET]))
@@ -850,8 +873,11 @@ multiple modular subtrees with behaviors
 ///Смена stat пауна: пересчитать статус и работоспособность
 /datum/ai_controller/proc/on_stat_changed(mob/living/source, new_stat)
 	SIGNAL_HANDLER
-	reset_ai_status()
+	//able_to_run пересчитываем ПЕРВЫМ: get_expected_ai_status() читает его как
+	//готовый флаг, и со старым значением воскрешённый паун сначала уходил в OFF
+	//лишним переходом, а свежий труп - наоборот, оставался able_to_run.
 	update_able_to_run()
+	reset_ai_status()
 
 /datum/ai_controller/proc/on_sentience_gained()
 	SIGNAL_HANDLER

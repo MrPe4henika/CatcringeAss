@@ -992,7 +992,12 @@
 
 	force = clamp((ghost_counter * 4), 0, 75)
 
-/obj/item/melee/ghost_sword/proc/recursive_orbit_collect(atom/A, list/L)
+/obj/item/melee/ghost_sword/proc/recursive_orbit_collect(atom/movable/A, list/L)
+	// Гард на тип обязателен: ghost_check() зовёт этот прок от loc, а лежащий на полу меч
+	// имеет loc'ом турф. Переменная orbiters живёт на движимом, и обращение к ней через
+	// турф - рантайм на каждом process() лежащего меча.
+	if(!istype(A))
+		return
 	for(var/i in A.orbiters?.orbiters)
 		if(!isobserver(i) || (i in L))
 			continue
@@ -1050,7 +1055,6 @@
 			to_chat(user, "<span class='danger'>Your appearance morphs to that of a very small humanoid ash dragon! You get to look like a freak without the cool abilities.</span>")
 			H.dna.features["mcolor"] = "A02720"
 			H.dna.features["tail_lizard"] = "Dark Tiger"
-			H.dna.features["tail_human"] = "None"
 			H.dna.features["mam_snout"] = "Sharp"
 			H.dna.features["horns"] = "Curled"
 			H.dna.features["ears"] = "None"

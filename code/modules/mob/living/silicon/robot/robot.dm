@@ -6,6 +6,9 @@
 	bubble_icon = "robot"
 	var/obj/item/modular_computer/pda/silicon/aiPDA
 	var/flash_protect = FALSE
+	var/datum/armor/borg_plating_armor
+	// Встроенный ПДА и сетевые приложения модульного интерфейса доступны этому киборгу.
+	var/has_pda = TRUE
 
 /mob/living/silicon/robot/get_cell()
 	return cell
@@ -32,7 +35,7 @@
 
 	ident = rand(1, 999)
 
-	if(!shell)
+	if(!shell && has_pda)
 		aiPDA = new/obj/item/modular_computer/pda/silicon(src)
 		aiPDA.imprint_id(real_name, "Cyborg")
 
@@ -89,7 +92,7 @@
 	diag_hud_set_borgcell()
 	logevent("System brought online.")
 
-	alert_control = new(src, list(ALARM_ATMOS, ALARM_FIRE, ALARM_POWER, ALARM_CAMERA, ALARM_BURGLAR, ALARM_MOTION), list(z))
+	alert_control = new(src, list(ALARM_ATMOS, ALARM_FIRE, ALARM_POWER, ALARM_CAMERA, ALARM_BURGLAR, ALARM_MOTION), SSmapping.get_connected_levels(z).Copy())
 	RegisterSignal(alert_control.listener, COMSIG_ALARM_TRIGGERED, PROC_REF(alarm_triggered))
 	RegisterSignal(alert_control.listener, COMSIG_ALARM_CLEARED, PROC_REF(alarm_cleared))
 	alert_control.listener.RegisterSignal(src, COMSIG_LIVING_PREDEATH, TYPE_PROC_REF(/datum/alarm_listener, prevent_alarm_changes))
@@ -97,7 +100,21 @@
 
 	add_verb(src, /mob/living/proc/lay_down) //CITADEL EDIT gimmie rest verb kthx
 	add_verb(src, /mob/living/silicon/robot/proc/rest_style)
+	init_unconscious_appearance()
 
+/mob/living/silicon/robot/init_unconscious_appearance()
+	var/image/static_overlay = image('icons/effects/effects.dmi', null, "static_base")
+	static_overlay.blend_mode = BLEND_INSET_OVERLAY
+	var/image/static_image = image('icons/mob/robots.dmi', src, "robot")
+	static_image.appearance_flags |= KEEP_TOGETHER
+	static_image.overlays += static_overlay
+	static_image.override = TRUE
+	static_image.name = "unknown cyborg"
+	var/datum/atom_hud/alternate_appearance/basic/unconscious_obscurity/AA = add_alt_appearance(/datum/atom_hud/alternate_appearance/basic/unconscious_obscurity, "[REF(src)]_unconscious", static_image, NONE)
+	if(AA)
+		for(var/mob/living/viewer in GLOB.mob_living_list)
+			if(viewer.stat == UNCONSCIOUS && viewer != src)
+				AA.add_hud_to(viewer)
 /mob/living/silicon/robot/proc/create_modularInterface()
 	if(!modularInterface)
 		modularInterface = new /obj/item/modular_computer/tablet/integrated(src)
@@ -145,7 +162,14 @@
 
 	return
 
+/mob/living/silicon/robot/getarmor(def_zone, type)
+	if(borg_plating_armor && type)
+		return borg_plating_armor.getRating(type)
+	return ..()
+
 /mob/living/silicon/robot/proc/pick_module()
+	if(!client || !module || QDELETED(module))
+		return
 	if(module.type != /obj/item/robot_module)
 		return
 
@@ -167,8 +191,8 @@
 	if(BORG_SEC_AVAILABLE || CONFIG_GET(flag/bypass_secborg_code))
 		modulelist["Security"] = /obj/item/robot_module/security
 
-	var/input_module = input("Please, select a module!", "Robot", null, null) as null|anything in sort_list(modulelist)
-	if(!input_module || module.type != /obj/item/robot_module)
+	var/input_module = input(src, "Please, select a module!", "Robot", null) as null|anything in sort_list(modulelist)
+	if(!input_module || !client || QDELETED(module) || module.type != /obj/item/robot_module)
 		return
 
 	module.transform_to(modulelist[input_module])
@@ -306,6 +330,7 @@
 				to_chat(user, span_notice("You start fixing [src]..."))
 				if(!W.use_tool(src, user, 3 SECONDS, 1))
 					to_chat(user, span_warning("You need more cable to repair [src]!"))
+					return
 				adjustFireLoss(-30)
 				adjustToxLoss(-30)
 				updatehealth()
@@ -597,6 +622,8 @@
  * * arg2 - update_color, if enabled, will adjust the behavior of the proc to change the color of the light if it is already on.
  */
 /mob/living/silicon/robot/proc/toggle_headlamp(turn_off = FALSE, update_color = FALSE)
+	if(HAS_TRAIT(src, TRAIT_MOD_DISRUPTED))
+		turn_off = TRUE
 	//if both lamp is enabled AND the update_color flag is on, keep the lamp on. Otherwise, if anything listed is true, disable the lamp.
 	if(!(update_color && lamp_enabled) && (turn_off || lamp_enabled || update_color || !lamp_functional || stat || low_power_mode))
 		set_light((lamp_functional && stat != DEAD && lamp_doom) ? lamp_intensity : 0, l_color = COLOR_RED)
@@ -629,6 +656,8 @@
 		new /obj/item/bodypart/l_arm/robot(drop_to)
 		new /obj/item/bodypart/r_arm/robot(drop_to)
 		new /obj/item/bodypart/head/robot(drop_to)
+		new /obj/item/assembly/flash/handheld(drop_to)
+		new /obj/item/assembly/flash/handheld(drop_to)
 
 	cell?.forceMove(drop_to) // Cell can be null, if removed beforehand
 	radio?.keyslot?.forceMove(drop_to)
@@ -902,7 +931,7 @@
 	previous_health = health
 
 /mob/living/silicon/robot/update_sight(forced = TRUE)
-	if(!client)
+	if(!GET_CLIENT(src))
 		return
 	if(stat == DEAD)
 		sight = (SEE_TURFS|SEE_MOBS|SEE_OBJS)
@@ -915,9 +944,10 @@
 	sight = initial(sight)
 	lighting_alpha = LIGHTING_PLANE_ALPHA_VISIBLE
 
-	if(client.eye != src)
+	if(client?.eye && client.eye != src)
 		var/atom/A = client.eye
 		if(A.update_remote_sight(src)) //returns 1 if we override all other sight updates.
+			SEND_SIGNAL(src, COMSIG_MOB_UPDATE_SIGHT)
 			return
 
 	if(sight_mode & BORGMESON)
@@ -943,9 +973,10 @@
 
 	if(see_override)
 		see_invisible = see_override
-	if(is_hilbert_hotel_zlevel(z))
+	var/turf/mob_turf = get_turf(src)
+	if(mob_turf && is_hilbert_hotel_zlevel(mob_turf.z))
 		sight = initial(sight)
-	sync_lighting_plane_alpha()
+	return ..()
 
 /mob/living/silicon/robot/update_stat()
 	if(status_flags & GODMODE)
@@ -966,7 +997,7 @@
 	update_health_hud()
 	..()
 
-/mob/living/silicon/robot/revive(full_heal = FALSE, admin_revive = FALSE, excess_healing = 0)
+/mob/living/silicon/robot/revive(full_heal = FALSE, admin_revive = FALSE, excess_healing = 0, post_revive_effects = FALSE, medical_revive = FALSE)
 	if(..()) //successfully ressuscitated from death
 		if(!QDELETED(builtInCamera) && !wires.is_cut(WIRE_CAMERA))
 			builtInCamera.toggle_cam(src,0)
@@ -977,7 +1008,8 @@
 		toggle_headlamp(FALSE, TRUE) //This will reenable borg headlamps if doomsday is currently going on still.
 
 /mob/living/silicon/robot/fully_replace_character_name(oldname, newname)
-	..()
+	if(!..())
+		return
 	if(oldname != real_name)
 		notify_ai(RENAME, oldname, newname)
 	if(!QDELETED(builtInCamera))
@@ -997,15 +1029,20 @@
 	module.transform_to(/obj/item/robot_module)
 
 	// Remove upgrades.
-	for(var/obj/item/borg/upgrade/I in upgrades)
-		I.deactivate(src)
-		I.forceMove(get_turf(src))
+	// forceMove() сам поднимает COMSIG_MOVABLE_MOVED -> remove_from_upgrades(), а тот
+	// уже зовёт deactivate() и вычищает апгрейд из upgrades. Свой вызов deactivate()
+	// здесь давал второй проход по спискам модуля - см. "list index out of bounds"
+	// у xwelding/rped в прод-раунде 10150. Идём по копии: обработчик правит upgrades.
+	for(var/obj/item/borg/upgrade/upgrade as anything in upgrades.Copy())
+		upgrade.forceMove(get_turf(src))
 
 	upgrades.Cut()
 
 	vtec = 0
 	vtec_disabled = FALSE
+	vtec_drain = 0
 	ionpulse = FALSE
+	SEND_SIGNAL(src, COMSIG_ROBOT_RESET_MODULE)
 	revert_shell()
 
 	return TRUE
@@ -1097,7 +1134,10 @@
 ///Called when an upgrade is moved outside the robot. So don't call this directly, use forceMove etc.
 /mob/living/silicon/robot/proc/remove_from_upgrades(obj/item/borg/upgrade/old_upgrade)
 	SIGNAL_HANDLER
-	if(loc == src)
+	// Проверять надо loc переехавшего апгрейда, а не свой: у моба loc это турф,
+	// и условие никогда не выполнялось - апгрейд снимался даже при перемещении
+	// внутри киборга.
+	if(old_upgrade.loc == src)
 		return
 	old_upgrade.deactivate(src)
 	upgrades -= old_upgrade

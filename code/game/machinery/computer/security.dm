@@ -20,6 +20,7 @@
 	var/list/temp = null
 	/// Whether the console is currently printing
 	var/printing = FALSE
+	var/obj/item/radio/security_radio
 
 	light_color = LIGHT_COLOR_RED
 
@@ -35,9 +36,16 @@
 	clockwork = TRUE
 	pass_flags = PASSTABLE
 
+/obj/machinery/computer/secure_data/Initialize(mapload)
+	. = ..()
+	security_radio = new /obj/item/radio(src)
+	security_radio.listening = 0
+	security_radio.set_frequency(FREQ_SECURITY)
+
 /obj/machinery/computer/secure_data/Destroy()
 	active1 = null
 	active2 = null
+	QDEL_NULL(security_radio)
 	return ..()
 
 /obj/machinery/computer/secure_data/attackby(obj/item/O, mob/user, params)
@@ -90,13 +98,7 @@
 				data["records"] = records
 				for(var/datum/data/record/G in GLOB.data_core.general)
 					var/datum/data/record/S = sec_records_assoc["[G.fields["name"]]|[G.fields["id"]]"]
-					var/thumb = null
-					if(istype(G.fields["photo_front"], /obj/item/photo))
-						var/obj/item/photo/P = G.fields["photo_front"]
-						if(P.picture?.picture_image)
-							thumb = icon2base64(P.picture.picture_image)
-					else if(isicon(G.fields["photo_front"]))
-						thumb = icon2base64(G.fields["photo_front"])
+					var/thumb = G.get_record_photo_base64("photo_front")
 					var/list/record_line = list(
 						"ref" = "\ref[G]",
 						"id" = G.fields["id"],
@@ -137,18 +139,9 @@
 					general["m_stat"] = active1.fields["m_stat"]
 					var/list/photos = list()
 					general["photos"] = photos
-					if(istype(active1.fields["photo_front"], /obj/item/photo))
-						var/obj/item/photo/P = active1.fields["photo_front"]
-						if(P.picture?.picture_image)
-							photos["front"] = icon2base64(P.picture.picture_image)
-					else if(isicon(active1.fields["photo_front"]))
-						photos["front"] = icon2base64(active1.fields["photo_front"])
-					if(istype(active1.fields["photo_side"], /obj/item/photo))
-						var/obj/item/photo/P = active1.fields["photo_side"]
-						if(P.picture?.picture_image)
-							photos["side"] = icon2base64(P.picture.picture_image)
-					else if(isicon(active1.fields["photo_side"]))
-						photos["side"] = icon2base64(active1.fields["photo_side"])
+					// ui_data гоняет SStgui и спать не может: кадр снимает ui_act("view").
+					photos["front"] = active1.get_record_photo_base64("photo_front")
+					photos["side"] = active1.get_record_photo_base64("photo_side")
 				else
 					general["empty"] = TRUE
 
@@ -157,7 +150,7 @@
 				if(istype(active2, /datum/data/record) && GLOB.data_core.security.Find(active2))
 					security["empty"] = FALSE
 					security["criminal"] = active2.fields["criminal"]
-					security["notes"] = active2.fields["notes"]
+					security["notes"] = html_decode(active2.fields["notes"])
 
 					var/list/minor_crimes = list()
 					for(var/datum/data/crime/c in active2.fields["mi_crim"])
@@ -184,6 +177,24 @@
 							"incurred" = c.penalties_incurred,
 						)
 					security["ma_crim"] = major_crimes
+
+					var/list/fines = list()
+					for(var/datum/data/crime/c in active2.fields["fines"])
+						var/time_left = c.fine_deadline ? max(0, c.fine_deadline - world.time) : 0
+						fines[++fines.len] = list(
+							"name" = c.crimeName,
+							"details" = c.crimeDetails,
+							"author" = c.author,
+							"time" = c.time,
+							"dataId" = c.dataId,
+							"fine" = c.fine,
+							"paid" = c.paid,
+							"total" = c.fine + c.paid,
+							"deadline" = c.fine_deadline,
+							"time_left" = time_left,
+							"duration" = c.fine_duration,
+						)
+					security["fines"] = fines
 
 					var/list/logs = active2.fields["actions_logs"]
 					security["logs"] = logs || list()
@@ -244,6 +255,8 @@
 					active2 = E
 					break
 			screen = SEC_DATA_RECORD
+			// Съёмка уступает тик, поэтому стоит после выставления экрана.
+			G.get_record_photo("photo_front")
 		if("back")
 			if(!logged_in)
 				return
@@ -257,14 +270,14 @@
 			G.fields["name"] = "New Record"
 			G.fields["id"] = "[num2hex(rand(1, 1.6777215E7), 6)]"
 			G.fields["rank"] = "Unassigned"
-			G.fields["gender"] = "Male"
+			G.fields["gender"] = GLOB.gender_to_string[MALE]
 			G.fields["age"] = "Unknown"
 			G.fields["species"] = "Human"
 			G.fields["photo_front"] = new /icon()
 			G.fields["photo_side"] = new /icon()
 			G.fields["fingerprint"] = "?????"
-			G.fields["p_stat"] = "Active"
-			G.fields["m_stat"] = "Stable"
+			G.fields["p_stat"] = MED_RECORD_STATUS_PH_HEALTHY
+			G.fields["m_stat"] = MED_RECORD_STATUS_M_STABLE
 			GLOB.data_core.general += G
 			GLOB.data_core.register_record(G, "general")
 			active1 = G
@@ -276,6 +289,7 @@
 			R.fields["criminal"] = SEC_RECORD_STATUS_NONE
 			R.fields["mi_crim"] = list()
 			R.fields["ma_crim"] = list()
+			R.fields["fines"] = list()
 			R.fields["notes"] = "No notes."
 			R.fields["actions_logs"] = list(
 				"<u>[GLOB.current_date_string] | [STATION_TIME_TIMESTAMP("hh:mm:ss", world.time)] ЗАПИСЬ НАЧАТА. СУБЪЕКТ - [active1.fields["name"]] | N/A | [active1.fields["id"]] -- ИНИЦИАТОР: [login_state.name] ([login_state.rank]);</u><br>"
@@ -289,15 +303,15 @@
 			M.fields["name"] = active1.fields["name"]
 			M.fields["blood_type"] = "?"
 			M.fields["b_dna"] = "?????"
-			M.fields["mi_dis"] = "None"
-			M.fields["mi_dis_d"] = "No minor disabilities have been declared."
-			M.fields["ma_dis"] = "None"
-			M.fields["ma_dis_d"] = "No major disabilities have been diagnosed."
-			M.fields["alg"] = "None"
-			M.fields["alg_d"] = "No allergies have been detected in this patient."
-			M.fields["cdi"] = "None"
-			M.fields["cdi_d"] = "No diseases have been diagnosed at the moment."
-			M.fields["notes"] = "No notes."
+			M.fields["mi_dis"] = "Отсутствуют"
+			M.fields["mi_dis_d"] = "Незначительных ограничений не вменялось."
+			M.fields["ma_dis"] = "Отсутствуют"
+			M.fields["ma_dis_d"] = "Значительных ограничений не диагностировалось."
+			M.fields["alg"] = "Отсутствуют"
+			M.fields["alg_d"] = "Аллергии не были обнаружены на момент записи."
+			M.fields["cdi"] = "Отсутствуют"
+			M.fields["cdi_d"] = "Болезни не диагностировались на момент записи."
+			M.fields["notes"] = "Записи не обнаружены."
 			GLOB.data_core.medical += M
 			GLOB.data_core.register_record(M, "medical")
 
@@ -313,6 +327,7 @@
 			R.fields["criminal"] = SEC_RECORD_STATUS_NONE
 			R.fields["mi_crim"] = list()
 			R.fields["ma_crim"] = list()
+			R.fields["fines"] = list()
 			R.fields["notes"] = "No notes."
 			R.fields["actions_logs"] = list(
 				"<u>[GLOB.current_date_string] | [STATION_TIME_TIMESTAMP("hh:mm:ss", world.time)] ЗАПИСЬ НАЧАТА. СУБЪЕКТ - [active1.fields["name"]] | N/A | [active1.fields["id"]] -- ИНИЦИАТОР: [login_state.name] ([login_state.rank]);</u><br>"
@@ -323,6 +338,10 @@
 			set_temp("Запись безопасности создана.", "success")
 		if("delete_general")
 			if(!logged_in || !active1)
+				return
+			if(active1.locked_security_reason || active2?.locked_security_reason)
+				var/general_lock_reason = active1.locked_security_reason || active2?.locked_security_reason
+				set_temp("Эта запись заблокирована навсегда: [general_lock_reason]", "danger")
 				return
 			investigate_log("[key_name(usr)] has deleted all records for [active1.fields["name"]].", INVESTIGATE_RECORDS)
 			for(var/datum/data/record/R in GLOB.data_core.medical)
@@ -340,6 +359,9 @@
 		if("delete_security")
 			if(!logged_in || !active2)
 				return
+			if(active2.locked_security_reason)
+				set_temp("Эта запись службы безопасности заблокирована навсегда: [active2.locked_security_reason]", "danger")
+				return
 			investigate_log("[key_name(usr)] has deleted the security records for [active1?.fields["name"]].", INVESTIGATE_RECORDS)
 			qdel(active2)
 			active2 = null
@@ -349,11 +371,20 @@
 			if(!logged_in || !((ACCESS_HOS in login_state.access) || (ACCESS_CAPTAIN in login_state.access)))
 				set_temp("Недостаточно полномочий: необходим доступ ГСБ или Капитана.", "danger")
 				return
-			investigate_log("[key_name(usr)] has purged all the security records.", INVESTIGATE_RECORDS)
-			for(var/datum/data/record/R in GLOB.data_core.security)
+			var/deleted_records = 0
+			var/protected_records = 0
+			for(var/datum/data/record/R in GLOB.data_core.security.Copy())
+				if(R.locked_security_reason)
+					protected_records++
+					continue
 				qdel(R)
-			GLOB.data_core.security.Cut()
-			set_temp("Все записи безопасности удалены.")
+				deleted_records++
+			investigate_log("[key_name(usr)] has purged [deleted_records] security records.", INVESTIGATE_RECORDS)
+			update_all_mob_security_hud()
+			if(protected_records)
+				set_temp("Удалено записей службы безопасности: [deleted_records]. Сохранено навсегда заблокированных записей: [protected_records].", "warning")
+			else
+				set_temp("Удалено записей службы безопасности: [deleted_records].")
 		if("set_criminal")
 			if(!logged_in || !active2)
 				return
@@ -379,8 +410,24 @@
 				if("name")
 					if(!active1)
 						return
-					new_value = stripped_input(usr, "Введите имя:", "Записи безопасности", active1.fields["name"], MAX_MESSAGE_LEN)
+					if(active1.locked_security_reason || active2?.locked_security_reason)
+						var/name_lock_reason = active1.locked_security_reason || active2?.locked_security_reason
+						set_temp("Эта запись заблокирована навсегда: [name_lock_reason]", "danger")
+						return
+					new_value = tgui_input_text(usr, "Введите имя:", "Записи безопасности", active1.fields["name"], max_length = MAX_MESSAGE_LEN, encode = TRUE)
 					if(!length(new_value) || !can_use_console(usr))
+						return
+					if(active1.locked_security_reason || active2?.locked_security_reason)
+						var/post_name_lock_reason = active1.locked_security_reason || active2?.locked_security_reason
+						set_temp("Эта запись заблокирована навсегда: [post_name_lock_reason]", "danger")
+						return
+					var/datum/data/record/locked_security_by_name = GLOB.data_core.security_by_name[new_value]
+					if(locked_security_by_name && locked_security_by_name != active2 && locked_security_by_name.locked_security_reason)
+						set_temp("Нельзя использовать это имя: запись службы безопасности заблокирована навсегда: [locked_security_by_name.locked_security_reason]", "danger")
+						return
+					var/datum/data/record/locked_general_by_name = GLOB.data_core.general_by_name[new_value]
+					if(locked_general_by_name && locked_general_by_name != active1 && locked_general_by_name.locked_security_reason)
+						set_temp("Нельзя использовать это имя: общая запись заблокирована навсегда: [locked_general_by_name.locked_security_reason]", "danger")
 						return
 					GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% сменил поле \"имя\" с [active1.fields["name"]] на [new_value]", login_state.name, login_state.rank)
 					var/old_name = active1.fields["name"]
@@ -392,8 +439,24 @@
 				if("id")
 					if(!active1)
 						return
-					new_value = stripped_input(usr, "Введите ID:", "Записи безопасности", active1.fields["id"])
+					if(active1.locked_security_reason || active2?.locked_security_reason)
+						var/id_lock_reason = active1.locked_security_reason || active2?.locked_security_reason
+						set_temp("Эта запись заблокирована навсегда: [id_lock_reason]", "danger")
+						return
+					new_value = tgui_input_text(usr, "Введите ID:", "Записи безопасности", active1.fields["id"], max_length = MAX_MESSAGE_LEN, encode = TRUE)
 					if(!length(new_value) || !can_use_console(usr))
+						return
+					if(active1.locked_security_reason || active2?.locked_security_reason)
+						var/post_id_lock_reason = active1.locked_security_reason || active2?.locked_security_reason
+						set_temp("Эта запись заблокирована навсегда: [post_id_lock_reason]", "danger")
+						return
+					var/datum/data/record/locked_security_by_id = GLOB.data_core.security_by_id[new_value]
+					if(locked_security_by_id && locked_security_by_id != active2 && locked_security_by_id.locked_security_reason)
+						set_temp("Нельзя использовать этот ID: запись службы безопасности заблокирована навсегда: [locked_security_by_id.locked_security_reason]", "danger")
+						return
+					var/datum/data/record/locked_general_by_id = GLOB.data_core.general_by_id[new_value]
+					if(locked_general_by_id && locked_general_by_id != active1 && locked_general_by_id.locked_security_reason)
+						set_temp("Нельзя использовать этот ID: общая запись заблокирована навсегда: [locked_general_by_id.locked_security_reason]", "danger")
 						return
 					GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% сменил поле \"ID\" с [active1.fields["id"]] на [new_value]", login_state.name, login_state.rank)
 					var/old_id = active1.fields["id"]
@@ -406,17 +469,17 @@
 					if(!active1)
 						return
 					var/old_val = active1.fields["gender"]
-					if(old_val == "Male")
-						active1.fields["gender"] = "Female"
-					else if(old_val == "Female")
-						active1.fields["gender"] = "Other"
+					if(old_val == GLOB.gender_to_string[MALE] || old_val == "Male")
+						active1.fields["gender"] = GLOB.gender_to_string[FEMALE]
+					else if(old_val == GLOB.gender_to_string[FEMALE] || old_val == "Female")
+						active1.fields["gender"] = "Другой"
 					else
-						active1.fields["gender"] = "Male"
+						active1.fields["gender"] = GLOB.gender_to_string[MALE]
 					GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% сменил поле \"гендер\" с [old_val] на [active1.fields["gender"]]", login_state.name, login_state.rank)
 				if("age")
 					if(!active1)
 						return
-					new_value = input(usr, "Введите возраст:", "Записи безопасности", active1.fields["age"]) as num|null
+					new_value = tgui_input_number(usr, "Введите возраст:", "Записи безопасности", active1.fields["age"], min_value = 0, round_value = TRUE)
 					if(isnull(new_value) || !can_use_console(usr))
 						return
 					GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% сменил поле \"возраст\" с [active1.fields["age"]] на [new_value]", login_state.name, login_state.rank)
@@ -424,7 +487,7 @@
 				if("species")
 					if(!active1)
 						return
-					new_value = stripped_input(usr, "Введите название вида:", "Записи безопасности", active1.fields["species"])
+					new_value = tgui_input_text(usr, "Введите название вида:", "Записи безопасности", active1.fields["species"], max_length = MAX_MESSAGE_LEN, encode = TRUE)
 					if(!length(new_value) || !can_use_console(usr))
 						return
 					GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% сменил поле \"вид\" с [active1.fields["species"]] на [new_value]", login_state.name, login_state.rank)
@@ -432,7 +495,7 @@
 				if("fingerprint")
 					if(!active1)
 						return
-					new_value = stripped_input(usr, "Введите хэш отпечатков:", "Записи безопасности", active1.fields["fingerprint"])
+					new_value = tgui_input_text(usr, "Введите хэш отпечатков:", "Записи безопасности", active1.fields["fingerprint"], max_length = MAX_MESSAGE_LEN, encode = TRUE)
 					if(!length(new_value) || !can_use_console(usr))
 						return
 					GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% сменил поле \"отпечаток\" с [active1.fields["fingerprint"]] на [new_value]", login_state.name, login_state.rank)
@@ -440,7 +503,7 @@
 				if("notes")
 					if(!active2)
 						return
-					new_value = stripped_multiline_input(usr, "Введите заметки:", "Записи безопасности", active2.fields["notes"], 8192)
+					new_value = tgui_input_text(usr, "Введите заметки:", "Записи безопасности", html_decode(active2.fields["notes"]), max_length = 8192, multiline = TRUE, encode = TRUE)
 					if(!length(new_value) || !can_use_console(usr))
 						return
 					active2.fields["notes"] = new_value
@@ -453,27 +516,28 @@
 					if(GetJobName(new_rank) != "Unknown" && GetJobName(new_rank) != "Centcom")
 						active1.fields["rank"] = new_rank
 						active1.fields["real_rank"] = GetJobName(new_rank)
+						active1.fields["custom_job"] = null
 		if("mi_crim_add")
 			if(!logged_in || !active1 || !active2)
 				return
-			var/cname = stripped_input(usr, "Название правонарушения:", "Записи безопасности", "")
+			var/cname = tgui_input_text(usr, "Название правонарушения:", "Записи безопасности", max_length = MAX_MESSAGE_LEN, encode = TRUE)
 			if(!length(cname) || !can_use_console(usr))
 				return
-			var/cdetails = stripped_input(usr, "Подробности:", "Записи безопасности", "")
+			var/cdetails = tgui_input_text(usr, "Подробности:", "Записи безопасности", max_length = MAX_MESSAGE_LEN, encode = TRUE)
 			if(!can_use_console(usr))
 				return
 			var/centcom_authority = (ACCESS_CENT_CAPTAIN in login_state.access)
 			var/crime = GLOB.data_core.createCrimeEntry(cname, cdetails, login_state.name, STATION_TIME_TIMESTAMP("hh:mm:ss", world.time), centcom_authority)
 			GLOB.data_core.addMinorCrime(active1.fields["id"], crime)
-			GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% записал некрупное преступление: <b>[cname]</b>, [cdetails]", login_state.name, login_state.rank)
+			GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% записал малое преступление: <b>[cname]</b>, [cdetails]", login_state.name, login_state.rank)
 			investigate_log("New Minor Crime: <strong>[cname]</strong>: [cdetails] | Added to [active1.fields["name"]] by [key_name(usr)]", INVESTIGATE_RECORDS)
 		if("ma_crim_add")
 			if(!logged_in || !active1 || !active2)
 				return
-			var/cname = stripped_input(usr, "Название правонарушения:", "Записи безопасности", "")
+			var/cname = tgui_input_text(usr, "Название правонарушения:", "Записи безопасности", max_length = MAX_MESSAGE_LEN, encode = TRUE)
 			if(!length(cname) || !can_use_console(usr))
 				return
-			var/cdetails = stripped_input(usr, "Подробности:", "Записи безопасности", "")
+			var/cdetails = tgui_input_text(usr, "Подробности:", "Записи безопасности", max_length = MAX_MESSAGE_LEN, encode = TRUE)
 			if(!can_use_console(usr))
 				return
 			var/centcom_authority = (ACCESS_CENT_CAPTAIN in login_state.access)
@@ -489,7 +553,7 @@
 				return
 			var/centcom_authority = (ACCESS_CENT_CAPTAIN in login_state.access)
 			GLOB.data_core.removeMinorCrime(active1.fields["id"], cdataid, centcom_authority)
-			GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% удалил некрупное преступление №[cdataid]", login_state.name, login_state.rank)
+			GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% удалил малое преступление №[cdataid]", login_state.name, login_state.rank)
 		if("ma_crim_delete")
 			if(!logged_in || !active1 || !active2)
 				return
@@ -507,10 +571,91 @@
 				return
 			GLOB.data_core.switch_incur(active1.fields["id"], cdataid)
 			GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% изменил пометку \"НАКАЗАНИЕ ПОНЕСЕНО\" у преступления №[cdataid]", login_state.name, login_state.rank)
+		if("fine_add")
+			if(!logged_in || !active1 || !active2)
+				return
+			if(!(ACCESS_SECURITY in login_state.access))
+				set_temp("Недостаточно полномочий: требуется доступ СБ.", "danger")
+				return
+			var/cname = tgui_input_text(usr, "Название правонарушения (статья) для штрафа:", "Выписать штраф", max_length = MAX_MESSAGE_LEN, encode = TRUE)
+			if(!length(cname) || !can_use_console(usr))
+				return
+			var/cdetails = tgui_input_text(usr, "Подробности правонарушения:", "Выписать штраф", max_length = MAX_MESSAGE_LEN, encode = TRUE)
+			if(!can_use_console(usr))
+				return
+			var/fine_amount = tgui_input_number(usr, "Сумма штрафа (1 - [FINE_MAX_AMOUNT] кр.)", "Выписать штраф", 500, FINE_MAX_AMOUNT, 1)
+			if(isnull(fine_amount) || !can_use_console(usr))
+				return
+			fine_amount = clamp(round(fine_amount), 1, FINE_MAX_AMOUNT)
+			var/dur_choice = tgui_input_list(usr, "Срок оплаты штрафа:", "Выписать штраф", list("15 минут", "20 минут", "25 минут", "30 минут"))
+			if(!dur_choice || !can_use_console(usr))
+				return
+			var/dur = FINE_PRESET_15
+			switch(dur_choice)
+				if("15 минут")
+					dur = FINE_PRESET_15
+				if("20 минут")
+					dur = FINE_PRESET_20
+				if("25 минут")
+					dur = FINE_PRESET_25
+				if("30 минут")
+					dur = FINE_PRESET_30
+			var/datum/data/crime/fine = GLOB.data_core.createFineEntry(cname, cdetails, login_state.name, STATION_TIME_TIMESTAMP("hh:mm:ss", world.time), fine_amount, dur)
+			GLOB.data_core.addFine(active1.fields["id"], fine)
+			GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% выписал штраф: <b>[cname]</b> ([fine_amount] кр., срок [dur_choice]) - [cdetails]", login_state.name, login_state.rank)
+			investigate_log("New Fine: <strong>[cname]</strong>: [cdetails] ([fine_amount] кр., [dur_choice]) | Added to [active1.fields["name"]] by [key_name(usr)]", INVESTIGATE_RECORDS)
+			var/pda_msg = "Вам выписан штраф №[fine.dataId]: Статья \"[cname]\". Подробности: [cdetails]. Сумма: [fine_amount] кр. Срок оплаты: [dur_choice] (до [STATION_TIME_TIMESTAMP("hh:mm:ss", fine.fine_deadline)]). Выписал: [login_state.name] ([login_state.rank]) в [fine.time]. Оплата через консоль заданий брига (вставьте ID-карту). При неуплате - автоматический розыск по ст. 303."
+			fine.alert_fine_owner(usr, src, active1.fields["name"], pda_msg)
+			if(security_radio)
+				security_radio.talk_into(src, "Выдан штраф в размере [fine_amount] кр. сотруднику [active1.fields["name"]] по статье \"[cname]\" (срок [dur_choice]). Выписал: [login_state.name].")
+			set_temp("Штраф [fine_amount] кр. выписан. Срок оплаты: [dur_choice].", "success")
+		if("fine_remove")
+			if(!logged_in || !active1 || !active2)
+				return
+			// Требуется HOS / WARDEN (BRIG+ARMORY) / CAPTAIN
+			var/has_priv = FALSE
+			if((ACCESS_HOS in login_state.access) || (ACCESS_CAPTAIN in login_state.access))
+				has_priv = TRUE
+			else if((ACCESS_BRIG in login_state.access) && (ACCESS_ARMORY in login_state.access))
+				has_priv = TRUE // Warden approx
+			if(!has_priv)
+				set_temp("Недостаточно полномочий: требуется доступ ГСБ, Смотрителя или Капитана.", "danger")
+				return
+			var/cdataid = params["cdataid"]
+			if(!cdataid)
+				return
+			var/datum/data/crime/f = GLOB.data_core.getFine(active1.fields["id"], cdataid)
+			if(!f)
+				set_temp("Штраф не найден.", "danger")
+				return
+			var/reason = tgui_input_text(usr, "Причина снятия штрафа:", "Снять штраф", max_length = MAX_MESSAGE_LEN, encode = TRUE)
+			if(!length(reason) || !can_use_console(usr))
+				return
+			GLOB.data_core.append_sec_logs(active1.fields["id"], "%%GEN_AUTH%% снял штраф №[cdataid] \"[f.crimeName]\" ([f.fine + f.paid] кр.). Причина: [reason]", login_state.name, login_state.rank)
+			investigate_log("Fine removed: [f.crimeName] ([f.dataId]) from [active1.fields["name"]] by [key_name(usr)] reason: [reason]", INVESTIGATE_RECORDS)
+			var/pda_msg_remove = "Ваш штраф №[f.dataId] (\"[f.crimeName]\", [f.fine + f.paid] кр.) снят. Причина: [reason]. Снял: [login_state.name] ([login_state.rank])."
+			f.alert_fine_owner(usr, src, active1.fields["name"], pda_msg_remove)
+			GLOB.data_core.removeFine(active1.fields["id"], cdataid)
+			set_temp("Штраф снят.", "success")
+		if("fine_print_receipt")
+			if(!logged_in || printing || !active1 || !active2)
+				return
+			var/cdataid = params["cdataid"]
+			if(!cdataid)
+				return
+			var/datum/data/crime/f = GLOB.data_core.getFine(active1.fields["id"], cdataid)
+			if(!f)
+				set_temp("Штраф не найден.", "danger")
+				return
+			if(!can_use_console(usr))
+				return
+			printing = TRUE
+			playsound(loc, 'sound/items/poster_being_created.ogg', 100, TRUE)
+			addtimer(CALLBACK(src, PROC_REF(print_fine_receipt_finish), f.dataId), 3 SECONDS)
 		if("add_comment")
 			if(!logged_in || !active2)
 				return
-			var/t1 = stripped_multiline_input(usr, "Добавить комментарий:", "Записи безопасности")
+			var/t1 = tgui_input_text(usr, "Добавить комментарий:", "Записи безопасности", max_length = MAX_MESSAGE_LEN, multiline = TRUE, encode = TRUE)
 			if(!length(t1) || !can_use_console(usr))
 				return
 			var/counter = 1
@@ -550,7 +695,7 @@
 		if("print_poster")
 			if(!logged_in || printing || !active1 || !active2)
 				return
-			var/wanted_name = stripped_input(usr, "Введите имя для розыскного плаката:", "Розыскной плакат", active1.fields["name"])
+			var/wanted_name = tgui_input_text(usr, "Введите имя для розыскного плаката:", "Розыскной плакат", active1.fields["name"], max_length = MAX_MESSAGE_LEN, encode = TRUE)
 			if(!wanted_name || !can_use_console(usr))
 				return
 			var/default_description = "Плакат объявляет [wanted_name] опасным лицом, разыскиваемым Nanotrasen. Немедленно сообщайте о любых наблюдениях в службу безопасности."
@@ -566,7 +711,7 @@
 				default_description += "\nMajor Crimes:"
 				for(var/datum/data/crime/c in major_crimes)
 					default_description += "\n[c.crimeName]\n[c.crimeDetails]\n"
-			var/info = stripped_multiline_input(usr, "Введите описание для плаката:", "Розыскной плакат", default_description)
+			var/info = tgui_input_text(usr, "Введите описание для плаката:", "Розыскной плакат", default_description, max_length = MAX_MESSAGE_LEN, multiline = TRUE, encode = TRUE)
 			if(!info || !can_use_console(usr))
 				return
 			printing = TRUE
@@ -752,9 +897,57 @@
 		printing = FALSE
 		SStgui.update_uis(src)
 		return
-	var/obj/item/photo/photo = active1.fields["photo_front"]
-	if(istype(photo))
+	var/datum/data/record/target_record = active1
+	var/obj/item/photo/photo = target_record.get_record_photo("photo_front")
+	// Съёмка спит: за это окно консоль и запись могут исчезнуть.
+	if(QDELETED(src))
+		return
+	if(!QDELETED(target_record) && istype(photo) && photo.picture?.picture_image)
 		new /obj/item/poster/wanted(loc, photo.picture.picture_image, wanted_name, info)
+	printing = FALSE
+	SStgui.update_uis(src)
+
+/obj/machinery/computer/secure_data/proc/print_fine_receipt_finish(cdataid)
+	if(!active1 || !active2)
+		printing = FALSE
+		SStgui.update_uis(src)
+		return
+	var/datum/data/crime/f = GLOB.data_core.getFine(active1.fields["id"], cdataid)
+	if(!f)
+		printing = FALSE
+		SStgui.update_uis(src)
+		return
+	var/datum/ui_login/login_state = ui_login_get()
+	GLOB.data_core.securityPrintCount++
+	var/obj/item/paper/P = new /obj/item/paper(loc)
+	var/time_left = f.fine_deadline ? max(0, f.fine_deadline - world.time) : 0
+	var/status_text = f.fine > 0 ? "НЕ ОПЛАЧЕН - осталось [DisplayTimeText(time_left)]" : "ОПЛАЧЕН ПОЛНОСТЬЮ"
+	var/report_text = {"
+		<h1><div align="center">КВИТАНЦИЯ О ШТРАФЕ №[GLOB.data_core.securityPrintCount]</div></h1>
+		<p><strong>Нарушитель:</strong> [active1.fields["name"]] ([active1.fields["id"]])</p>
+		<p><strong>Статья:</strong> [f.crimeName]</p>
+		<p><strong>Подробности:</strong> [f.crimeDetails]</p>
+		<p><strong>Выписал:</strong> [f.author] ([f.time])</p>
+		<p><strong>Сумма штрафа:</strong> [f.paid + f.fine] кр.</p>
+		<p><strong>Уплачено:</strong> [f.paid] кр.</p>
+		<p><strong>Остаток:</strong> [f.fine] кр.</p>
+		<p><strong>Статус:</strong> [status_text]</p>
+		<p><strong>Срок оплаты:</strong> [DisplayTimeText(f.fine_duration)] (до [STATION_TIME_TIMESTAMP("hh:mm:ss", f.fine_deadline)])</p>
+		<p><strong>Место нарушения:</strong> [GLOB.station_name]</p>
+		<hr>
+		<p><strong><div align="center">Подписи и печати</div></strong></p>
+		<p><strong>Составитель:</strong> [login_state.name] ([login_state.rank])</p>
+		<p><strong>Дата:</strong> [STATION_TIME_TIMESTAMP("hh:mm:ss", world.time)] [time2text(world.realtime, "MMM DD")] [GLOB.year_integer]</p>
+		<p><strong>Место для печатей</strong></p>
+		<hr/><br><br><br><hr/>
+		<font color="grey"><div align="justify">Документ сгенерирован автоматически консолью записей СБ. При неуплате в срок - автоматический розыск по ст. 303.</div></font>"}
+	P.add_raw_text(report_text)
+	P.name = "Квитанция о штрафе - [active1.fields["name"]] - [f.crimeName]"
+	var/datum/asset/spritesheet/sheet = get_asset_datum(/datum/asset/spritesheet/simple/paper)
+	P.add_stamp(sheet.icon_class_name("stamp-security"), 400, 50, 1, "stamp-security")
+	P.add_stamp(sheet.icon_class_name("stamp-machine"), 400, 120, 1, "stamp-machine")
+	P.update_appearance()
+	P.update_icon()
 	printing = FALSE
 	SStgui.update_uis(src)
 
@@ -805,6 +998,8 @@
 	if(machine_stat & (BROKEN|NOPOWER) || . & EMP_PROTECT_SELF)
 		return
 	for(var/datum/data/record/R in GLOB.data_core.security)
+		if(R.locked_security_reason)
+			continue
 		if(prob(severity/10))
 			switch(rand(1,8))
 				if(1)
@@ -813,15 +1008,15 @@
 					else
 						R.fields["name"] = "[pick(pick(GLOB.first_names_male), pick(GLOB.first_names_female))] [pick(GLOB.last_names)]"
 				if(2)
-					R.fields["gender"] = pick("Male", "Female", "Other")
+					R.fields["gender"] = pick(GLOB.gender_to_string[MALE], GLOB.gender_to_string[FEMALE], "Другой")
 				if(3)
 					R.fields["age"] = rand(5, 85)
 				if(4)
-					R.fields["criminal"] = pick(SEC_RECORD_STATUS_NONE, SEC_RECORD_STATUS_ARREST, SEC_RECORD_STATUS_INCARCERATED, SEC_RECORD_STATUS_PAROLLED, SEC_RECORD_STATUS_DISCHARGED)
+					R.set_security_status(pick(SEC_RECORD_STATUS_NONE, SEC_RECORD_STATUS_ARREST, SEC_RECORD_STATUS_INCARCERATED, SEC_RECORD_STATUS_PAROLLED, SEC_RECORD_STATUS_DISCHARGED))
 				if(5)
-					R.fields["p_stat"] = pick("*Unconscious*", "Active", "Physically Unfit")
+					R.fields["p_stat"] = pick(GLOB.med_record_status_ph)
 				if(6)
-					R.fields["m_stat"] = pick("*Insane*", "*Unstable*", "*Watch*", "Stable")
+					R.fields["m_stat"] = pick(GLOB.med_record_status_m)
 				if(7)
 					R.fields["species"] = pick(GLOB.roundstart_races)
 				if(8)

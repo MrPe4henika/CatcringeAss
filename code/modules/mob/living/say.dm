@@ -80,71 +80,66 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 		var/prefix = copytext_char(text, 1, 2)
 		var/body = copytext_char(text, 3)
 		return prefix + auto_capitalize(body)
-
 	var/result = ""
 	var/next_cap = TRUE
 	var/i = 1
 	var/len = length_char(text)
-
+	var/is_ellipsis = FALSE
+	var/dot_start
+	var/dot_end
+	//custom say: "эмоут* речь" - глагол до звёздочки не капитализируем, но сохраняем
+	var/custom_say = findtext_char(text, "*")
+	if(custom_say != 0)
+		result = copytext_char(text, 1, custom_say + 1)
+		i = custom_say + 1
 	while(i <= len)
 		var/ch = copytext_char(text, i, i+1)
 		var/nextch = (i < len) ? copytext_char(text, i+1, i+2) : ""
 		var/nextnext = (i+1 < len) ? copytext_char(text, i+2, i+3) : ""
 		var/prevch = (i > 1) ? copytext_char(text, i-1, i) : ""
-
-		// Если ожидается заглавная и это буква — делаем кап
+		is_ellipsis = FALSE
+		if(ch == ".")
+			if(nextch == "." && nextnext == ".")
+				is_ellipsis = TRUE
+			else if(prevch == ".")
+				dot_start = i
+				while(dot_start > 1 && copytext_char(text, dot_start - 1, dot_start) == ".")
+					dot_start--
+				dot_end = i
+				while(dot_end < len && copytext_char(text, dot_end + 1, dot_end + 2) == ".")
+					dot_end++
+				is_ellipsis = dot_end - dot_start >= 2
 		if(next_cap && lowertext(ch) != uppertext(ch))
-			// проверяем контекст — не капаем, если предыдущий символ не разделитель
 			if(i > 1 && !(prevch == " " || prevch == "\t" || prevch == "\n" || prevch == "." || prevch == "!" || prevch == "?" || prevch == "\"" || prevch == "«" || prevch == "“" || prevch == "," || prevch == ";"))
 				result += ch
 				next_cap = FALSE
 				i += 1
 				continue
-
 			result += uppertext(ch)
 			next_cap = FALSE
 		else
 			result += ch
-
-		// Проверяем на конец предложения, но игнорируем ...
 		if(ch == "." || ch == "!" || ch == "?")
-			// Если три точки подряд — не конец предложения
-			if(!(ch == "." && nextch == "." && nextnext == "."))
+			if(!is_ellipsis)
 				next_cap = TRUE
-
-				// Если после .!? нет пробела — добавляем
 				if(i < len)
 					if(nextch != " " && nextch != "." && nextch != "!" && nextch != "?" && nextch != "\t" && nextch != "\n")
-						// если после идёт цифра (3.14), то не вставляем пробел
 						if(!isnum(text2num(nextch)))
 							result += " "
-
-		// Не включаем капитализацию после - или % или других "связующих" знаков
+			else
+				next_cap = FALSE
 		if(ch == "-" || ch == "%" || ch == "*" || ch == ":" || ch == ";" || ch == "'" || ch == ")" || ch == "]" || ch == "°")
 			next_cap = FALSE
-
-		// Если встретили кавычку — ожидаем заглавную после неё
 		if(ch == "\"" || ch == "«" || ch == "“")
 			next_cap = TRUE
-			// Убираем лишний пробел сразу после кавычки
 			if(i < len)
 				var/nextch2 = copytext_char(text, i+1, i+2)
 				if(nextch2 == " ")
-					i += 1 // пропускаем его
-
-		// Теперь сбрасываем next_cap ТОЛЬКО если текущий символ не является
-		// разделителем/пунктуацией/кавычкой/пробелом — тогда следующая буква не должна капитализироваться.
+					i += 1
 		if(ch != " " && ch != "\t" && ch != "\n" && ch != "." && ch != "!" && ch != "?" && ch != "\"" && ch != "«" && ch != "“")
 			next_cap = FALSE
-
 		i += 1
-
 	return result
-
-
-
-
-
 
 /mob/living/proc/Ellipsis(original_msg, chance = 50, keep_words)
 	if(chance <= 0)
@@ -276,8 +271,8 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 		message_mode = MODE_WHISPER
 		src.log_talk(message, LOG_WHISPER)
 		if(fullcrit)
-			var/confirm = alert(src, "You are in full crit and can't talk, but you can whisper it in your last breath and succumb to death. Proceed?", "Last Breath", "Yes", "Cancel")
-			if(!confirm || confirm == "Cancel")
+			var/confirm = tgui_alert(src, "Вы при смерти и не можете говорить, но можете прошептать это последним вздохом и умереть. Продолжить?", "Последний вздох", list("Да", "Отмена"))
+			if(confirm != "Да" || QDELETED(src))
 				return
 			var/health_diff = round(-HEALTH_THRESHOLD_DEAD + health)
 			// If we cut our message short, abruptly end it with a-..
@@ -294,8 +289,13 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 	else
 		src.log_talk(message, LOG_SAY, forced_by=forced)
 
+	// Манера - отыгрыш самого говорящего: принудительную речь и свой глагол-реплику с ! она не трогает.
+	var/use_manner = speech_manner && !forced && length(message) && message[1] != "!"
+	if(use_manner)
+		message = apply_speech_manner(message, language)
 	if(length(message) && message[1] != "!")
 		message = treat_message(message, language) // unfortunately we still need this
+
 	var/sigreturn = SEND_SIGNAL(src, COMSIG_MOB_SAY, args)
 	if (sigreturn & COMPONENT_UPPERCASE_SPEECH)
 		message = uppertext(message)
@@ -304,22 +304,9 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 
 	last_words = message
 
-	spans |= speech_span
-
-	if(language)
-		var/datum/language/L = GLOB.language_datum_instances[language]
-		spans |= L.spans
-
-	//BlueMoon add - стили шёпота, последнего вздоха, невнятной и глитч-речи
-	if(message_mode == MODE_WHISPER)
-		spans |= SPAN_WHISPER
-	else if(message_mode == MODE_WHISPER_CRIT)
-		spans |= SPAN_LAST_BREATH
-	if(isrobotic(src))
-		if(slurring || stuttering || derpspeech)
-			spans |= SPAN_GLITCH
-	else if(slurring)
-		spans |= SPAN_SLURRING
+	spans |= get_speech_spans(language, message_mode, use_manner)
+	if(use_manner)
+		speech_manner_spoken()
 
 // Skyrat edits
 	if(message_mode == MODE_SING)
@@ -331,6 +318,8 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 		spans |= SPAN_SINGING
 		message = "[randomnote] [message] [randomnote]"
 // End of Skyrat edits
+	if(src?.client?.prefs.auto_capitalize_enabled)
+		message = auto_capitalize(message)
 
 	// По рации жестами не поговорить, и передача всё равно отбивается ниже по цепочке. Но
 	// гарнитура при этом возвращала ITALICS | REDUCE_RANGE, и сообщение молча ужималось до
@@ -345,16 +334,12 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 		return TRUE
 
 	//No screams in space, unless you're next to someone.
-	var/turf/T = get_turf(src)
-	var/datum/gas_mixture/environment = T.return_air()
-	var/pressure = (environment)? environment.return_pressure() : 0
+	var/pressure = get_speech_pressure()
 	if(pressure < SOUND_MINIMUM_PRESSURE && !is_visual_language) //жесты в вакууме видно как обычно
 		message_range = 1
 
-	if(pressure < ONE_ATMOSPHERE*0.4) //Thin air, let's italicise the message
+	if(pressure < SPEECH_THIN_AIR_PRESSURE)
 		spans |= SPAN_ITALICS
-	if(src?.client?.prefs.auto_capitalize_enabled)
-		message=auto_capitalize(message)
 	send_speech(message, message_range, src, bubble_type, spans, language, message_mode)
 
 	if(succumbed)
@@ -378,6 +363,10 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 	SEND_SIGNAL(src, COMSIG_MOVABLE_HEAR, args) //parent calls can't overwrite the current proc args.
 	if(!client && !audiovisual_redirect)
 		return
+	return show_heard_speech(speaker, message_language, raw_message, radio_freq, spans, message_mode, source)
+
+/// Runechat и строка чата услышанной речи. Через него же идёт речь галлюцинаций, чтобы её нельзя было отличить.
+/mob/living/proc/show_heard_speech(atom/movable/speaker, datum/language/message_language, raw_message, radio_freq, list/spans, message_mode, atom/movable/source)
 	// BLUEMOON EDIT - sign language is visual, deaf people should understand it
 	// message_language сюда приходит и пустым (телекомы шлют signal.language как есть), а
 	// initial() по null-переменной рантаймит и роняет Hear() целиком - слушатель молча
@@ -396,18 +385,108 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 		deaf_message = "<span class='notice'>You can't hear yourself!</span>"
 		deaf_type = 2 // Since you should be able to hear yourself without looking
 
-	// Create map text prior to modifying message for goonchat
+	// Recompose message for AI hrefs, language incomprehension.
+	// Сборка до runechat: say_quote дописывает в spans крик, у настоящей речи это уже сделал send_speech().
+	var/message = compose_message(speaker, message_language, raw_message, radio_freq, spans, message_mode, FALSE, source)
+
 	// BLUEMOON EDIT - sign language uses vision instead of hearing for map text
 	if (client?.prefs.chat_on_map && stat != UNCONSCIOUS && (client.prefs.see_chat_non_mob || ismob(speaker)) && (is_sign_language ? !eye_blind : can_hear()))
 		create_chat_message(speaker, message_language, raw_message, spans, message_mode)
 
-	// Recompose message for AI hrefs, language incomprehension.
-	message = compose_message(speaker, message_language, raw_message, radio_freq, spans, message_mode, FALSE, source)
-
+	message = apply_hearing_fx(message, speaker, message_language)
 	show_message(message, is_sign_language ? MSG_VISUAL : MSG_AUDIBLE, deaf_message, deaf_type)
 	return message
 
+/// Спаны состояния говорящего для оформления чата. Жестам удушье и кляп не мешают, дрожь рук - видна.
+/mob/living/proc/get_speech_fx_spans(datum/language/message_language)
+	. = list()
+	// Робота-заику уже помечает SPAN_GLITCH в get_speech_spans().
+	if(!isrobotic(src) && (stuttering || jitteriness >= SPEECH_FX_JITTER_MIN))
+		. += SPAN_TREMBLE
+	if(message_language && initial(message_language.visual_language))
+		return
+	if(getOxyLoss() >= SPEECH_FX_OXY_MIN || losebreath)
+		. += SPAN_GASP
+	var/muzzle = get_muzzle_strength()
+	if(muzzle > MUFFLE_NONE && muzzle < MUFFLE_MUTE)
+		. += SPAN_MUFFLED
+
+/// Оборачивает готовую строку по состоянию слушателя. Общий список spans не трогает.
+/mob/living/proc/apply_hearing_fx(message, atom/movable/speaker, datum/language/message_language)
+	if(speaker == src || speaker?.GetSource() == src)
+		return message
+	if(hallucination && prob(HEARING_FX_HALLUCINATION_CHANCE))
+		message = "<span class='hear_hallucination'>[message]</span>"
+	if(druggy)
+		message = "<span class='hear_druggy'>[message]</span>"
+	if(dizziness >= SPEECH_FX_DIZZY_MIN)
+		message = "<span class='hear_dizzy'>[message]</span>"
+	return message
+
+/// Спаны, которые say() ставит речи по голосу, языку, режиму и состоянию говорящего.
+/mob/living/proc/get_speech_spans(datum/language/message_language, message_mode, with_manner = TRUE)
+	. = list(speech_span)
+	if(message_language)
+		var/datum/language/language_instance = GLOB.language_datum_instances[message_language]
+		. |= language_instance.spans
+	if(message_mode == MODE_WHISPER)
+		. |= SPAN_WHISPER
+	else if(message_mode == MODE_WHISPER_CRIT)
+		. |= SPAN_LAST_BREATH
+	if(isrobotic(src))
+		if(slurring || stuttering || derpspeech)
+			. |= SPAN_GLITCH
+	else if(slurring)
+		. |= SPAN_SLURRING
+	. |= get_speech_fx_spans(message_language)
+	if(with_manner && speech_manner && (speech_manner.shows_in_signs || !message_language || !initial(message_language.visual_language)))
+		. |= speech_manner.spans
+
+/mob/living/proc/get_speech_pressure()
+	var/turf/speaker_turf = get_turf(src)
+	var/datum/gas_mixture/environment = speaker_turf?.return_air()
+	return environment ? environment.return_pressure() : 0
+
+/mob/living/proc/show_speech_bubble(message, bubble_type, list/recipient_clients)
+	var/image/bubble = image(SPEECH_BUBBLE_ICON, src, "[bubble_type][say_test(message)]", FLY_LAYER)
+	bubble.appearance_flags = APPEARANCE_UI_IGNORE_ALPHA
+	INVOKE_ASYNC(GLOBAL_PROC, GLOBAL_PROC_REF(flick_overlay), bubble, recipient_clients, 30)
+
+/// Реплика, которую слышит только src (галлюцинация): текст, строка, runechat и пузырь те же, что у настоящей речи person рядом или по рации на radio_freq.
+/mob/living/proc/hear_fake_speech(mob/living/person, datum/language/message_language, raw_message, radio_freq)
+	if(length(raw_message) && raw_message[1] != "!")
+		raw_message = person.treat_message(person.apply_speech_manner(raw_message, message_language), message_language)
+	var/list/spans = person.get_speech_spans(message_language)
+	var/atom/movable/speaker = person
+	var/atom/movable/source = person
+	if(radio_freq)
+		speaker = new /atom/movable/virtualspeaker(null, person)
+		source = null
+	else if(person.get_speech_pressure() < SPEECH_THIN_AIR_PRESSURE)
+		spans |= SPAN_ITALICS
+	var/list/hearing_args = list(null, speaker, message_language, raw_message, radio_freq, spans, null, source)
+	mark_heard_text(hearing_args)
+	. = show_heard_speech(speaker, message_language, hearing_args[HEARING_RAW_MESSAGE], radio_freq, spans, null, source)
+	if(radio_freq)
+		qdel(speaker)
+	else if(client && !client.prefs.chat_on_map)
+		person.show_speech_bubble(raw_message, person.bubble_icon, list(client))
+
+/// Правки текста от состояния слушателя, которые настоящая речь получает в обработчиках COMSIG_MOVABLE_HEAR. Сам сигнал фальшивке слать нельзя: у части обработчиков есть последствия в мире.
+/mob/living/proc/mark_heard_text(list/hearing_args)
+	var/datum/antagonist/traitor/traitor = mind?.has_antag_datum(/datum/antagonist/traitor)
+	traitor?.handle_hearing(src, hearing_args)
+	var/datum/status_effect/psychosis/psychosis = has_status_effect(/datum/status_effect/psychosis)
+	if(psychosis?.hear_listener_active)
+		psychosis.on_hear_distort(src, hearing_args)
+
+/mob/living/carbon/mark_heard_text(list/hearing_args)
+	..()
+	for(var/datum/brain_trauma/trauma as anything in get_traumas())
+		trauma.mark_heard_text(hearing_args)
+
 /mob/living/send_speech(message, message_range = 6, obj/source = src, bubble_type = bubble_icon, list/spans, datum/language/message_language=null, message_mode)
+	SEND_SIGNAL(src, COMSIG_LIVING_SEND_SPEECH, message, message_range, source, bubble_type, spans, message_language, message_mode)
 	var/static/list/eavesdropping_modes = list(MODE_WHISPER = TRUE, MODE_WHISPER_CRIT = TRUE)
 	// Визуальный язык не звучит: его не разносит крик сквозь стены, его не слышно лучше
 	// острым ухом и он не порождает барков. Слушателей набирает get_hearers_in_view,
@@ -433,6 +512,8 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 	var/list/the_dead = list()
 	for(var/_M in GLOB.player_list)
 		var/mob/M = _M
+		if(!isobserver(M) && training_origin != M.training_origin && (training_origin || M.training_origin))
+			continue
 		if(M.stat != DEAD) //not dead, not important
 			continue
 		if(!M.client || !client) //client is so that ghosts don't have to listen to mice
@@ -455,6 +536,29 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 	play_fov_effect(src, 6, "talk", ignore_self = TRUE, override_list = listening)
 	for(var/_AM in listening)
 		var/atom/movable/AM = _AM
+
+		// Если есть TRAIT_HEARING_DEPRIVED, скрамблим текст как для виспера
+		// Так как это lewd trait, дальнейшая обрботка не нужна
+		if(!is_visual && ishuman(AM) && HAS_TRAIT(AM, TRAIT_HEARING_DEPRIVED) && !(the_dead[AM]))
+			var/hearing_deprived_message
+			var/hearing_deprived_rendered
+			var/mob/living/carbon/human/H = AM
+			var/hearing_level = H.get_hearing_deprivation_strength()
+			if(hearing_level > 0)
+				hearing_deprived_message = stars(message, hearing_level)
+				hearing_deprived_rendered = compose_message(src, message_language, hearing_deprived_message, null, spans, message_mode, FALSE, source)
+				AM.Hear(hearing_deprived_rendered, src, message_language, hearing_deprived_message, null, spans, MODE_WHISPER, source)
+				continue
+				/*
+					Для справки: в AM.Hear указан message_mode как MODE_WHISPER принудительно.
+					По дефолту, если это обычный says, там будет null.
+					По коду идет проверка:
+					../code/modules/mob/say.dm#L171-L176 (/mob/say_mod)
+					которая зачем-то делит текст по звездочкам, нежели по специальному magickword, которого нет.
+					В итоге, так как мы скрамблим текст то все, что до первой звездочки, определяется как customsayverb.
+					Сейчас если написать предложение и воткнуть звездочку, оно сломается, к счастью косметически.
+				*/
+
 		// ПАТЧ ТЕШАРИ - проверяем дистанцию для чёткого слуха
 		var/is_teshari_listener = FALSE
 		if(ishuman(AM))
@@ -497,11 +601,9 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 	//speech bubble
 	var/list/speech_bubble_recipients = list()
 	for(var/mob/M in listening)
-		if(M.client?.prefs && !M.client.prefs.chat_on_map)
+		if(M.client && !M.client.prefs.chat_on_map)
 			speech_bubble_recipients.Add(M.client)
-	var/image/I = image('icons/mob/talk.dmi', src, "[bubble_type][say_test(message)]", FLY_LAYER)
-	I.appearance_flags = APPEARANCE_UI_IGNORE_ALPHA
-	INVOKE_ASYNC(GLOBAL_PROC, GLOBAL_PROC_REF(flick_overlay), I, speech_bubble_recipients, 30)
+	show_speech_bubble(message, bubble_type, speech_bubble_recipients)
 
 	// Барк у всех есть по умолчанию (prefs.bark_id = "mutedc3"), поэтому без этой проверки
 	// каждое жестовое сообщение звучало вслух.
@@ -639,6 +741,11 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 	return null
 
 /mob/living/proc/treat_message(message, datum/language/speaking = null)
+	var/custom_say_prefix = ""
+	var/custom_say_delimiter = findtext_char(message, "*")
+	if(custom_say_delimiter)
+		custom_say_prefix = copytext_char(message, 1, custom_say_delimiter + 1)
+		message = copytext_char(message, custom_say_delimiter + 1)
 
 	if(HAS_TRAIT(src, TRAIT_UNINTELLIGIBLE_SPEECH))
 		message = unintelligize(message)
@@ -673,6 +780,12 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 			message = machine_slur(message, replace_characters, slurring * 1.5)
 		else
 			message = slur(message,slurring)
+
+	// Обработка искажения речи от масок
+	var/muzzle_strength = get_muzzle_strength()
+	if(!skip_vocal_stutter && muzzle_strength > 0 && !src.is_muzzled())
+		message = muffledspeech(message, muzzle_strength)
+
 	// BLUEMOON EDIT END
 
 	if(cultslurring)
@@ -681,7 +794,10 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 	if(clockcultslurring)
 		message = CLOCK_CULT_SLUR(message)
 
-	message = capitalize(message)
+	if(custom_say_prefix)
+		message = "[custom_say_prefix][capitalize(message)]"
+	else
+		message = capitalize(message)
 
 	return message
 
@@ -731,6 +847,8 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 			. = "stammers"
 		else if(derpspeech)
 			. = "gibbers"
+		else if(get_muzzle_strength() > 0 && get_muzzle_strength() != MUFFLE_MUTE)
+			. = "mumbles"
 		// Skyrat edits
 		else if(message_mode == MODE_SING)
 			. = verb_sing

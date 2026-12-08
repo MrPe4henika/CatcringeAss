@@ -113,6 +113,8 @@
 
 //This is an UNSAFE proc. Use mob_can_equip() before calling this one! Or rather use equip_to_slot_if_possible() or advanced_equip_to_slot_if_possible()
 /mob/living/carbon/human/equip_to_slot(obj/item/I, slot)
+	if((slot == ITEM_SLOT_FEET || slot == ITEM_SLOT_SOCKS) && HAS_TRAIT(src, TRAIT_NAGA_ANATOMY))
+		return FALSE
 	. = ..()
 	if(!.) //a check failed or the item has already found its slot
 		return
@@ -146,7 +148,7 @@
 			if(G.tint)
 				update_tint()
 			if(G.vision_correction)
-				clear_fullscreen("nearsighted")
+				update_nearsighted_effect(toggle = FALSE)
 				clear_fullscreen("eye_damage")
 			if(G.vision_flags || G.darkness_view || G.invis_override || G.invis_view || !isnull(G.lighting_alpha))
 				update_sight()
@@ -285,7 +287,7 @@
 			update_tint()
 		if(G.vision_correction)
 			if(HAS_TRAIT(src, TRAIT_NEARSIGHT))
-				overlay_fullscreen("nearsighted", /atom/movable/screen/fullscreen/scaled/impaired, 1)
+				update_nearsighted_effect(toggle = TRUE)
 		if(G.vision_flags || G.darkness_view || G.invis_override || G.invis_view || !isnull(G.lighting_alpha))
 			update_sight()
 		if(!QDELETED(src))
@@ -375,7 +377,13 @@
 	if(!O)
 		return FALSE
 
-	return O.equip(src, visualsOnly, preference_source)
+	var/datum/species/protean/protean = dna?.species
+	var/obj/item/mod/control/pre_equipped/protean/protean_suit
+	if(istype(protean))
+		protean_suit = protean.prepare_outfit(src)
+	. = O.equip(src, visualsOnly, preference_source)
+	if(protean_suit)
+		protean.finish_outfit(src, protean_suit)
 
 
 //delete all equipment without dropping anything

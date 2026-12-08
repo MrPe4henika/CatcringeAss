@@ -24,7 +24,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 	/datum/hallucination/shock = 1,
 	/datum/hallucination/death = 1,
 	/datum/hallucination/oh_yeah = 1,
-	/datum/hallucination/sleeping_carp = 1
+	/datum/hallucination/sleeping_carp = 1,
+	/datum/hallucination/your_mother = 1
 	))
 
 
@@ -33,6 +34,9 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 		return
 
 	hallucination = max(hallucination-1, 0)
+
+	if(!client) // Смотреть некому - статус тает как обычно, но датум даже не создаём
+		return
 
 	if(world.time < next_hallucination)
 		return
@@ -50,6 +54,11 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 	var/natural = TRUE
 	var/mob/living/carbon/target
 	var/feedback_details //extra info for investigate
+	/// Клиент, которому реально ушли картинки галлюцинации. Читать target.client в Destroy()
+	/// нельзя: если игрок разлогинился, ушёл в крио или сменил тело, картинка останется
+	/// висеть в images ПРЕЖНЕГО клиента навсегда. Тот же приём уже применён у
+	/// /obj/effect/hallucination/simple.
+	var/client/owner_client
 	/// Who's our next highest abstract parent type?
 	var/abstract_hallucination_parent = /datum/hallucination
 
@@ -57,14 +66,48 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 	set waitfor = FALSE
 	target = C
 	natural = !forced
+	// Галлюцинация живёт целиком внутри клиента цели: звук идёт через playsound_local, картинки
+	// через client.images, текст через to_chat. Мобу без клиента показывать нечего, а стоит она
+	// датума, работы в New() подтипа и строки в investigate-логе - в раунде 10137 событие
+	// массовой галлюцинации так отработало сотню раз подряд по обезьянам. Оборвать конструктор
+	// подтипа из родителя нечем, поэтому помечаем датум на удаление, а подтипы сразу после ..()
+	// сверяются с QDELETED(src) и выходят.
+	// QDELETED проверяем первым: удаляемый моб ещё несёт ссылку на клиента, пока тот не переехал,
+	// и без этого галлюцинация цеплялась бы за труп в очереди на удаление.
+	if(QDELETED(C) || !C?.client)
+		target = null
+		qdel(src)
+		return
+	RegisterSignal(C, COMSIG_MOB_CLIENT_LOGOUT, PROC_REF(on_target_logout))
+
+/// Игрок закрыл игру посреди галлюцинации: его удалённый клиент не держится здесь до её конца (иначе BYOND искал бы его обходом мира).
+/// При смене тела клиент жив и остаётся в owner_client, чтобы Destroy() снял с него картинки, но выйти он может уже из нового тела.
+/datum/hallucination/proc/on_target_logout(mob/source)
+	SIGNAL_HANDLER
+	if(!owner_client)
+		return
+	if(owner_client in GLOB.clients)
+		RegisterSignal(owner_client, COMSIG_PARENT_QDELETING, PROC_REF(on_owner_client_deleted), override = TRUE)
+	else
+		owner_client = null
+
+/datum/hallucination/proc/on_owner_client_deleted(client/source)
+	SIGNAL_HANDLER
+	UnregisterSignal(source, COMSIG_PARENT_QDELETING)
+	if(owner_client == source)
+		owner_client = null
 
 /datum/hallucination/proc/wake_and_restore()
 	target.set_screwyhud(SCREWYHUD_NONE)
 	target.SetSleeping(0)
 
 /datum/hallucination/Destroy()
-	target.investigate_log("was afflicted with a hallucination of type [type] by [natural?"hallucination status":"an external source"]. [feedback_details]", INVESTIGATE_HALLUCINATIONS)
+	// Логируем только то, что кто-то мог увидеть. У отменённых в New() (цель без клиента) target
+	// уже снят: писать по ним в investigate нечего, а стоит каждая такая запись открытия файла.
+	if(target)
+		target.investigate_log("was afflicted with a hallucination of type [type] by [natural?"hallucination status":"an external source"]. [feedback_details]", INVESTIGATE_HALLUCINATIONS)
 	target = null
+	owner_client = null
 	return ..()
 
 //Returns a random turf in a ring around the target mob, useful for sound hallucinations
@@ -156,6 +199,23 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 	if(target.client)
 		owner_client = target.client
 		owner_client.images |= current_image
+	RegisterSignal(target, COMSIG_MOB_CLIENT_LOGOUT, PROC_REF(on_target_logout))
+
+/// То же, что у /datum/hallucination: удалённый клиент не держится до конца галлюцинации.
+/obj/effect/hallucination/simple/proc/on_target_logout(mob/source)
+	SIGNAL_HANDLER
+	if(!owner_client)
+		return
+	if(owner_client in GLOB.clients)
+		RegisterSignal(owner_client, COMSIG_PARENT_QDELETING, PROC_REF(on_owner_client_deleted), override = TRUE)
+	else
+		owner_client = null
+
+/obj/effect/hallucination/simple/proc/on_owner_client_deleted(client/source)
+	SIGNAL_HANDLER
+	UnregisterSignal(source, COMSIG_PARENT_QDELETING)
+	if(owner_client == source)
+		owner_client = null
 
 /obj/effect/hallucination/simple/proc/GetImage()
 	var/image/I = image(image_icon,src,image_state,image_layer,dir=src.dir)
@@ -216,14 +276,12 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 	var/image_state = "plasma"
 	var/radius = 0
 	var/next_expand = 0
-	/// BLUEMOON FIX: cached client receiving flood_images. Without this, Destroy reads
-	/// target.client live — and if the target logged out before we tear down, the entire
-	/// flood (dozens to hundreds of images) stays orphaned in the previous client.images.
-	var/client/owner_client
 
 /datum/hallucination/fake_flood/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	for(var/obj/machinery/atmospherics/components/unary/vent_pump/U in orange(7,target))
 		if(!U.welded)
 			center = get_turf(U)
@@ -301,6 +359,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/xeno_attack/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	for(var/obj/machinery/atmospherics/components/unary/vent_pump/U in orange(7,target))
 		if(!U.welded)
 			pump = U
@@ -348,6 +408,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/oh_yeah/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	. = ..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/turf/closed/wall/wall
 	for(var/turf/closed/wall/W in range(7,target))
 		wall = W
@@ -362,8 +424,9 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 	fakerune = image('icons/effects/96x96.dmi', landing_image_turf, "landing", layer = ABOVE_OPEN_TURF_LAYER)
 	fakebroken.override = TRUE
 	if(target.client)
-		target.client.images |= fakebroken
-		target.client.images |= fakerune
+		owner_client = target.client
+		owner_client.images |= fakebroken
+		owner_client.images |= fakerune
 	target.playsound_local(wall,'sound/effects/meteorimpact.ogg', 150, 1)
 	bubblegum = new(wall, target)
 	addtimer(CALLBACK(src, PROC_REF(bubble_attack), landing), 10)
@@ -387,9 +450,9 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 	qdel(src)
 
 /datum/hallucination/oh_yeah/Destroy()
-	if(target.client)
-		target.client.images.Remove(fakebroken)
-		target.client.images.Remove(fakerune)
+	if(owner_client)
+		owner_client.images.Remove(fakebroken)
+		owner_client.images.Remove(fakerune)
 	QDEL_NULL(fakebroken)
 	QDEL_NULL(fakerune)
 	QDEL_NULL(bubblegum)
@@ -400,6 +463,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/battle/New(mob/living/carbon/C, forced = TRUE, battle_type)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/turf/source = random_far_turf()
 	if(!battle_type)
 		battle_type = pick("laser","disabler","esword","gun","stunprod","harmbaton","bomb")
@@ -475,6 +540,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/items_other/New(mob/living/carbon/C, forced = TRUE, item_type)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/item
 	if(!item_type)
 		item = pick(list("esword","taser","ebow","baton","dual_esword","clockspear","ttv","flash","armblade"))
@@ -582,6 +649,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/delusion/New(mob/living/carbon/C, forced, force_kind = null , duration = 300,skip_nearby = TRUE, custom_icon = null, custom_icon_file = null, custom_name = null)
 	set waitfor = FALSE
 	. = ..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/image/A = null
 	var/kind = force_kind ? force_kind : pick("nothing","monkey","corgi","carp","skeleton","demon","zombie")
 	feedback_details += "Type: [kind]"
@@ -619,16 +688,18 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 				A = image(custom_icon_file, H, custom_icon)
 				A.name = custom_name
 		A.override = 1
-		if(target.client)
-			delusions |= A
-			target.client.images |= A
+		delusions += A
+	// Картинки свежие: `|=` по одной сверял каждую со всеми картинками клиента, и так на каждого человека станции.
+	if(target.client)
+		owner_client = target.client
+		owner_client.images += delusions
 	if(duration)
 		QDEL_IN(src, duration)
 
 /datum/hallucination/delusion/Destroy()
-	for(var/image/I in delusions)
-		if(target.client)
-			target.client.images.Remove(I)
+	if(owner_client)
+		owner_client.images -= delusions
+	delusions = null
 	return ..()
 
 /datum/hallucination/self_delusion
@@ -637,6 +708,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/self_delusion/New(mob/living/carbon/C, forced, force_kind = null , duration = 300, custom_icon = null, custom_icon_file = null, wabbajack = TRUE) //set wabbajack to false if you want to use another fake source
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/image/A = null
 	var/kind = force_kind ? force_kind : pick("monkey","corgi","carp","skeleton","demon","zombie","robot")
 	feedback_details += "Type: [kind]"
@@ -664,12 +737,14 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 			to_chat(target, "<span class='italics'>...wabbajack...wabbajack...</span>")
 			target.playsound_local(target,'sound/magic/staff_change.ogg', 50, 1)
 		delusion = A
-		target.client.images |= A
+		owner_client = target.client
+		owner_client.images |= A
 	QDEL_IN(src, duration)
 
 /datum/hallucination/self_delusion/Destroy()
-	if(target.client)
-		target.client.images.Remove(delusion)
+	if(owner_client)
+		owner_client.images.Remove(delusion)
+	delusion = null
 	return ..()
 
 /datum/hallucination/bolts
@@ -678,6 +753,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/bolts/New(mob/living/carbon/C, forced, door_number)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	if(!door_number)
 		door_number = rand(0,4) //if 0 bolts all visible doors
 	var/count = 0
@@ -728,6 +805,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/chat/New(mob/living/carbon/C, forced = TRUE, force_radio, specific_message)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/target_name = target.first_name()
 	var/speak_messages = list("[pick_list_replacements(HAL_LINES_FILE, "suspicion")]",\
 		"[pick_list_replacements(HAL_LINES_FILE, "conversation")]",\
@@ -750,52 +829,79 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 		"У [pick_list_replacements(HAL_LINES_FILE, "jobs")] [pick_list_replacements(HAL_LINES_FILE, "tator-items")]!!!",\
 		"ИИ [pick("сбойный", "уничтожен")]!!")
 
-	var/list/mob/living/carbon/people = list()
-	var/mob/living/carbon/person = null
 	var/datum/language/understood_language = target.get_random_understood_language()
-	for(var/mob/living/carbon/H in view(target) - target)
-		if(!person)
-			person = H
-		else
-			if(get_dist(target,H)<get_dist(target,person))
-				person = H
-		people += H
+	var/mob/living/carbon/person = hallucination_pick_talker(target, view(target))
 	if(person && !force_radio) //Basic talk
 		var/chosen = specific_message
 		if(!chosen)
 			chosen = capitalize(pick(speak_messages))
 		chosen = replacetext(chosen, "%TARGETNAME%", target_name)
-		var/image/speech_overlay = image('icons/mob/talk.dmi', person, "default0", layer = ABOVE_MOB_LAYER)
-		var/message = target.compose_message(person,understood_language,chosen,null,list(person.speech_span),face_name = TRUE)
+		var/message = target.hear_fake_speech(person, understood_language, chosen)
 		feedback_details += "Type: Talk, Source: [person.real_name], Message: [message]"
-		to_chat(target, message)
-		if(target.client)
-			target.client.images |= speech_overlay
-			sleep(30)
-			if (target.client)
-				target.client.images.Remove(speech_overlay)
-		var/spans = list(person.speech_span)
-		if (target.client?.prefs.chat_on_map)
-			target.create_chat_message(person, understood_language, chosen, spans, 0)
 	else // Radio talk
 		var/chosen = specific_message
 		if(!chosen)
 			chosen = capitalize(pick(radio_messages))
 		chosen = replacetext(chosen, "%TARGETNAME%", target_name)
-		var/list/humans = list()
-		for(var/mob/living/carbon/human/H in GLOB.alive_mob_list)
-			humans += H
+		var/list/humans = hallucination_radio_talkers(target)
+		if(!length(humans))
+			qdel(src)
+			return
 		person = pick(humans)
-		var/message = target.compose_message(person,understood_language,chosen,"[FREQ_COMMON]",list(person.speech_span),face_name = TRUE)
+		var/message = target.hear_fake_speech(person, understood_language, chosen, FREQ_COMMON)
 		feedback_details += "Type: Radio, Source: [person.real_name], Message: [message]"
-		to_chat(target, message)
 	qdel(src)
+
+/// Голос, которого нет ни на лице, ни на карте, выдал бы замаскированного, хотя тот молчит.
+/proc/hallucination_voice_gives_away(mob/living/carbon/person)
+	if(!ishuman(person))
+		return FALSE
+	var/mob/living/carbon/human/human_person = person
+	var/voice = human_person.GetVoice()
+	if(voice == "Unknown" || voice == human_person.get_id_name(""))
+		return FALSE
+	return human_person.name_override || voice != human_person.get_face_name("")
+
+/// Ближайший из candidates, кто может говорить и чей голос не выдаёт маскировку; null - говорить рядом некому.
+/proc/hallucination_pick_talker(mob/living/target, list/candidates)
+	for(var/mob/living/carbon/candidate in candidates)
+		if(candidate == target || candidate.stat != CONSCIOUS || hallucination_voice_gives_away(candidate))
+			continue
+		if(!. || get_dist(target, candidate) < get_dist(target, .))
+			. = candidate
+
+/// Кто на станции может сказать target что-то по рации.
+/proc/hallucination_radio_talkers(mob/living/target)
+	. = list()
+	for(var/mob/living/carbon/human/human_mob in GLOB.alive_mob_list)
+		var/turf/human_turf = get_turf(human_mob)
+		if(human_mob != target && human_turf && is_station_level(human_turf.z) && hallucination_radio_voice_ok(human_mob))
+			. += human_mob
+
+/// Голос по рации, который ничего не выдаёт о молчащем: гарнитура есть, голос виден по лицу или карте, карта своя и с его настоящей должностью.
+/proc/hallucination_radio_voice_ok(mob/living/carbon/human/person)
+	if(person.stat != CONSCIOUS || hallucination_voice_gives_away(person))
+		return FALSE
+	// Как say() с ";": правое ухо говорит, только когда левое пусто.
+	var/obj/item/radio/headset/headset = person.ears || person.ears_extra
+	if(!istype(headset) || !headset.on)
+		return FALSE
+	var/obj/item/card/id/card = person.wear_id?.GetID()
+	if(!card)
+		card = person.wear_neck?.GetID()
+	if(!card)
+		card = person.belt?.GetID()
+	if(!card)
+		return !istype(person.wear_id, /obj/item/modular_computer/pda)
+	return card.registered_name == person.real_name && card.assignment == person.mind?.assigned_role
 
 /datum/hallucination/message
 
 /datum/hallucination/message/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/list/mobpool = list()
 	var/mob/living/carbon/human/other
 	var/close_other = FALSE
@@ -850,6 +956,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/sounds/New(mob/living/carbon/C, forced = TRUE, sound_type)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/turf/source = random_far_turf()
 	if(!sound_type)
 		sound_type = pick("airlock","airlock pry","console","flash","explosion","far explosion","mech","glass","alarm","beepsky","mech","wall decon","door hack","seth")
@@ -911,6 +1019,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/weird_sounds/New(mob/living/carbon/C, forced = TRUE, sound_type)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/turf/source = random_far_turf()
 	if(!sound_type)
 		sound_type = pick("phone","hallelujah","highlander","laughter","hyperspace","game over","creepy","tesla")
@@ -951,32 +1061,14 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 	qdel(src)
 
 /datum/hallucination/stationmessage
-	var/static/list/heretic_ascension_bodies = list(
-		list(
-			"text" = "Бойтесь огня! Князь пепла, %FAKENAME% вознёсся! Языки пламени поглотят всё!",
-			"sound" = 'sound/music/antag/heretic/ascend_ash.ogg',
-		),
-		list(
-			"text" = "Мастер клинков, ученик Рваного Чемпиона, %FAKENAME% вознёсся! Их сталь разрежет реальность серебряным ураганом!",
-			"sound" = 'sound/music/antag/heretic/ascend_blade.ogg',
-		),
-		list(
-			"text" = "Вихрь крутится в вечном танце. Реальность выворачивается наизнанку. Повелитель, %FAKENAME% вознёсся! Бойтесь длани господней!",
-			"sound" = 'sound/music/antag/heretic/ascend_flesh.ogg',
-		),
-		list(
-			"text" = "Бойтесь разложения, что несёт Ржавый Всадник, %FAKENAME%, возносясь над вами! Никто не избежит коррозии!",
-			"sound" = 'sound/music/antag/heretic/ascend_rust.ogg',
-		),
-		list(
-			"text" = "Дворянин пустоты, %FAKENAME%, прибыл к вам, кружась в вальсе кончины миров!",
-			"sound" = 'sound/music/antag/heretic/ascend_void.ogg',
-		),
-	)
+	/// Текст и звук фантомного вознесения берутся из данных пути (ascension.dm)
+	var/heretic_path_id
 
-/datum/hallucination/stationmessage/New(mob/living/carbon/C, forced = TRUE, message)
+/datum/hallucination/stationmessage/New(mob/living/carbon/C, forced = TRUE, message, heretic_target = null, heretic_path = null)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	if(!message)
 		message = pick("ratvar","shuttle dock","blob alert","malf ai","heretic","cult summon","meteors","supermatter")
 	feedback_details += "Type: [message]"
@@ -999,15 +1091,21 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 			to_chat(target, "<br><br><span class='alert'>Все станционные системы подверглись воздействию вредоносного ПО. Немедленно отключите искусственный интеллект станции, во избежание её уничтожения.</span><br><br>")
 			SEND_SOUND(target, SSstation.announcer.event_sounds[ANNOUNCER_AIMALF])
 		if("heretic")
-			var/mob/living/carbon/human/totally_real_heretic = random_non_sec_crewmember()
+			var/mob/living/carbon/totally_real_heretic
+			if(heretic_target)
+				totally_real_heretic = heretic_target
+			else
+				totally_real_heretic = random_non_sec_crewmember()
 			if(!totally_real_heretic)
 				return
 
-			var/list/fake_ascension = pick(heretic_ascension_bodies)
-			var/announcement_text = replacetext(fake_ascension["text"], "%FAKENAME%", totally_real_heretic.real_name)
+			heretic_path_id = heretic_path || heretic_ascension_random_path_id()
+			var/list/fake_ascension = heretic_ascension_announcement(heretic_path_id, totally_real_heretic)
+			if(!fake_ascension)
+				return
 			var/garbled_title = generate_fake_heretic_text()
 			fake_priority_announce(
-				text = "[garbled_title] [announcement_text] [generate_fake_heretic_text()]",
+				text = "[garbled_title] [fake_ascension["text"]] [generate_fake_heretic_text()]",
 				title = garbled_title,
 				sound = fake_ascension["sound"],
 			)
@@ -1043,6 +1141,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/hudscrew/New(mob/living/carbon/C, forced = TRUE, screwyhud_type)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	//Screwy HUD
 	var/chosen_screwyhud = screwyhud_type
 	if(!chosen_screwyhud)
@@ -1058,6 +1158,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/fake_alert/New(mob/living/carbon/C, forced = TRUE, specific, duration = 150)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/alert_type = pick("not_enough_oxy","not_enough_tox","not_enough_co2","too_much_oxy","too_much_co2","too_much_tox","newlaw","nutrition","charge","gravity","fire","locked","hacked","temphot","tempcold","pressure")
 	if(specific)
 		alert_type = specific
@@ -1114,6 +1216,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/items/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	//Strange items
 	if(!target.halitem)
 		target.halitem = new
@@ -1191,6 +1295,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/dangerflash/New(mob/living/carbon/C, forced = TRUE, danger_type)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	//Flashes of danger
 	if(!target.halimage)
 		var/list/possible_points = list()
@@ -1287,19 +1393,42 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 	if(AM == target)
 		new /datum/hallucination/shock(target)
 
+/// Предсмертное сообщение target в том виде, в каком deadchat_broadcast() показывает его мёртвому в теле.
+/proc/hallucination_deathrattle(mob/living/target)
+	return span_deadsay("<b>[target.mind?.name || target.real_name]</b>[span_linkify(" has died at <b>[get_area_name(target)]</b>.")]")
+
+/// Реплика speaker в deadchat, собранная как в say_dead().
+/proc/hallucination_deadchat_say(mob/speaker, message)
+	var/name = speaker.mind?.name || speaker.real_name
+	var/alt_name = ""
+	var/mob/dead/observer/ghost = speaker
+	if(isobserver(speaker) && ghost.deadchat_name)
+		name = ghost.deadchat_name
+	else if(name != speaker.real_name)
+		alt_name = " (died as [speaker.real_name])"
+	var/spanned = speaker.say_quote(speaker.say_emphasis(message))
+	var/source = "<span class='game'><span class='prefix'>DEAD:</span> <span class='name'>[name]</span>[alt_name]"
+	return span_deadsay("[source][span_linkify(" <span class='message'>[emoji_parse(spanned)]</span></span>")]")
+
 /datum/hallucination/death
 
 /datum/hallucination/death/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	target.set_screwyhud(SCREWYHUD_DEAD)
 	target.Knockdown(300)
 	target.silent += 10
-	to_chat(target, "<span class='deadsay'><b>[target.real_name]</b> has died at <b>[get_area_name(target)]</b>.</span>")
+	if(!(target.client?.prefs.toggles & DISABLE_DEATHRATTLE))
+		to_chat(target, hallucination_deathrattle(target))
 	if(prob(50))
 		var/mob/fakemob
 		var/list/dead_people = list()
+		var/list/ignoring = target.client?.prefs.ignoring
 		for(var/mob/dead/observer/G in GLOB.player_list)
+			if(!G.client?.holder?.fakekey && ignoring && (G.key in ignoring))
+				continue
 			dead_people += G
 		if(LAZYLEN(dead_people))
 			fakemob = pick(dead_people)
@@ -1307,8 +1436,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 			fakemob = target //ever been so lonely you had to haunt yourself?
 		if(fakemob)
 			sleep(rand(20, 50))
-			to_chat(target, "<span class='deadsay'><b>DEAD: [fakemob.name]</b> says, \"[pick("rip","why did i just drop dead?","hey [target.first_name()]","git gud","you too?","is the AI rogue?",\
-			 "i[prob(50)?" fucking":""] hate [pick("blood cult", "clock cult", "revenants", "this round","this","myself","admins","you")]")]\"</span>")
+			to_chat(target, hallucination_deadchat_say(fakemob, pick("rip","why did i just drop dead?","hey [target.first_name()]","git gud","you too?","is the AI rogue?",\
+			 "i[prob(50)?" fucking":""] hate [pick("blood cult", "clock cult", "revenants", "this round","this","myself","admins","you")]")), avoid_highlighting = fakemob == target)
 	sleep(rand(70,90))
 	target.set_screwyhud(SCREWYHUD_NONE)
 	target.SetKnockdown(0)
@@ -1323,10 +1452,16 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/fire/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	target.fire_stacks = max(target.fire_stacks, 0.1) //Placebo flammability
 	fire_overlay = image('icons/mob/OnFire.dmi', target, "Standing", ABOVE_MOB_LAYER)
+	// Между добавлением и снятием картинки лежат десятки секунд снов: читать
+	// target.client на снятии нельзя, иначе разлогинившийся/сменивший тело игрок
+	// уносит картинку в свой client.images навсегда.
 	if(target.client)
-		target.client.images += fire_overlay
+		owner_client = target.client
+		owner_client.images += fire_overlay
 	to_chat(target, "<span class='userdanger'>Вы горите!</span>")
 	target.throw_alert("fire", /atom/movable/screen/alert/fire, override = TRUE)
 	sleep(20)
@@ -1357,14 +1492,22 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 		return
 	active = FALSE
 	target.clear_alert("fire", clear_override = TRUE)
-	if(target.client)
-		target.client.images -= fire_overlay
+	if(owner_client)
+		owner_client.images -= fire_overlay
 	QDEL_NULL(fire_overlay)
 	while(stage > 0)
 		stage--
 		update_temp()
 		sleep(30)
 	qdel(src)
+
+/datum/hallucination/fire/Destroy()
+	// Снос датума мимо clear_fire() (qdel от админа, удаление цели) тоже обязан
+	// снять картинку с того клиента, которому её реально выдали.
+	if(owner_client && fire_overlay)
+		owner_client.images -= fire_overlay
+	QDEL_NULL(fire_overlay)
+	return ..()
 
 /datum/hallucination/shock
 	var/image/shock_image
@@ -1373,6 +1516,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/shock/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	shock_image = image(target, target, dir = target.dir)
 	shock_image.appearance_flags |= KEEP_APART
 	shock_image.color = rgb(0,0,0)
@@ -1380,9 +1525,12 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 	electrocution_skeleton_anim = image('icons/mob/human.dmi', target, icon_state = "electrocuted_base", layer=ABOVE_MOB_LAYER)
 	electrocution_skeleton_anim.appearance_flags |= RESET_COLOR|KEEP_APART
 	to_chat(target, "<span class='userdanger'>You feel a powerful shock course through your body!</span>")
+	// Картинки снимает отложенный колбек через 4 секунды - к тому моменту target.client
+	// может быть уже чужим (логаут, крио, смена тела), поэтому запоминаем клиент.
 	if(target.client)
-		target.client.images |= shock_image
-		target.client.images |= electrocution_skeleton_anim
+		owner_client = target.client
+		owner_client.images |= shock_image
+		owner_client.images |= electrocution_skeleton_anim
 	addtimer(CALLBACK(src, PROC_REF(reset_shock_animation)), 40)
 	target.playsound_local(get_turf(src), "sparks", 100, 1)
 	target.staminaloss += 50
@@ -1392,19 +1540,32 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 	addtimer(CALLBACK(src, PROC_REF(shock_drop)), 20)
 
 /datum/hallucination/shock/proc/reset_shock_animation()
-	if(target.client)
-		target.client.images.Remove(shock_image)
-		target.client.images.Remove(electrocution_skeleton_anim)
+	if(owner_client)
+		owner_client.images.Remove(shock_image)
+		owner_client.images.Remove(electrocution_skeleton_anim)
+
+/datum/hallucination/shock/Destroy()
+	if(owner_client && shock_image)
+		owner_client.images.Remove(shock_image)
+	if(owner_client && electrocution_skeleton_anim)
+		owner_client.images.Remove(electrocution_skeleton_anim)
+	QDEL_NULL(shock_image)
+	QDEL_NULL(electrocution_skeleton_anim)
+	return ..()
 
 /datum/hallucination/shock/proc/shock_drop()
 	target.jitteriness = max(target.jitteriness - 990, 10) //Still jittery, but vastly less
 	target.DefaultCombatKnockdown(60)
 
 /datum/hallucination/husks
+	/// Своя ссылка на выданную картинку - target.halbody к моменту снятия может смениться.
+	var/image/husk_image
 
 /datum/hallucination/husks/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	if(!target.halbody)
 		var/list/possible_points = list()
 		for(var/turf/open/floor/F in target.fov_view(world.view))
@@ -1423,13 +1584,23 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 				if(4)
 					target.halbody = image('icons/mob/alien.dmi',husk_point,"alienother",TURF_LAYER)
 
+			// Держим свою ссылку на картинку: за время сна цель может уйти в крио или
+			// сменить тело, и тогда ни target, ни target.client уже не те, кому её выдали.
+			husk_image = target.halbody
 			if(target.client)
-				target.client.images += target.halbody
+				owner_client = target.client
+				owner_client.images += husk_image
 			sleep(rand(30,50)) //Only seen for a brief moment.
-			if(target.client)
-				target.client.images -= target.halbody
-			QDEL_NULL(target.halbody)
 	qdel(src)
+
+/datum/hallucination/husks/Destroy()
+	if(owner_client && husk_image)
+		owner_client.images -= husk_image
+	// halbody на цели - это флаг "один труп за раз"; снимаем только свою картинку.
+	if(target && target.halbody == husk_image)
+		target.halbody = null
+	QDEL_NULL(husk_image)
+	return ..()
 
 //hallucination projectile code in code/modules/projectiles/projectile/special.dm
 /datum/hallucination/stray_bullet
@@ -1437,6 +1608,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/stray_bullet/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/list/turf/startlocs = list()
 	for(var/turf/open/T in target.fov_view(world.view+1)-view(world.view,target))
 		startlocs += T
@@ -1458,6 +1631,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/sleeping_carp/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	var/list/mobsyup
 	for (var/mob/living/carbon/A in orange(C,1))
 		if (get_dist(C,A) < 2)
@@ -1482,6 +1657,8 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 /datum/hallucination/naked/New(mob/living/carbon/C, forced = TRUE)
 	set waitfor = FALSE
 	..()
+	if(QDELETED(src)) // Родитель отменил галлюцинацию: показывать её некому
+		return
 	if (C.client && C.client.prefs)
 		var/datum/preferences/prefs = C.client.prefs
 		var/mob/living/carbon/human/dummy/M = generate_or_wait_for_human_dummy(DUMMY_HUMAN_SLOT_HALLUCINATION)
@@ -1490,12 +1667,17 @@ GLOBAL_LIST_INIT(hallucination_list, list(
 		image = image(M,C)
 		unset_busy_human_dummy(DUMMY_HUMAN_SLOT_HALLUCINATION)
 		image.override = TRUE
-		target.client.images |= image
+		// generate_or_wait_for_human_dummy() спит, так что клиент мог уйти уже после проверки
+		// выше: без гарда тут падал рантайм, и QDEL_IN ниже не взводился - датум жил вечно.
+		owner_client = C.client
+		if(owner_client)
+			owner_client.images |= image
 		QDEL_IN(src, 20 SECONDS)
 
 /datum/hallucination/naked/Destroy()
-	if(target.client)
-		target.client.images.Remove(image)
+	if(owner_client)
+		owner_client.images.Remove(image)
+	image = null
 	return ..()
 
 /// Helper to give the passed mob the ability to select a hallucination from the list of all hallucination subtypes.

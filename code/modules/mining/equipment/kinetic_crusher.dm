@@ -13,7 +13,7 @@
 	slot_flags = ITEM_SLOT_BACK
 	throwforce = 5
 	throw_speed = 4
-	armour_penetration = 10
+	armour_penetration = MELEE_AP_CIVILIAN
 	custom_materials = list(/datum/material/iron=1150, /datum/material/glass=2075)
 	hitsound = 'sound/weapons/bladeslice.ogg'
 	attack_verb = list("smashed", "crushed", "cleaved", "chopped", "pulped")
@@ -210,6 +210,9 @@
 	var/turf/proj_turf = owner.loc // destabilizer bolt, ignoring cooldown
 	if(!isturf(proj_turf))
 		return
+	// Нападавший уже ушёл с карты (удаляется) - бить болтом некуда
+	if(!get_turf(attacker))
+		return
 	var/obj/item/projectile/destabilizer/D = new /obj/item/projectile/destabilizer(proj_turf)
 	for(var/t in trophies)
 		var/obj/item/crusher_trophy/T = t
@@ -346,14 +349,26 @@
 	range = 6
 	log_override = TRUE
 	var/obj/item/kinetic_crusher/hammer_synced
+	/// Target health right before bullet_act(): trophy shots deal damage that must count toward crusher loot.
+	var/target_health_before_hit
 
 /obj/item/projectile/destabilizer/Destroy()
 	hammer_synced = null
 	return ..()
 
+/obj/item/projectile/destabilizer/prehit_pierce(atom/target)
+	. = ..()
+	if(isliving(target))
+		var/mob/living/living_target = target
+		target_health_before_hit = living_target.health
+
 /obj/item/projectile/destabilizer/on_hit(atom/target, blocked = FALSE)
 	if(isliving(target))
 		var/mob/living/L = target
+		var/datum/status_effect/crusher_damage/tracker = L.has_status_effect(STATUS_EFFECT_CRUSHERDAMAGETRACKING)
+		if(tracker && !QDELING(tracker) && !isnull(target_health_before_hit))
+			tracker.total_damage += max(0, target_health_before_hit - L.health)
+		target_health_before_hit = null
 		var/had_effect = (L.has_status_effect(STATUS_EFFECT_CRUSHERMARK)) //used as a boolean
 		var/datum/status_effect/crusher_mark/CM = L.apply_status_effect(STATUS_EFFECT_CRUSHERMARK, hammer_synced)
 		if(hammer_synced)
@@ -473,6 +488,61 @@
 	desc = "A carefully preserved frozen wing from an icewing watcher. Suitable as a trophy for a kinetic crusher."
 	icon_state = "ice_wing"
 	bonus_value = 8
+
+//wolf
+/obj/item/crusher_trophy/wolf_ear
+	name = "wolf ear"
+	desc = "It's a wolf ear."
+	icon_state = "wolf_ear"
+	denied_type = /obj/item/crusher_trophy/wolf_ear
+
+/obj/item/crusher_trophy/wolf_ear/effect_desc()
+	return "mark detonation to gain a slight speed boost temporarily"
+
+/obj/item/crusher_trophy/wolf_ear/on_mark_detonation(mob/living/target, mob/living/user)
+	. = ..()
+	user.add_movespeed_modifier(/datum/movespeed_modifier/wolf_ear)
+	addtimer(CALLBACK(user, TYPE_PROC_REF(/mob, remove_movespeed_modifier), /datum/movespeed_modifier/wolf_ear), 2 SECONDS, TIMER_UNIQUE|TIMER_OVERRIDE)
+
+/datum/movespeed_modifier/wolf_ear
+	multiplicative_slowdown = -0.25
+
+//ice demon
+/obj/item/crusher_trophy/ice_demon_cube
+	name = "demonic cube"
+	desc = "A stone cold cube dropped from an ice demon."
+	icon_state = "ice_demon_cube"
+	denied_type = /obj/item/crusher_trophy/ice_demon_cube
+	var/summon_amount = 2
+	COOLDOWN_DECLARE(summon_cooldown)
+
+/obj/item/crusher_trophy/ice_demon_cube/effect_desc()
+	return "mark detonation to unleash demonic ice clones upon the target"
+
+/obj/item/crusher_trophy/ice_demon_cube/on_mark_detonation(mob/living/target, mob/living/user)
+	. = ..()
+	if(isnull(target) || !COOLDOWN_FINISHED(src, summon_cooldown))
+		return
+	for(var/i in 1 to summon_amount)
+		var/turf/drop_off = find_dropoff_turf(target, user)
+		var/mob/living/simple_animal/hostile/asteroid/ice_demon/friend = new(drop_off)
+		friend.maxHealth = 60
+		friend.health = 60
+		friend.melee_damage_lower = 5
+		friend.melee_damage_upper = 8
+		friend.ranged = FALSE
+		friend.faction = user.faction?.Copy() || list(FACTION_NEUTRAL)
+		friend.friends[user] = 1
+		QDEL_IN(friend, 15 SECONDS)
+	COOLDOWN_START(src, summon_cooldown, 30 SECONDS)
+
+/obj/item/crusher_trophy/ice_demon_cube/proc/find_dropoff_turf(mob/living/target, mob/living/user)
+	var/list/turfs_list = get_adjacent_open_turfs(target)
+	for(var/turf/possible_turf in turfs_list)
+		if(possible_turf.is_blocked_turf())
+			continue
+		return possible_turf
+	return get_turf(user)
 
 //legion
 /obj/item/crusher_trophy/legion_skull

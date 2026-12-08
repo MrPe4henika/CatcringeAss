@@ -42,7 +42,7 @@
 	paycheck_department = ACCOUNT_MED
 	bounty_types = CIV_JOB_MED
 
-	mind_traits = list(TRAIT_KNOW_MED_SURGERY_T2) //BLUEMOON ADD use TRAIT system for jobs
+	mind_traits = list(TRAIT_KNOW_MED_SURGERY_T2, TRAIT_MEDICAL_DEVICE_INTERFACE) //BLUEMOON ADD use TRAIT system for jobs
 
 	display_order = JOB_DISPLAY_ORDER_MEDICAL_DOCTOR
 	threat = 0.5
@@ -108,5 +108,5 @@
 	duffelbag = /obj/item/storage/backpack/duffelbag/syndie/med
 	box = /obj/item/storage/box/survival/syndie
 	pda_slot = ITEM_SLOT_BELT
-	backpack_contents = list(/obj/item/syndicate_uplink/station=1)
+	backpack_contents = list(/obj/item/storage/hypospraykit/regular, /obj/item/syndicate_uplink/station=1)
 	accessory = list(/obj/item/clothing/accessory/permit/special/syndie_station)

@@ -1,0 +1,1007 @@
+.HereticBook {
+  --paper: #d8c9a1;
+  --paper-edge: #aa9066;
+  --ink: #342a20;
+  --faded: #544533;
+  --accent: #7c382c;
+  --cover: #382a21;
+  --cover-light: #67503a;
+  --ribbon: #66342b;
+  --rule: #9a8260;
+  --grain: radial-gradient(ellipse at 15% 75%, #8c602022, transparent 44%), radial-gradient(ellipse at 90% 10%, #eee3b777, transparent 55%);
+  --serif: 'Heretic Garamond', Georgia, 'Times New Roman', serif;
+  --reveal: heretic-ink-in;
+  --initial-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='%23fff' stroke-opacity='.32' stroke-width='.7'%3E%3Cpath d='M3 37C9 25 5 17 13 11s14 2 18-6M7 33c6-2 8-8 6-12M31 5c2 6 8 6 6 12M15 37c4-6 12-4 14-10'/%3E%3Ccircle cx='13' cy='11' r='2'/%3E%3Ccircle cx='29' cy='27' r='2.6'/%3E%3Cpath d='M2.5 2.5h35v35h-35z' stroke-opacity='.45'/%3E%3C/svg%3E") center / 100% 100%, radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--accent) 70%, #fff 30%), var(--accent) 60%, color-mix(in srgb, var(--accent) 70%, #000 30%));
+  --initial-ink: var(--paper);
+  --initial-frame: color-mix(in srgb, var(--accent) 60%, #000 40%);
+  --light: #ffd9a022;
+  --quiet: color-mix(in srgb, var(--faded) 55%, var(--ink));
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  padding: 42px 30px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-wrap: break-word;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 50% 35%, #38302b, #181613 72%);
+  font: 16.5px/1.48 var(--serif);
+  font-weight: 400;
+  font-variant-numeric: oldstyle-nums proportional-nums;
+  font-kerning: normal;
+
+  *, *::before, *::after { box-sizing: border-box; }
+  :where(h1, h2, h3, p, dl, dd, ol, ul, blockquote, figure) { margin: 0; }
+  :where(h1, h2, h3) { font-family: inherit; color: var(--ink); font-weight: 500; }
+  :where(p) { margin-bottom: 9px; }
+  :where(b, strong) { font-weight: 600; }
+  :where(button, input) { font: inherit; }
+  :where(button) { cursor: pointer; color: inherit; }
+  :where(button, input, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  :where(button:disabled) { cursor: default; }
+  ::selection { background: var(--accent); color: var(--paper); }
+
+  /* Переплёт, обрез и стопки прочитанных и оставшихся листов */
+  &__tableShadow { position: absolute; inset: 17% 4% 4%; background: #0009; border-radius: 45%; filter: blur(24px); }
+  &__binding {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    padding: 12px 13px 17px;
+    border: 2px solid var(--cover-light);
+    border-radius: 12px 18px 15px 10px;
+    background: repeating-linear-gradient(14deg, #ffffff03 0 1px, transparent 1px 4px), var(--cover);
+    box-shadow: 0 2px 0 #000, 0 6px 0 #140e0a, 0 9px 11px #000a, inset 0 0 0 3px #0005, inset 0 0 0 5px var(--cover-light);
+  }
+  &__leaves { position: absolute; inset: 17px 13px 9px; border-radius: 8px 10px 10px 7px; background: repeating-linear-gradient(to bottom, var(--paper-edge) 0 1px, var(--paper) 1px 3px); transform: rotate(.3deg); box-shadow: 0 2px 2px #0009; }
+  &__stack {
+    position: absolute;
+    top: 15px;
+    bottom: 12px;
+    z-index: 1;
+    background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--paper-edge) 80%, #000 20%) 0 1px, color-mix(in srgb, var(--paper) 88%, #fff 12%) 1px 2px);
+    transition: width 500ms ease, left 500ms ease, right 500ms ease;
+  }
+  &__stack--left { left: calc(13px - var(--stack-left)); width: var(--stack-left); border-radius: 4px 0 0 6px; box-shadow: -2px 2px 3px #0007; }
+  &__stack--right { right: calc(13px - var(--stack-right)); width: var(--stack-right); border-radius: 0 4px 6px 0; box-shadow: 2px 2px 3px #0007; }
+  &__spread { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: 100%; min-height: 0; isolation: isolate; perspective: 2200px; }
+  &__spread::before { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(ellipse 45% 55% at 30% 35%, var(--light), transparent 70%); mix-blend-mode: soft-light; animation: heretic-candle-drift 16s ease-in-out infinite alternate; }
+  &__page {
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+    padding: 16px 30px 8px;
+    display: flex;
+    flex-direction: column;
+    background: var(--grain), repeating-linear-gradient(0deg, #00000003 0 1px, transparent 1px 3px), var(--paper);
+    box-shadow: inset 0 0 25px #63411533;
+    &--left { border-radius: 3px 14px 10px 5px; padding-right: 38px; box-shadow: inset 0 0 25px #63411533, inset -26px 0 26px -16px #2a18085e, inset -2px 0 0 #0000001a; }
+    &--right { border-radius: 14px 3px 5px 10px; padding-left: 38px; box-shadow: inset 0 0 25px #63411533, inset 26px 0 26px -16px #2a18085e, inset 2px 0 0 #ffffff14; }
+    &::after { content: ''; position: absolute; inset: 12px 14px; pointer-events: none; }
+  }
+  &__pageBody { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  &__pageScroll {
+    flex: 1;
+    overflow: hidden auto;
+    min-height: 0;
+    scrollbar-width: thin;
+    padding: 4px 8px 16px;
+    &[data-fade='below'] { mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); }
+    &[data-fade='above'] { mask-image: linear-gradient(to bottom, transparent, #000 26px); }
+    &[data-fade='both'] { mask-image: linear-gradient(to bottom, transparent, #000 26px, #000 calc(100% - 40px), transparent); }
+    &:focus-visible { outline: 1px dotted var(--accent); outline-offset: 2px; }
+  }
+  /* Перекрывает тёмную полосу темы heretic: на бумаге нужна тонкая полоса в тон. */
+  & &__page &__pageScroll, & &__toolbar &__popover { scrollbar-color: color-mix(in srgb, var(--rule) 75%, transparent) transparent; }
+  &__ink > * { animation: var(--reveal) 520ms ease-out backwards; }
+  @for $i from 2 through 9 { &__ink > :nth-child(#{$i}) { animation-delay: #{($i - 1) * 60}ms; } }
+  &__spread[data-chapter='0'] &__page--left &__pageScroll > div { display: flex; flex-direction: column; justify-content: center; min-height: 100%; }
+  &__pageOrnament { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--accent); opacity: .35; }
+  &__spine { position: absolute; top: 0; bottom: 0; left: calc(50% - 26px); width: 52px; z-index: 4; pointer-events: none; background: linear-gradient(90deg, transparent, #27150412 20%, #2715044d 42%, #170b0099 49.5%, #efe3be40 52%, #2715043a 58%, transparent); }
+  /* У корешка рамка листа гаснет: две одинаковые стены орнамента не встают рядом */
+  &__gutter { display: none; }
+  &:not(&--Dusk) &__page--left &__pageOrnament, &:not(&--Dusk) &__page--left::after { mask-image: linear-gradient(to left, transparent 7%, #000 18%); }
+  &:not(&--Dusk) &__page--right &__pageOrnament, &:not(&--Dusk) &__page--right::after { mask-image: linear-gradient(to right, transparent 7%, #000 18%); }
+  &__clasp { position: absolute; z-index: 3; width: 18px; height: 59px; right: -9px; top: 46%; border: 1px solid #2c241a; background: linear-gradient(90deg, #746044, #bfaa79 45%, #61513c); box-shadow: 1px 2px 3px #000b; border-radius: 3px; }
+
+  /* Колонтитул сверху и номер страницы у внешнего края */
+  &__runningHead {
+    flex: 0 0 auto;
+    margin: 0 8px 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+    color: var(--quiet);
+    font-size: 13px;
+    font-variant-caps: all-small-caps;
+    letter-spacing: .16em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  &__page--left &__runningHead { text-align: left; }
+  &__page--right &__runningHead { text-align: right; }
+  &__folio {
+    flex: 0 0 auto;
+    display: flex;
+    margin: 2px 8px 0;
+    color: var(--quiet);
+    font-size: 14px;
+    font-style: italic;
+    span { display: inline-flex; align-items: center; gap: 6px; }
+    span::before, span::after { content: ''; width: 9px; border-top: 1px solid color-mix(in srgb, var(--rule) 70%, transparent); }
+  }
+  &__page--right &__folio { justify-content: flex-end; }
+
+  /* Закладки-корешки сверху и загнутые уголки для перелистывания главы */
+  &__bookmarks {
+    position: absolute;
+    left: 52px;
+    right: 48px;
+    top: -30px;
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    z-index: 0;
+    button {
+      flex: 0 1 132px;
+      border: 1px solid #1c120d;
+      border-bottom: 0;
+      padding: 6px 8px 16px;
+      font-size: 14px;
+      font-variant-caps: all-small-caps;
+      letter-spacing: .16em;
+      color: #e3d2b4;
+      background: linear-gradient(180deg, #ffffff17, transparent 45%), repeating-linear-gradient(0deg, #0000001a 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, #ffffff0a 0 1px, transparent 1px 3px), var(--ribbon);
+      border-radius: 4px 4px 0 0;
+      transform: translateY(7px);
+      box-shadow: 2px -1px 3px #0006, inset 0 2px 0 color-mix(in srgb, var(--tab-edge, var(--accent)) 40%, transparent), inset 0 0 0 2px #ffffff10;
+      text-shadow: 0 1px 0 #0006;
+      transition: transform 200ms ease, color 200ms ease;
+      &:hover { transform: translateY(2px); color: #fff3dc; }
+      &[aria-selected='true'] { transform: translateY(0); color: var(--tab-ink, var(--paper)); background-color: var(--tab-active, var(--accent)); box-shadow: 2px -1px 3px #0006, inset 0 2px 0 color-mix(in srgb, var(--tab-edge, var(--accent)) 70%, #fff 30%), inset 0 0 0 2px #ffffff14; animation: heretic-ribbon-drop 520ms cubic-bezier(.3, 1.5, .5, 1); }
+    }
+  }
+  &__corner {
+    position: absolute;
+    z-index: 7;
+    bottom: 17px;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    background: none;
+    &::after { content: ''; position: absolute; inset: 0; background: #0000004d; clip-path: var(--corner-clip); transform-origin: var(--corner-origin); transform: scale(.82) translate(var(--corner-shadow)); filter: blur(2px); transition: transform 260ms cubic-bezier(.3, 1.4, .5, 1); }
+    &::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(var(--corner-angle), color-mix(in srgb, var(--paper) 55%, #fff 45%) 0%, var(--paper) 55%, color-mix(in srgb, var(--paper-edge) 80%, #000 20%) 100%); clip-path: var(--corner-clip); transform-origin: var(--corner-origin); transform: scale(.8); transition: transform 260ms cubic-bezier(.3, 1.4, .5, 1); }
+    &:hover::before, &:focus-visible::before { transform: scale(1.3); }
+    &:hover::after, &:focus-visible::after { transform: scale(1.3) translate(var(--corner-shadow)); }
+    &:focus-visible { outline: none; }
+  }
+  &__corner--next { right: 13px; --corner-angle: 315deg; --corner-clip: polygon(0 100%, 100% 0, 100% 100%); --corner-origin: 100% 100%; --corner-shadow: -3px -3px; }
+  &__corner--prev { left: 13px; --corner-angle: 45deg; --corner-clip: polygon(0 0, 100% 100%, 0 100%); --corner-origin: 0 100%; --corner-shadow: 3px -3px; }
+
+  /* Шрифтовая система: рубрики, заголовки, буквица-инициал */
+  &__kicker { margin: 0 0 2px !important; color: var(--accent); font-size: 13.5px; font-variant-caps: all-small-caps; letter-spacing: .14em; }
+  &__entryHead { position: relative; margin-bottom: 12px; text-align: center; }
+  &__entryTitle { margin: 0 0 6px; font-size: 30px; font-weight: 500; line-height: 1.08; text-wrap: balance; letter-spacing: .005em; }
+  &__chapterTitle { margin: 0 0 14px; font-size: 25px; font-weight: 500; line-height: 1.2; text-align: center; font-variant-caps: small-caps; letter-spacing: .05em; }
+  &__headpiece { display: block; width: 72%; max-width: 230px; height: 18px; margin: 2px auto 8px; color: var(--accent); opacity: .85; }
+  &__tailpiece { display: block; width: 92px; height: 22px; margin: 18px auto 6px; color: var(--accent); opacity: .8; }
+  /* Концовка-сцена: та же гравюра-маска, что таблица пути, только меньше */
+  &__scene {
+    display: block;
+    width: 100%;
+    height: 150px;
+    margin: 18px auto 6px;
+    background: var(--accent);
+    opacity: .9;
+    mask-image: var(--engraving), linear-gradient(120deg, #000 42%, transparent 58%);
+    mask-size: contain, 300% 100%;
+    mask-position: center, 0 0;
+    mask-repeat: no-repeat;
+    mask-composite: intersect;
+    animation: heretic-engrave-in 1.8s cubic-bezier(.35, .1, .25, 1) .3s backwards;
+  }
+  &__lead {
+    margin: 0 0 10px !important;
+    font-size: 17.5px;
+    line-height: 1.45;
+    text-align: left; text-wrap: pretty;
+    hyphens: auto;
+    &::first-letter {
+      float: left;
+      margin: 4px 2px 0 0;
+      padding: 7px 8px 3px;
+      font-size: 2.5em;
+      font-weight: 500;
+      line-height: .9;
+      color: var(--initial-ink);
+      background: var(--initial-bg);
+      border: 1px solid var(--initial-frame);
+      text-shadow: 0 1px 2px #0006;
+    }
+  }
+  &__prose { white-space: pre-line; margin-bottom: 9px; text-align: left; text-wrap: pretty; hyphens: auto; }
+  &__note { margin: 6px 0 9px !important; color: var(--faded); font-size: 14.5px; font-style: italic; line-height: 1.4; }
+  &__note--center { text-align: center; margin-top: 14px !important; }
+  &__runIn { font-variant-caps: small-caps; letter-spacing: .04em; color: var(--accent); font-weight: 600; }
+  &__count { margin-left: 6px; color: var(--faded); font-size: 14px; letter-spacing: 0; font-weight: 400; font-style: italic; font-variant-caps: normal; }
+  p.HereticBook__count { margin: 0 0 6px; }
+  &__section {
+    margin-top: 18px;
+    h3 { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 0 4px; margin: 0 0 8px; color: var(--accent); font-size: 15px; font-weight: 600; font-variant-caps: all-small-caps; letter-spacing: .14em; text-align: center; }
+    h3 .HereticBook__marks { margin-left: 8px; }
+    p { margin-bottom: 8px; }
+  }
+  &__aside { margin: 12px 0 !important; color: var(--faded); font-size: 15.5px; text-align: left; text-wrap: pretty; hyphens: auto; }
+  &__nextStep { margin: 4px 0 10px !important; text-align: left; text-wrap: pretty; }
+  &__result { margin: 8px 0 !important; }
+
+  &__facts {
+    list-style: none;
+    margin: 6px 0 10px;
+    padding: 0;
+    li { position: relative; padding-left: 18px; margin: 5px 0; text-align: left; text-wrap: pretty; hyphens: auto; }
+    li::before { content: '\00B6'; position: absolute; left: 1px; top: 0; color: var(--accent); font-size: .92em; opacity: .85; }
+  }
+  &__traits--plus li::before { content: '+'; left: 2px; opacity: 1; }
+  &__traits--minus li::before { content: '\2212'; left: 2px; color: var(--faded); opacity: 1; }
+  &__facts li.HereticBook__forkChosen::before { content: '\2713'; opacity: 1; }
+  &__steps {
+    counter-reset: heretic-step;
+    list-style: none;
+    margin: 6px 0 10px;
+    padding: 0;
+    li { counter-increment: heretic-step; position: relative; padding-left: 32px; margin: 7px 0; text-align: left; text-wrap: pretty; hyphens: auto; }
+    li::before { content: counter(heretic-step, upper-roman) '.'; position: absolute; left: 0; top: 0; width: 26px; text-align: right; white-space: nowrap; color: var(--accent); font-variant-caps: all-small-caps; }
+  }
+
+  blockquote { margin: 0; }
+  &__epigraph { margin: 0 !important; color: var(--faded); font-style: italic; font-size: 15px; line-height: 1.35; text-align: right; .HereticBook__prose { text-align: right; hyphens: manual; } }
+
+  /* Пометки на полях и указующая рука */
+  &__entryMeta {
+    display: grid;
+    grid-template-columns: minmax(70px, 28%) minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+    margin-top: 6px;
+    text-align: left;
+  }
+  &__entryMeta--solo { display: flex; justify-content: center; }
+  &__marginalia {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-left: 8px;
+    border-left: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    color: var(--faded);
+    font-size: 14px;
+    font-style: italic;
+    line-height: 1.2;
+    transform: rotate(-1.5deg);
+    > span { overflow-wrap: anywhere; }
+    .HereticBook__key { align-self: flex-start; margin-top: 2px; }
+  }
+  &__entryMeta--solo &__marginalia { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 12px; padding: 0; border: 0; transform: none; }
+  &__marginNumeral { color: var(--accent); font-size: 24px; font-style: normal; font-weight: 500; line-height: 1; font-variant-numeric: lining-nums; }
+  &__entryMeta--solo &__marginNumeral { font-size: 18px; }
+  &__marginState--known { color: var(--accent); }
+  &__marginState--locked { text-decoration: line-through; text-decoration-thickness: 1px; }
+  &__manicule { display: inline-block; width: 38px; height: 19px; margin-right: 8px; vertical-align: middle; color: var(--accent); animation: heretic-manicule-inline 2.8s ease-in-out infinite; }
+
+  /* Кнопка-печать: одна главная команда на странице */
+  &__action { position: relative; margin: 14px 0 12px; text-align: center; }
+  &__action > .HereticBook__note { margin-top: 6px !important; text-align: center; }
+  &__seal {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    margin: 0;
+    padding: 6px 22px 8px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--accent) 70%, #000 30%);
+    border-radius: 3px;
+    background: radial-gradient(ellipse at 50% 0%, #ffffff30, transparent 70%), var(--accent);
+    color: var(--paper);
+    font-size: 17px;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: .06em;
+    font-variant-caps: small-caps;
+    text-align: center;
+    white-space: normal;
+    text-shadow: 0 1px 0 #0005;
+    box-shadow: inset 0 0 0 1px #ffffff26, inset 0 -3px 0 #0003, 0 2px 3px #0006;
+    transition: filter 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+    &::after { content: ''; position: absolute; inset: -2px; background: linear-gradient(105deg, transparent 35%, #ffffff45 50%, transparent 65%); transform: translateX(-120%); pointer-events: none; }
+    &:hover:not(:disabled) { filter: brightness(1.1); box-shadow: inset 0 0 0 1px #ffffff33, inset 0 -3px 0 #0003, 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 3px 8px #0006; }
+    &:hover:not(:disabled)::after { transform: translateX(120%); transition: transform 700ms ease; }
+    &:active:not(:disabled) { transform: scale(.97) translateY(1px); box-shadow: inset 0 2px 5px #0006; }
+    &:disabled { background: transparent; color: var(--faded); border: 1px dashed var(--rule); box-shadow: none; text-shadow: none; }
+  }
+  &__seal--quiet { background: transparent; color: var(--accent); text-shadow: none; box-shadow: none; &:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 10%, transparent); } }
+  &__seal--armed, &__seal--armed:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); color: var(--paper); animation: heretic-seal-armed 1.6s ease-in-out infinite; }
+  &__buttons { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 6px 18px; margin-top: 12px; }
+  &__link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    text-align: left;
+    font-style: italic;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    &:hover { color: var(--ink); text-decoration-color: currentColor; }
+  }
+  &__key { display: inline-block; padding: 0 5px; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 3px; color: var(--ink); font: 12px/1.45 var(--serif); font-style: normal; letter-spacing: 0; white-space: nowrap; font-variant-numeric: lining-nums; }
+
+  /* Метки: зарубки запаса, печати ступеней дела, огоньки душ */
+  &__marks {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    vertical-align: middle;
+    i { display: block; width: 4px; height: 12px; border: 1px solid currentColor; border-radius: 1px 1px 2px 2px; opacity: .5; transform: skewX(-8deg); }
+    i.HereticBook__mark--on { background: currentColor; opacity: 1; animation: heretic-mark-in 520ms cubic-bezier(.2, 1.6, .4, 1) backwards; }
+    svg { display: block; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.2; }
+  }
+  &__section h3 &__marks { color: var(--accent); }
+  &__marks--seal {
+    gap: 4px;
+    svg { width: 14px; height: 14px; opacity: .55; }
+    .HereticBook__markCore { stroke: none; }
+    svg.HereticBook__mark--on { opacity: 1; animation: heretic-mark-in 600ms cubic-bezier(.2, 1.6, .4, 1) backwards; .HereticBook__markCore { fill: currentColor; } circle:first-child { fill: color-mix(in srgb, currentColor 18%, transparent); } }
+  }
+  &__marks--soul {
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    margin: 8px 0 16px;
+    color: var(--accent);
+    svg { width: 26px; height: 26px; color: var(--rule); stroke-width: 1; }
+    svg.HereticBook__mark--on { color: var(--accent); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent)); animation: heretic-mark-in 700ms cubic-bezier(.2, 1.6, .4, 1) backwards, heretic-soul-flicker 3.2s ease-in-out 700ms infinite; transform-origin: 50% 90%; .HereticBook__markCore { fill: color-mix(in srgb, currentColor 55%, transparent); } }
+    svg.HereticBook__mark--on:nth-child(2n) { animation-delay: 0ms, 1.3s; }
+    svg.HereticBook__mark--on:nth-child(3n) { animation-delay: 0ms, 2.1s; }
+  }
+
+  /* Титульный лист и указатель путей */
+  &__titlePage { position: relative; text-align: center; margin: 0 6px 14px; padding: 18px 12px 14px; border: 1px solid color-mix(in srgb, var(--rule) 70%, transparent); outline: 1px solid color-mix(in srgb, var(--rule) 40%, transparent); outline-offset: 4px; }
+  &__motto { margin: 0 0 12px !important; color: var(--faded); font-size: 15px; font-style: italic; }
+  &__bookTitle { margin: 4px 0 8px !important; font-size: 36px; font-weight: 500; line-height: 1.04; text-wrap: balance; letter-spacing: .01em; font-variant-caps: small-caps; animation: heretic-title-in 1.1s cubic-bezier(.2, .7, .2, 1) backwards; }
+  &__latinTitle { margin: 0 0 10px !important; color: var(--faded); font-size: 13px; font-style: italic; letter-spacing: .14em; }
+  &__titleRule { position: relative; width: 44%; height: 9px; margin: 0 auto; border-top: 1px solid var(--ink); opacity: .55; &::after { content: ''; position: absolute; left: 50%; top: -4px; width: 7px; height: 7px; margin-left: -4px; transform: rotate(45deg); background: var(--paper); border: 1px solid var(--ink); } }
+  &__oath {
+    &--Ash { --oath-color: #b0512f; }
+    &--Rust { --oath-color: #6d7a5e; }
+    &--Flesh { --oath-color: #a2475a; }
+    &--Void { --oath-color: #5f8794; }
+    &--Blade { --oath-color: #636a83; }
+    &--Moon { --oath-color: #7d73a3; }
+    &--Cosmic { --oath-color: #3d7385; }
+    &--Lock { --oath-color: #957646; }
+    &--Tide { --oath-color: #2f7d7b; }
+    &--Glass { --oath-color: #8e6597; }
+    &--Blood { --oath-color: #b03d52; }
+    &--Echo { --oath-color: #a07a30; }
+    &--Sand { --oath-color: #a07a42; }
+    &--Wax { --oath-color: #8f5967; }
+    &--Spirit { --oath-color: #3f8f7f; }
+    &--Dance { --oath-color: #b8432e; }
+    &--Dusk { --oath-color: #b8913f; }
+    &--Lead { --oath-color: #66717f; }
+    &--Hammer { --oath-color: #a8582e; }
+    &--Plague { --oath-color: #7a8c2e; }
+  }
+  &__oathName { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 260ms ease, color 160ms ease; }
+  &__pathCard:hover &__oathName, &__pathCard[aria-pressed='true'] &__oathName { color: var(--accent); background-size: 100% 1px; }
+  &__guideLink {
+    display: block;
+    width: calc(100% - 8px);
+    margin: 0 4px 10px;
+    padding: 5px 8px;
+    border: 1px dashed color-mix(in srgb, var(--rule) 85%, transparent);
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-size: 16px;
+    font-style: italic;
+    text-align: center;
+    cursor: pointer;
+    &:hover, &[aria-pressed='true'] { border-style: solid; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  }
+  &__styleFilter { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; margin: -4px 4px 10px; }
+  &__styleChip {
+    padding: 1px 8px 2px;
+    border: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--faded);
+    font: inherit;
+    font-size: 13px;
+    font-variant-caps: all-small-caps;
+    letter-spacing: .1em;
+    cursor: pointer;
+    &:hover { color: var(--accent); }
+    &[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+  }
+  &__choice { margin: 0 4px 4px; .HereticBook__group { margin-bottom: 10px; } }
+  &__pathCard {
+    display: block;
+    width: 100%;
+    margin: 0 0 5px;
+    padding: 4px 8px 5px 10px;
+    border: 0;
+    border-left: 3px solid var(--oath-color, var(--accent));
+    background: color-mix(in srgb, var(--ink) 3%, transparent);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 160ms ease;
+    &:hover, &:focus-visible { background: color-mix(in srgb, var(--oath-color, var(--accent)) 10%, transparent); }
+    &[aria-pressed='true'] { background: color-mix(in srgb, var(--oath-color, var(--accent)) 17%, transparent); .HereticBook__oathName { color: var(--accent); } }
+  }
+  &__cardHead { display: flex; align-items: center; gap: 8px; font-size: 17px; line-height: 1.25; .HereticBook__oathName { flex: 1 1 auto; } }
+  &__difficulty { flex: 0 0 auto; color: var(--oath-color, var(--accent)); }
+  &__cardTags { display: block; color: color-mix(in srgb, var(--oath-color, var(--faded)) 45%, var(--ink)); font-size: 13px; font-variant-caps: all-small-caps; letter-spacing: .1em; line-height: 1.2; }
+  &__cardLine { display: block; margin-top: 1px; color: var(--faded); font-size: 14px; font-style: italic; line-height: 1.3; text-wrap: pretty; hyphens: auto; }
+  &__pathMeta { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 14px; margin: -2px 0 10px !important; color: var(--faded); font-size: 14px; font-variant-caps: all-small-caps; letter-spacing: .1em; .HereticBook__difficulty { color: var(--accent); margin-right: 3px; } }
+  &__firstSteps { margin-top: 10px; p { text-align: left; text-wrap: pretty; hyphens: auto; } }
+  &__signed { flex: 0 0 auto; width: 15px; height: 15px; align-self: center; fill: var(--accent); stroke: var(--paper); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px #0005); }
+
+  /* Таблица-гравюра: оттиск доски, рамка и подпись */
+  &__plate {
+    position: relative;
+    margin: 0 0 14px;
+    padding: 10px 10px 6px;
+    border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+    background: radial-gradient(ellipse at 50% 45%, transparent 55%, color-mix(in srgb, var(--ink) 7%, transparent)), color-mix(in srgb, var(--ink) 3%, transparent);
+    box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5px color-mix(in srgb, var(--rule) 70%, transparent), 1px 1px 0 color-mix(in srgb, #fff 25%, transparent), -1px -1px 0 color-mix(in srgb, #000 12%, transparent);
+    figcaption { display: flex; flex-direction: column; align-items: center; margin-top: 2px; font-size: 15px; font-style: italic; color: var(--ink); }
+  }
+  &__plateNumber { color: var(--quiet); font-size: 12.5px; font-style: normal; font-variant-caps: all-small-caps; letter-spacing: .2em; }
+  &__illumination {
+    display: block;
+    width: 100%;
+    height: 214px;
+    margin: 0 auto;
+    background: var(--accent);
+    mask-image: var(--engraving), linear-gradient(120deg, #000 42%, transparent 58%);
+    mask-size: contain, 300% 100%;
+    mask-position: center, 0 0;
+    mask-repeat: no-repeat;
+    mask-composite: intersect;
+    animation: heretic-engrave-in 1.8s cubic-bezier(.35, .1, .25, 1) backwards, heretic-wet-ink 2.8s ease-out backwards, var(--plate-life, heretic-life-breathe) var(--plate-time, 6s) ease-in-out 2.8s infinite;
+  }
+  &__plate { overflow: hidden; }
+  &__plate::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--accent) 22%, #fff 18%) 50%, transparent 62%); background-size: 260% 100%; background-position: 130% 0; mix-blend-mode: soft-light; animation: heretic-plate-sheen 11s ease-in-out 3s infinite; }
+  &__ritualDrawing {
+    .HereticBook__bold { stroke-width: 1.9; }
+    .HereticBook__fine { stroke-width: .75; }
+    .HereticBook__guide { stroke-width: .55; opacity: .45; }
+    .HereticBook__stipple { opacity: .3; }
+    text { fill: currentColor; stroke: none; font: 12px var(--serif); letter-spacing: .1em; animation: heretic-ink-in 600ms ease-out 900ms backwards; }
+    [data-ink] { animation: heretic-ink-draw var(--ink-time) cubic-bezier(.5, .05, .3, 1) var(--ink-delay) backwards; }
+    [stroke-dasharray], [fill^='url'] { animation: heretic-ink-in 900ms ease-out 600ms backwards; }
+  }
+  &__anatomy { margin: 10px 0 4px; p { margin-bottom: 7px; text-align: left; text-wrap: pretty; hyphens: auto; } }
+  &__fold {
+    margin: 16px 0 4px;
+    font-size: 15.5px;
+    > summary { cursor: pointer; color: var(--accent); list-style: none; font-style: italic; text-align: center; }
+    > summary::-webkit-details-marker { display: none; }
+    > summary::before { content: '+ '; font-style: normal; }
+    &[open] > summary::before { content: '\2212 '; }
+  }
+  &__section > &__fold { margin: 4px 0 8px; > summary { text-align: left; } }
+  &__fold[open] > :not(summary) { animation: heretic-ink-in 380ms ease-out; }
+  &__stageList { list-style: none; margin: 8px 0; padding: 0; li { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; } }
+
+  /* Оглавление */
+  &__contents { margin: 0 0 6px; }
+  &__group { margin-bottom: 14px; }
+  &__groupTitle { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; color: var(--accent); font-size: 14px; font-weight: 500; font-variant-caps: all-small-caps; letter-spacing: .18em; &::before, &::after { content: ''; flex: 1; border-top: 1px solid var(--rule); opacity: .55; } }
+  &__line {
+    position: relative;
+    display: flex;
+    width: 100%;
+    align-items: baseline;
+    gap: 8px;
+    border: 0;
+    background: none;
+    padding: 2px 0;
+    font-size: 16.5px;
+    line-height: 1.35;
+    text-align: left;
+    &::before { content: ''; position: absolute; left: -7px; top: 4px; bottom: 4px; width: 3px; border-radius: 1px; background: var(--accent); opacity: 0; transform: scaleY(.3); transition: opacity 160ms ease, transform 160ms ease; }
+    &[aria-pressed='true'] { &::before { opacity: 1; transform: none; } .HereticBook__lineName { color: var(--accent); background-size: 100% 1px; } }
+  }
+  &__lineNumber { flex: 0 0 auto; min-width: 28px; white-space: nowrap; text-align: right; color: var(--quiet); font-size: 13.5px; font-variant-caps: all-small-caps; letter-spacing: .06em; font-variant-numeric: lining-nums; }
+  &__lineName { min-width: 0; max-width: 82%; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 260ms ease, color 160ms ease; }
+  &__line:hover &__lineName { color: var(--accent); background-size: 100% 1px; }
+  &__line:hover &__lineNumber { color: var(--accent); }
+  &__leader { flex: 1; min-width: 10px; border-bottom: 1px dotted var(--rule); transform: translateY(-4px); }
+  &__amount { flex-shrink: 0; color: var(--accent); font-size: 15px; font-variant-numeric: oldstyle-nums tabular-nums; }
+  &__line--known { .HereticBook__lineNumber { color: var(--accent); } .HereticBook__amount:empty::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); } }
+  &__line--locked, &__line--unlearned { color: var(--faded); .HereticBook__amount { color: var(--faded); } .HereticBook__lineName { font-style: italic; } }
+  &__line--ability .HereticBook__key { flex-shrink: 0; }
+
+  &__search {
+    display: block;
+    margin: 0 0 14px;
+    color: var(--faded);
+    font-size: 13px;
+    font-variant-caps: all-small-caps;
+    letter-spacing: .12em;
+    input { display: block; width: 100%; margin-top: 2px; padding: 4px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: transparent; color: var(--ink); font: italic 17px var(--serif); letter-spacing: 0; font-variant-caps: normal; }
+    input::placeholder { color: var(--faded); opacity: .7; }
+  }
+  &__ingredients {
+    list-style: none;
+    margin: 4px 0 8px;
+    padding: 0;
+    border-top: 1px solid color-mix(in srgb, var(--rule) 60%, transparent);
+    li { display: flex; gap: 8px; align-items: baseline; padding: 4px 2px; border-bottom: 1px solid color-mix(in srgb, var(--rule) 35%, transparent); }
+    .HereticBook__amount::before { content: '\00D7'; margin-right: 2px; opacity: .7; }
+  }
+  &__ritualDrawing { display: block; width: 100%; max-height: 180px; margin: 6px auto 8px; color: var(--accent); text { font-size: 11px; fill: var(--faded); } }
+  &__ritualHand { animation: heretic-hand-press 2.4s ease-in-out 1.6s infinite; }
+
+  /* Охота */
+  &__target {
+    text-align: center;
+    padding: 0 4px 14px;
+    border-bottom: 1px solid color-mix(in srgb, var(--rule) 60%, transparent);
+    h2 { margin: 0 0 2px; font-size: 32px; font-weight: 500; line-height: 1.1; text-wrap: balance; }
+    .HereticBook__note { margin-bottom: 0 !important; }
+  }
+  &__target--empty { color: var(--faded) !important; font-style: italic; }
+  &__targetRole { margin: 0 0 6px !important; color: var(--faded); font-style: italic; }
+  &__targetStatus { margin: 6px auto 12px !important; max-width: 34em; font-size: 15.5px; }
+  &__checklist {
+    margin: 0;
+    > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: start; gap: 8px; padding: 4px 0; }
+    dt { display: flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--faded); font-variant-caps: small-caps; letter-spacing: .04em; }
+    dd { font-size: 15.5px; }
+  }
+  &__prepIcon { flex: 0 0 auto; width: 18px; height: 18px; opacity: .7; }
+  &__check--ready dt { color: var(--accent); }
+  &__check--ready &__prepIcon { opacity: 1; fill: color-mix(in srgb, currentColor 22%, transparent); animation: heretic-mark-in 600ms cubic-bezier(.2, 1.6, .4, 1) backwards; }
+  &__heartbeat { width: 11px; height: 11px; margin: 0 6px -1px 0; fill: currentColor; stroke: none; animation: heretic-heartbeat 1.4s ease-in-out infinite; }
+
+  /* Наставления */
+  &__topic {
+    border-bottom: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
+    > summary { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; cursor: pointer; list-style: none; font-size: 18px; font-variant-caps: small-caps; letter-spacing: .03em; }
+    > summary::-webkit-details-marker { display: none; }
+    > summary::after { content: '+'; color: var(--accent); font-variant-caps: normal; transition: transform 200ms ease; }
+    &[open] > summary::after { content: '\2212'; }
+    > summary:hover { color: var(--accent); }
+  }
+  &__topicBody { padding: 0 0 10px; font-size: 15.5px; p { margin: 6px 0; text-align: left; text-wrap: pretty; hyphens: auto; } }
+  &__topic[open] &__topicBody { animation: heretic-ink-in 380ms ease-out; }
+
+  /* Строка под разворотом */
+  &__toolbar { position: relative; display: flex; flex: 0 0 auto; align-items: center; gap: 14px; min-height: 26px; padding: 0 4px; }
+  &__ledger {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 4px 18px;
+    color: #bba98b;
+    font-size: 14px;
+    white-space: nowrap;
+    b { color: #f0dfbf; font-weight: 500; font-variant-numeric: lining-nums tabular-nums; }
+  }
+  &__tally { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  button.HereticBook__tally {
+    border: 0;
+    border-bottom: 1px dotted #a18c6799;
+    padding: 1px 0;
+    background: none;
+    color: inherit;
+    &:hover, &[aria-expanded='true'] { color: #f0dfbf; border-bottom-color: #f0dfbf; }
+  }
+  &__tally--resource .HereticBook__marks { color: #e2b77e; }
+  &__tally--deed { flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
+  &__tallyState { min-width: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; color: #bba98b; font-style: italic; }
+  &__popover {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 8px);
+    z-index: 30;
+    width: 390px;
+    max-width: calc(100vw - 40px);
+    max-height: 60vh;
+    overflow: auto;
+    padding: 14px 18px 8px;
+    border: 3px double var(--rule);
+    background: var(--grain), var(--paper);
+    color: var(--ink);
+    white-space: normal;
+    font-size: 15px;
+    box-shadow: 0 8px 22px #000b;
+    transform-origin: 30px 100%;
+    animation: heretic-popover-in 240ms cubic-bezier(.2, 1.3, .4, 1);
+    h3 { margin: 0 0 6px; color: var(--accent); font-size: 15px; font-weight: 600; font-variant-caps: all-small-caps; letter-spacing: .14em; }
+    .HereticBook__lead { font-size: 16px; &::first-letter { float: none; font-size: inherit; margin: 0; padding: 0; color: inherit; background: none; border: 0; text-shadow: none; } }
+  }
+  &__ascended { color: #e8cf9a; font-size: 14px; font-style: italic; white-space: nowrap; }
+
+  /* Перелистывание: лист поднимается у корешка и ложится на другую сторону */
+  &__turningLeaf {
+    position: absolute;
+    z-index: 6;
+    pointer-events: none;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 50%;
+    transform-origin: left center;
+    background: var(--grain), var(--paper);
+    border-radius: 0 12px 6px 0;
+    backface-visibility: visible;
+    box-shadow: 0 0 22px #0007;
+    animation: heretic-page-turn 680ms cubic-bezier(.45, .05, .3, 1) both;
+    &::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, #00000066, transparent 30%, transparent 70%, #ffffff26); animation: heretic-leaf-shade 680ms ease-in-out both; }
+  }
+  &__turningLeaf--back { left: 0; transform-origin: right center; border-radius: 12px 0 0 6px; animation-name: heretic-page-turn-back; &::after { background: linear-gradient(270deg, #00000066, transparent 30%, transparent 70%, #ffffff26); } }
+}
+
+@keyframes heretic-plate-sheen { 0%, 70% { background-position: 130% 0; } 100% { background-position: -30% 0; } }
+@keyframes heretic-life-breathe { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 50%, transparent)); } }
+@keyframes heretic-engrave-in { from { mask-position: center, 100% 0; } to { mask-position: center, 0 0; } }
+@keyframes heretic-ink-draw { from { stroke-dasharray: var(--ink-length); stroke-dashoffset: var(--ink-length); } to { stroke-dasharray: var(--ink-length); stroke-dashoffset: 0; } }
+@keyframes heretic-wet-ink { 0% { filter: drop-shadow(0 0 0 transparent); } 55% { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent)); } 100% { filter: drop-shadow(0 0 0 transparent); } }
+@keyframes heretic-mark-in { from { transform: scale(1.9); opacity: 0; filter: drop-shadow(0 0 6px var(--accent)); } }
+@keyframes heretic-soul-flicker { 0%, 100% { transform: scale(1, 1); } 30% { transform: scale(.94, 1.06); } 55% { transform: scale(1.04, .97); } 80% { transform: scale(.98, 1.03); } }
+@keyframes heretic-heartbeat { 0%, 40%, 100% { transform: scale(1); } 12% { transform: scale(1.3); } 24% { transform: scale(1.08); } 30% { transform: scale(1.22); } }
+@keyframes heretic-hand-press { 0%, 60%, 100% { transform: translateX(0); } 70% { transform: translateX(-6px); } 80% { transform: translateX(0); } }
+@keyframes heretic-manicule-inline { 0%, 55%, 100% { transform: translateX(0); } 65% { transform: translateX(5px); } 75% { transform: translateX(0); } 82% { transform: translateX(3px); } }
+@keyframes heretic-ribbon-drop { 0% { transform: translateY(-9px); } 100% { transform: translateY(0); } }
+@keyframes heretic-title-in { from { opacity: 0; letter-spacing: .14em; filter: blur(2px); } }
+@keyframes heretic-popover-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
+@keyframes heretic-ink-in { from { opacity: 0; filter: blur(1.5px); transform: translateY(3px); } to { opacity: 1; filter: none; transform: none; } }
+@keyframes heretic-seal-armed { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 0%, transparent); } }
+@keyframes heretic-candle-drift { 0% { transform: translate(0, 0); opacity: .7; } 35% { opacity: 1; } 60% { transform: translate(38%, 18%); opacity: .8; } 100% { transform: translate(8%, 40%); opacity: 1; } }
+@keyframes heretic-page-turn { 0% { transform: rotateY(0); } 55% { transform: rotateY(-100deg) skewY(-1.5deg); } 92% { opacity: 1; } 100% { transform: rotateY(-180deg); opacity: 0; } }
+@keyframes heretic-page-turn-back { 0% { transform: rotateY(0); } 55% { transform: rotateY(100deg) skewY(1.5deg); } 92% { opacity: 1; } 100% { transform: rotateY(180deg); opacity: 0; } }
+@keyframes heretic-leaf-shade { 0% { opacity: .3; } 50% { opacity: 1; } 100% { opacity: .5; } }
+
+/* Каждый путь пишет своими чернилами: буквица, проявление текста и свет на развороте. */
+@keyframes heretic-reveal-ember { 0% { opacity: 0; color: #ffb36b; text-shadow: 0 0 8px #ff7a2a; } 60% { opacity: 1; color: #ffcf96; text-shadow: 0 0 4px #ff7a2a88; } 100% { text-shadow: none; } }
+@keyframes heretic-reveal-frost { 0% { opacity: 0; filter: blur(3px) brightness(1.6); } 100% { opacity: 1; filter: none; } }
+@keyframes heretic-reveal-blood { 0% { opacity: 0; color: #9c1f2f; transform: translateY(-3px); } 60% { opacity: 1; color: #9c1f2f; } 100% { transform: none; } }
+@keyframes heretic-reveal-silver { 0% { opacity: 0; letter-spacing: .06em; filter: blur(1px); } 100% { opacity: 1; filter: none; } }
+@keyframes heretic-reveal-stars { 0% { opacity: 0; filter: brightness(2.2) blur(1px); } 50% { opacity: 1; } 100% { filter: none; } }
+@keyframes heretic-reveal-flesh { 0% { opacity: 0; transform: scaleY(.94); filter: blur(1.5px); } 60% { transform: scaleY(1.01); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes heretic-reveal-rust { 0% { opacity: 0; color: #8a4422; filter: sepia(1); } 100% { opacity: 1; filter: none; } }
+@keyframes heretic-reveal-glass { 0% { opacity: 0; filter: hue-rotate(90deg) saturate(2); transform: skewX(-4deg); } 100% { opacity: 1; filter: none; transform: none; } }
+@keyframes heretic-reveal-tide { 0% { opacity: 0; transform: translateY(6px); filter: blur(2px); } 60% { transform: translateY(-1px); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes heretic-reveal-sand { 0% { opacity: 0; transform: translateY(-5px); filter: blur(1px); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes heretic-reveal-wax { 0% { opacity: 0; text-shadow: 0 0 10px #fff3c0; } 100% { opacity: 1; text-shadow: none; } }
+@keyframes heretic-reveal-echo { 0% { opacity: 0; transform: scale(1.03); } 40% { opacity: .5; transform: scale(.995); } 70% { opacity: 1; transform: scale(1.003); } 100% { transform: none; } }
+@keyframes heretic-reveal-spirit { 0% { opacity: 0; transform: translateY(5px); filter: blur(2px) drop-shadow(0 0 6px #9be8cf); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes heretic-reveal-dance { 0% { opacity: 0; transform: translateX(-6px) rotate(-.6deg); } 60% { transform: translateX(2px); } 100% { opacity: 1; transform: none; } }
+@keyframes heretic-reveal-lead { 0% { opacity: 0; transform: translateX(3px); } 12% { opacity: 1; transform: translateX(-2px); } 30% { transform: translateX(1px); } 100% { transform: none; } }
+@keyframes heretic-reveal-hammer { 0% { opacity: 0; transform: translateY(-3px); } 14% { opacity: 1; transform: translateY(1px); } 28% { transform: translateY(-.5px); } 100% { transform: none; } }
+@keyframes heretic-reveal-plague { 0% { opacity: 0; transform: scaleY(1.04); filter: blur(1.5px) sepia(.7); } 55% { opacity: .85; transform: scaleY(.995); filter: blur(.4px) sepia(.3); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes heretic-reveal-blade { 0% { opacity: 0; clip-path: inset(0 100% 0 0); } 100% { opacity: 1; clip-path: inset(0 0 0 0); } }
+@keyframes heretic-reveal-lock { 0% { opacity: 0; clip-path: inset(0 50% 0 50%); } 100% { opacity: 1; clip-path: inset(0 0 0 0); } }
+
+
+/* Часослов падшего света: альбом-дневник падшего - тушь, уголь и опалённый пергамент. Свет здесь не светится, а жжёт.
+   Живость - редкие события руки и огня с долгими паузами: клякса, тление кромки, набросок крыла, строка на полях, глаз-подпалина, потёк туши. */
+.HereticBook--Dusk {
+  --paper: #d8c29a; --paper-edge: #6b4a2a; --ink: #22160e; --faded: #4f3a27; --accent: #7c3318; --rule: #8a6a44;
+  --cover: #0b0914; --cover-light: #7a6534; --ribbon: #3a305c;
+  --grain: none;
+}
+.HereticBook.HereticBook--Dusk {
+  .HereticBook__binding { border-color: #7a6534; border-radius: 4px; }
+  .HereticBook__titleRule { border-color: #b39d66; }
+  .HereticBook__titleRule::after { background: var(--paper); }
+  .HereticBook__clasp { background: linear-gradient(90deg, #0b0914, #b39d66 45%, #7a6534 58%, #0b0914); border-color: #2a2246; }
+  .HereticBook__spine { background: linear-gradient(90deg, transparent, #05040988 38%, #b39d6626 49.5%, #05040999 60%, transparent); }
+  /* Выбранная вкладка - клочок того же пергамента с подпалённым низом */
+  .HereticBook__bookmarks button[aria-selected='true'] { color: #24170f; text-shadow: 0 1px 0 #f2e4c266; background: radial-gradient(ellipse 70% 40% at 50% 104%, #5b2d12cc, #b27b4066 55%, transparent 80%), linear-gradient(180deg, #e2cfa6, #d2b886 70%, #b98f58); border-color: #3a2414; box-shadow: 2px -1px 3px #0007, inset 0 0 0 1px #f4e6c455, inset 0 -3px 5px -2px #5b2d12; }
+
+  .HereticBook__page { text-shadow: 0 0 2px #e4d2ab, 0 0 1px #e4d2ab; }
+  .HereticBook__page::before { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 36px 6px #2a14066b; }
+  .HereticBook__spread::before { display: none; }
+  .HereticBook__ritualDrawing text { paint-order: stroke; stroke: #e4d2ab; stroke-width: 3px; stroke-opacity: .85; stroke-linejoin: round; }
+  .HereticBook__ingredients .HereticBook__amount::before { opacity: 1; }
+  .HereticBook__cardTags { color: color-mix(in srgb, var(--oath-color, var(--faded)) 55%, #2a1a10 45%); }
+  .HereticBook__entryHead, .HereticBook__titlePage { isolation: isolate; }
+  /* Под заголовком светлое пятно бумаги: пометки и подпалины живой книги не спорят с заглавием */
+  &[data-book-view='living'] .HereticBook__entryHead::before, &[data-book-view='living'] .HereticBook__titlePage::before { content: ''; position: absolute; z-index: -1; left: 50%; top: -24px; width: min(300px, 100%); height: 110px; transform: translateX(-50%); pointer-events: none; background: radial-gradient(ellipse closest-side, #dcc79ccc 0 55%, #dcc79c00 100%); }
+  &[data-book-view='living'] .HereticBook__titlePage::before { top: -6px; }
+  .HereticBook__lead::first-letter { margin-right: 2px; text-shadow: 0 0 3px #1a100b, 0 0 1px #000; }
+
+  /* Гравюры прежние, оттиск красится железо-галловыми чернилами: к середине гуще, к краям бурее. Блика нет - свет здесь не блестит. */
+  .HereticBook__plate { border-color: #5b3a2266; background: none; box-shadow: none; }
+  .HereticBook__plate::after { display: none; }
+  .HereticBook__illumination, .HereticBook__scene { background: radial-gradient(ellipse 60% 55% at 50% 42%, #140c08 0 30%, #2c1a10 62%, #5b3a22 100%); opacity: .94; }
+
+  /* Слои: глаз - под текстом, остальное - на полях над подложкой текста. Кадры листов идут step-end, затухание - отдельной анимацией, пауза - пустой кадр 0. */
+  .HereticBook__duskLife { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; }
+  .HereticBook__duskMargin { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+  .HereticBook__duskEye, .HereticBook__duskEmber, .HereticBook__duskDrip, .HereticBook__duskSketch, .HereticBook__duskBlot { position: absolute; background-position: 0 0; background-repeat: no-repeat; }
+  .HereticBook__duskEye { width: 44px; height: 24px; background-image: var(--dusk-anim-eye); background-size: 1100% 100%; }
+  .HereticBook__duskEmber { width: 24px; height: 200px; background-image: var(--dusk-anim-ember); background-size: 1200% 100%; }
+  .HereticBook__duskDrip { top: 0; width: 12px; height: 80px; background-image: var(--dusk-anim-drip); background-size: 1100% 100%; }
+  .HereticBook__duskBlot { width: 56px; height: 56px; background-image: var(--dusk-anim-blot); background-size: 1400% 100%; }
+
+  /* Левый лист - главное место: набросок крыла над прожогом, глаз у заголовка; правый тише - строка пишет себя на нижнем поле.
+     Потёк туши правее самого длинного колонтитула и левее воска у корешка. */
+  .HereticBook__page--left {
+    .HereticBook__duskSketch { left: 8px; top: 9%; width: 34px; height: 130px; background-image: var(--dusk-anim-wing); background-size: 1700% 100%; animation: heretic-dusk-wing-47 47s step-end -21s infinite, heretic-dusk-wing-47-fade 47s linear -21s infinite; }
+    .HereticBook__duskEye { left: 71%; top: 13%; animation: heretic-dusk-eye-53 53s step-end -9s infinite; }
+    .HereticBook__duskEmber { left: -2px; top: 46%; animation: heretic-dusk-ember-29 29s step-end -2s infinite; }
+    .HereticBook__duskBlot { left: -6px; top: 74%; animation: heretic-dusk-blot-37 37s step-end -14s infinite, heretic-dusk-blot-37-fade 37s linear -14s infinite; }
+    .HereticBook__duskDrip { left: 60%; animation: heretic-dusk-drip-31 31s step-end -26s infinite, heretic-dusk-drip-31-fade 31s linear -26s infinite; }
+  }
+  .HereticBook__page--right {
+    .HereticBook__duskSketch { left: 7%; bottom: 3px; width: 180px; height: 26px; background-image: var(--dusk-anim-line); background-size: 1400% 100%; animation: heretic-dusk-line-39 39s step-end -4s infinite, heretic-dusk-line-39-fade 39s linear -4s infinite; }
+    .HereticBook__duskEye { left: 9%; top: 57%; transform: rotate(-8deg); animation: heretic-dusk-eye-67 67s step-end -48s infinite; }
+    .HereticBook__duskEmber { right: -2px; top: 9%; transform: scaleX(-1); animation: heretic-dusk-ember-34 34s step-end -19s infinite; }
+    .HereticBook__duskBlot { right: -4px; top: 76%; animation: heretic-dusk-blot-43 43s step-end -33s infinite, heretic-dusk-blot-43-fade 43s linear -33s infinite; }
+    .HereticBook__duskDrip { right: 14px; animation: heretic-dusk-drip-41 41s step-end -8s infinite, heretic-dusk-drip-41-fade 41s linear -8s infinite; }
+  }
+  /* Застёжка с треснувшим нимбом: оба глаза прожигаются сразу и смотрят на читателя */
+  &:has(.HereticBookAtmosphere--reacting) .HereticBook__duskEye { animation: heretic-dusk-eye-stare 2.6s step-end both; }
+}
+@keyframes heretic-reveal-dusk-ink { 0% { opacity: 0; filter: blur(.8px); } 40% { opacity: .55; filter: blur(.3px); } 100% { opacity: 1; filter: none; } }
+@keyframes heretic-dusk-wing-47 {
+  0.000% { background-position: 0.0000% 0; }
+  0.001% { background-position: 0.0000% 0; }
+  0.852% { background-position: 6.2500% 0; }
+  1.916% { background-position: 12.5000% 0; }
+  3.405% { background-position: 18.7500% 0; }
+  4.363% { background-position: 25.0000% 0; }
+  5.427% { background-position: 31.2500% 0; }
+  6.703% { background-position: 37.5000% 0; }
+  12.235% { background-position: 43.7500% 0; }
+  13.299% { background-position: 50.0000% 0; }
+  14.256% { background-position: 56.2500% 0; }
+  15.320% { background-position: 62.5000% 0; }
+  16.490% { background-position: 68.7500% 0; }
+  18.405% { background-position: 75.0000% 0; }
+  19.150% { background-position: 81.2500% 0; }
+  19.788% { background-position: 81.2500% 0; }
+  33.618% { background-position: 87.5000% 0; }
+  34.575% { background-position: 93.7500% 0; }
+  35.639% { background-position: 100.0000% 0; }
+  44.149% { background-position: 0.0000% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes heretic-dusk-wing-47-fade { 0%, 36.202% { opacity: 1; } 44.099% { opacity: 0; } 44.149%, 100% { opacity: 1; } }
+@keyframes heretic-dusk-line-39 {
+  0.000% { background-position: 0.0000% 0; }
+  0.001% { background-position: 0.0000% 0; }
+  0.770% { background-position: 7.6923% 0; }
+  1.847% { background-position: 15.3846% 0; }
+  2.745% { background-position: 23.0769% 0; }
+  5.052% { background-position: 30.7692% 0; }
+  6.027% { background-position: 38.4615% 0; }
+  7.180% { background-position: 46.1538% 0; }
+  7.950% { background-position: 53.8462% 0; }
+  11.539% { background-position: 61.5385% 0; }
+  12.565% { background-position: 69.2308% 0; }
+  13.463% { background-position: 76.9231% 0; }
+  14.745% { background-position: 84.6154% 0; }
+  16.796% { background-position: 92.3077% 0; }
+  17.565% { background-position: 100.0000% 0; }
+  40.641% { background-position: 0.0000% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes heretic-dusk-line-39-fade { 0%, 24.385% { opacity: 1; } 40.591% { opacity: 0; } 40.641%, 100% { opacity: 1; } }
+@keyframes heretic-dusk-eye-53 {
+  0.000% { background-position: 0.0000% 0; }
+  0.001% { background-position: 10.0000% 0; }
+  3.020% { background-position: 20.0000% 0; }
+  5.661% { background-position: 30.0000% 0; }
+  7.548% { background-position: 40.0000% 0; }
+  7.963% { background-position: 50.0000% 0; }
+  8.265% { background-position: 60.0000% 0; }
+  11.850% { background-position: 50.0000% 0; }
+  12.114% { background-position: 60.0000% 0; }
+  13.435% { background-position: 70.0000% 0; }
+  13.812% { background-position: 80.0000% 0; }
+  14.756% { background-position: 90.0000% 0; }
+  17.397% { background-position: 100.0000% 0; }
+  20.415% { background-position: 0.0000% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes heretic-dusk-eye-67 {
+  0.000% { background-position: 0.0000% 0; }
+  0.001% { background-position: 10.0000% 0; }
+  2.389% { background-position: 20.0000% 0; }
+  4.479% { background-position: 30.0000% 0; }
+  5.971% { background-position: 40.0000% 0; }
+  6.300% { background-position: 50.0000% 0; }
+  6.538% { background-position: 60.0000% 0; }
+  9.374% { background-position: 50.0000% 0; }
+  9.583% { background-position: 60.0000% 0; }
+  10.628% { background-position: 70.0000% 0; }
+  10.926% { background-position: 80.0000% 0; }
+  11.673% { background-position: 90.0000% 0; }
+  13.762% { background-position: 100.0000% 0; }
+  16.149% { background-position: 0.0000% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes heretic-dusk-ember-29 {
+  0.000% { background-position: 0.0000% 0; }
+  0.001% { background-position: 0.0000% 0; }
+  2.760% { background-position: 9.0909% 0; }
+  8.277% { background-position: 18.1818% 0; }
+  12.760% { background-position: 27.2727% 0; }
+  16.553% { background-position: 36.3636% 0; }
+  21.380% { background-position: 45.4545% 0; }
+  24.829% { background-position: 54.5455% 0; }
+  30.001% { background-position: 63.6364% 0; }
+  34.139% { background-position: 72.7273% 0; }
+  39.656% { background-position: 81.8182% 0; }
+  45.863% { background-position: 90.9091% 0; }
+  54.139% { background-position: 100.0000% 0; }
+  66.207% { background-position: 0.0000% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes heretic-dusk-ember-34 {
+  0.000% { background-position: 0.0000% 0; }
+  0.001% { background-position: 0.0000% 0; }
+  2.354% { background-position: 9.0909% 0; }
+  7.060% { background-position: 18.1818% 0; }
+  10.883% { background-position: 27.2727% 0; }
+  14.119% { background-position: 36.3636% 0; }
+  18.236% { background-position: 45.4545% 0; }
+  21.177% { background-position: 54.5455% 0; }
+  25.589% { background-position: 63.6364% 0; }
+  29.119% { background-position: 72.7273% 0; }
+  33.825% { background-position: 81.8182% 0; }
+  39.119% { background-position: 90.9091% 0; }
+  46.177% { background-position: 100.0000% 0; }
+  56.471% { background-position: 0.0000% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes heretic-dusk-blot-37 {
+  0.000% { background-position: 0.0000% 0; }
+  0.001% { background-position: 7.6923% 0; }
+  0.596% { background-position: 15.3846% 0; }
+  0.866% { background-position: 23.0769% 0; }
+  1.136% { background-position: 30.7692% 0; }
+  1.460% { background-position: 38.4615% 0; }
+  1.893% { background-position: 46.1538% 0; }
+  3.244% { background-position: 53.8462% 0; }
+  6.217% { background-position: 61.5385% 0; }
+  10.542% { background-position: 69.2308% 0; }
+  16.487% { background-position: 76.9231% 0; }
+  28.650% { background-position: 84.6154% 0; }
+  38.109% { background-position: 92.3077% 0; }
+  47.569% { background-position: 100.0000% 0; }
+  58.378% { background-position: 0.0000% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes heretic-dusk-blot-37-fade { 0%, 32.108% { opacity: 1; } 58.328% { opacity: 0; } 58.378%, 100% { opacity: 1; } }
+@keyframes heretic-dusk-blot-43 {
+  0.000% { background-position: 0.0000% 0; }
+  0.001% { background-position: 7.6923% 0; }
+  0.513% { background-position: 15.3846% 0; }
+  0.745% { background-position: 23.0769% 0; }
+  0.978% { background-position: 30.7692% 0; }
+  1.257% { background-position: 38.4615% 0; }
+  1.629% { background-position: 46.1538% 0; }
+  2.792% { background-position: 53.8462% 0; }
+  5.350% { background-position: 61.5385% 0; }
+  9.071% { background-position: 69.2308% 0; }
+  14.187% { background-position: 76.9231% 0; }
+  24.652% { background-position: 84.6154% 0; }
+  32.792% { background-position: 92.3077% 0; }
+  40.931% { background-position: 100.0000% 0; }
+  50.233% { background-position: 0.0000% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes heretic-dusk-blot-43-fade { 0%, 27.628% { opacity: 1; } 50.183% { opacity: 0; } 50.233%, 100% { opacity: 1; } }
+@keyframes heretic-dusk-drip-31 {
+  0.000% { background-position: 0.0000% 0; }
+  0.001% { background-position: 10.0000% 0; }
+  0.969% { background-position: 20.0000% 0; }
+  1.936% { background-position: 30.0000% 0; }
+  2.969% { background-position: 40.0000% 0; }
+  4.130% { background-position: 50.0000% 0; }
+  5.582% { background-position: 60.0000% 0; }
+  7.840% { background-position: 70.0000% 0; }
+  15.904% { background-position: 80.0000% 0; }
+  23.969% { background-position: 90.0000% 0; }
+  33.646% { background-position: 100.0000% 0; }
+  44.935% { background-position: 0.0000% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes heretic-dusk-drip-31-fade { 0%, 22.468% { opacity: 1; } 44.885% { opacity: 0; } 44.935%, 100% { opacity: 1; } }
+@keyframes heretic-dusk-drip-41 {
+  0.000% { background-position: 0.0000% 0; }
+  0.001% { background-position: 10.0000% 0; }
+  0.733% { background-position: 20.0000% 0; }
+  1.464% { background-position: 30.0000% 0; }
+  2.245% { background-position: 40.0000% 0; }
+  3.123% { background-position: 50.0000% 0; }
+  4.221% { background-position: 60.0000% 0; }
+  5.928% { background-position: 70.0000% 0; }
+  12.025% { background-position: 80.0000% 0; }
+  18.123% { background-position: 90.0000% 0; }
+  25.440% { background-position: 100.0000% 0; }
+  33.976% { background-position: 0.0000% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes heretic-dusk-drip-41-fade { 0%, 16.988% { opacity: 1; } 33.926% { opacity: 0; } 33.976%, 100% { opacity: 1; } }
+@keyframes heretic-dusk-eye-stare { 0% { background-position: 10% 0; } 8% { background-position: 30% 0; } 16% { background-position: 50% 0; } 22% { background-position: 60% 0; } 70% { background-position: 70% 0; } 80% { background-position: 80% 0; } 92% { background-position: 90% 0; } 100% { background-position: 0 0; } }
+
+
+
+@keyframes heretic-page-turn { 0% { transform: rotateY(0); opacity: .94; } 65% { opacity: .85; } 100% { transform: rotateY(-177deg); opacity: 0; } }
+
+
+/* Голоса путей: буквица, проявление текста и свет на развороте. */
+.HereticBook--Dusk {
+  --plate-life: none;
+  --reveal: heretic-reveal-dusk-ink;
+  --light: #0000;
+  --initial-bg: radial-gradient(ellipse 62% 58% at 46% 52%, #0b0914 0 26%, #1a100b 36%, #5b2d12 52%, #b27b40 70%, transparent 86%);
+  --initial-ink: #f1e4c4;
+  --initial-frame: transparent;
+}
+
+@media (max-width: 720px) {
+  .HereticBook {
+    padding: 40px 12px 4px;
+    font-size: 14px;
+    &__binding { padding: 9px 8px 13px; }
+    &__page { padding: 18px 18px 10px; }
+    &__page--left { padding-right: 24px; }
+    &__page--right { padding-left: 24px; }
+    &__bookmarks { left: 38px; right: 34px; gap: 6px; button { font-size: 10.5px; padding: 7px 3px 15px; letter-spacing: .06em; } }
+    &__bookTitle { font-size: 25px !important; }
+    &__entryTitle { font-size: 23px; }
+    &__lead { font-size: 15px; }
+    &__cardHead { font-size: 15px; }
+    &__line { font-size: 14px; gap: 6px; &::before { left: -10px; } }
+    &__lineNumber { min-width: 20px; }
+    &__spine { width: 30px; left: calc(50% - 15px); }
+    &__clasp { width: 13px; right: -7px; }
+    &__target h2 { font-size: 23px; }
+    &__ledger { gap: 4px 12px; font-size: 12px; }
+    &__tallyState { display: none; }
+    &__entryMeta { grid-template-columns: minmax(0, 1fr); }
+    &__entryTitle { font-size: 25px; }
+  }
+}
+
+@media (max-height: 600px), (max-width: 600px) {
+  .HereticBook {
+    &__page { overflow: auto; }
+    &__pageBody { flex: 0 0 auto; }
+    &__pageScroll { flex: 0 0 auto; overflow: visible; mask-image: none !important; }
+  }
+}
+
+@media (max-width: 600px) {
+  .HereticBook {
+    &__spread { display: block; overflow: auto; perspective: none; }
+    &__page { overflow: visible; }
+    &__page--left, &__page--right { padding-left: 28px; padding-right: 28px; }
+    &__spine, &__turningLeaf, .HereticBookAtmosphere__art, &__duskMargin { display: none; }
+    &__ledger { flex-wrap: wrap; white-space: normal; }
+    &__tally--deed { display: none; }
+    &__corner, &__stack { display: none; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .HereticBook *, .HereticBook *::before, .HereticBook *::after { animation: none !important; transition: none !important; }
+  .HereticBook__turningLeaf { display: none; }
+}

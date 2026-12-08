@@ -80,6 +80,57 @@
 		subject.excited_group.dismantle()
 	SSair.remove_from_active(subject)
 
+// ===== Тик очага не запирает волатильный потолок =====
+//
+// Фаза хотспотов идёт после фазы групп, и полный reset_cooldowns() из
+// hotspot.process() обнулял breakdown_cooldown ровно тогда, когда tick_lifecycle
+// поднял его до единицы. Потолок EXCITED_GROUP_VOLATILE_BREAKDOWN_CEILING был
+// недостижим, а evict_settled_members() не выполнялся ни разу за раунд - при
+// том, что заведён он именно против вечно горящей группы. Тест держит счётчик
+// как в реальном чередовании фаз и требует, чтобы он рос.
+
+/datum/unit_test/excited_group_hotspot_tick_keeps_ceiling/Run()
+	TEST_ASSERT(SSair?.initialized, "SSair was not initialized")
+
+	var/turf/base = run_loc_floor_bottom_left
+	for(var/dx in 0 to 2)
+		for(var/dy in 0 to 2)
+			if(dx == 1 && dy == 1)
+				continue
+			var/turf/T = locate(base.x + dx, base.y + dy, base.z)
+			TEST_ASSERT_NOTNULL(T, "test zone turf missing at offset [dx],[dy]")
+			T.ChangeTurf(/turf/closed/wall)
+	var/turf/open/subject = locate(base.x + 1, base.y + 1, base.z)
+	TEST_ASSERT(istype(subject), "pocket center must be an open turf")
+
+	var/datum/excited_group/group = new
+	group.add_turf(subject)
+	// Любое ненулевое значение ниже потолка: проверяется, что тик очага его не
+	// трогает, а не конкретное число.
+	var/breakdown_before_tick = EXCITED_GROUP_VOLATILE_BREAKDOWN_CEILING - 1
+	group.breakdown_cooldown = breakdown_before_tick
+	group.dismantle_cooldown = EXCITED_GROUP_DISMANTLE_CYCLES - 1
+
+	subject.eg_hotspot_tick()
+	TEST_ASSERT_EQUAL(group.breakdown_cooldown, breakdown_before_tick, "тик очага не должен обнулять breakdown_cooldown - иначе волатильный потолок недостижим")
+	TEST_ASSERT_EQUAL(group.dismantle_cooldown, 0, "тик очага обязан держать окно расформирования открытым")
+	TEST_ASSERT(group.turf_reactions & VOLATILE_REACTION, "тик очага обязан пометить группу волатильной")
+	TEST_ASSERT_EQUAL(subject.atmos_cooldown, 0, "тик очага обязан снимать индивидуальный отдых с горящего турфа")
+
+	// И главное: чередование фаз "группа тикнула - очаг тикнул" должно доводить
+	// счётчик до потолка, а не топтаться на месте.
+	group.breakdown_cooldown = EXCITED_GROUP_VOLATILE_BREAKDOWN_CEILING - 2
+	group.turf_reactions = VOLATILE_REACTION
+	group.tick_lifecycle()
+	subject.eg_hotspot_tick()
+	TEST_ASSERT_EQUAL(group.breakdown_cooldown, EXCITED_GROUP_VOLATILE_BREAKDOWN_CEILING - 1, "счётчик обязан расти сквозь тик очага")
+	group.tick_lifecycle()
+	TEST_ASSERT_EQUAL(group.breakdown_cooldown, 0, "на потолке обязано отработать выселение осевших и сбросить счётчик")
+
+	if(subject.excited_group)
+		subject.excited_group.dismantle()
+	SSair.remove_from_active(subject)
+
 // ===== VOLATILE через реальную реакцию: generic combustion без хотспота =====
 //
 // genericfire пишет reaction_results["fire"] и возвращает REACTING, но hotspot
@@ -213,3 +264,44 @@
 	result = mix.react()
 	TEST_ASSERT(result & REACTING, "premise: antinoblium replication must react")
 	TEST_ASSERT(result & VOLATILE_REACTION, "antinoblium replication must flag VOLATILE_REACTION")
+
+/// Тихая группа успевает усредниться до того, как её члены уйдут на одиночный отдых: порядок проходов SSair - сначала турфы (засыпание), потом группы (брейкдаун или расформирование).
+/datum/unit_test/excited_group_breaks_down_before_members_rest/Run()
+	TEST_ASSERT(SSair?.initialized, "SSair was not initialized")
+	var/turf/open/origin = run_loc_floor_bottom_left
+	var/turf/open/first = locate(origin.x + 1, origin.y + 1, origin.z)
+	var/turf/open/second = locate(origin.x + 2, origin.y + 1, origin.z)
+	TEST_ASSERT(istype(first) && istype(second), "test locations are not open turfs")
+	var/list/turf/open/members = list(first, second)
+	for(var/turf/open/T as anything in members)
+		if(T.excited_group)
+			T.excited_group.garbage_collect()
+		SSair.remove_from_active(T)
+		T.air.copy_from_turf(T)
+		T.atmos_cooldown = 0
+	first.air.adjust_moles(GAS_O2, 5)
+
+	var/datum/excited_group/group = new
+	group.add_turf(first)
+	group.add_turf(second)
+	// Ни одного значимого шера: каждый проход - тихий для обоих членов.
+	for(var/fire in 1 to EXCITED_GROUP_DISMANTLE_CYCLES)
+		for(var/turf/open/T as anything in members)
+			if(T.excited_group != group || !T.excited)
+				continue
+			T.atmos_cooldown++
+			if(T.atmos_cooldown > SSair.individual_rest_cycles)
+				SSair.sleep_active_turf(T)
+		group.tick_lifecycle()
+		if(!length(group.turf_list))
+			break
+
+	TEST_ASSERT_EQUAL(length(group.turf_list), 0, "the quiet group never dismantled")
+	TEST_ASSERT(abs(first.air.total_moles() - second.air.total_moles()) < 0.01, "the group dismantled without averaging its members: [first.air.total_moles()] vs [second.air.total_moles()] mol")
+
+	for(var/turf/open/T as anything in members)
+		if(T.excited_group)
+			T.excited_group.garbage_collect()
+		SSair.remove_from_active(T)
+		T.air.copy_from_turf(T)
+		T.atmos_cooldown = 0

@@ -51,6 +51,15 @@
 			)
 	/// Temporary messages
 	var/temp_message = ""
+	/// Кэш кадров для tgui и подписи входов, по которым они собраны. Окно Color Mate
+	/// автообновляется, и раньше каждый ui_data снимал два getFlatIcon с предмета и
+	/// дважды гонял icon2base64 (запись в savefile) - по 100-200 мс на каждый тик
+	/// открытого окна. Кадр предмета зависит только от предмета и его цвета; кадр
+	/// превью - ещё и от режима с его параметрами.
+	var/sprite_cache_base64
+	var/sprite_cache_signature
+	var/preview_cache_base64
+	var/preview_cache_signature
 
 /obj/machinery/gear_painter/update_icon_state()
 	if(panel_open)
@@ -131,10 +140,24 @@
 		return
 	if(!inserted)
 		return
-	to_chat(usr, "<span class='notice'>You remove [inserted] from [src]")
-	inserted.forceMove(drop_location())
+	to_chat(usr, "<span class='notice'>You remove [inserted] from [src]</span>")
 	var/mob/living/user = usr
-	if(istype(user))
+
+	// мобы теперь падают в руку, а не на пол
+	if(ismob(inserted))
+		var/mob/victim = inserted
+		inserted = null
+		update_icon()
+		SStgui.update_uis(src)
+		if(istype(user))
+			var/obj/item/clothing/head/mob_holder/H = new(drop_location(), victim)
+			user.put_in_hands(H)
+		else
+			victim.forceMove(drop_location())
+		return
+
+	inserted.forceMove(drop_location())
+	if(isobj(inserted) && istype(user))
 		user.put_in_hands(inserted)
 	inserted = null
 	update_icon()
@@ -179,8 +202,8 @@
 
 	.["item"] = list(
 		"name" = inserted.name,
-		"sprite" = icon2base64(getFlatIcon(inserted, defdir = SOUTH, no_anim = TRUE)),
-		"preview" = icon2base64(build_preview()),
+		"sprite" = get_sprite_base64(),
+		"preview" = get_preview_base64(),
 	)
 
 	var/datum/preferences/prefs = user?.client?.prefs
@@ -207,7 +230,7 @@
 			active_mode = text2num(params["mode"])
 			return TRUE
 		if("choose_color")
-			var/chosen_color = input(usr, "Choose a color: ", "Colormate color picking", activecolor) as color|null
+			var/chosen_color = tgui_input_color(usr, "Choose a color: ", "Colormate color picking", activecolor)
 			if(chosen_color)
 				activecolor = chosen_color
 			return TRUE
@@ -336,6 +359,42 @@
 	playsound(src, 'sound/effects/spray3.ogg', 50, 1)
 	return TRUE
 
+
+/// Подпись предмета для кэша кадров: сам предмет и его текущий цвет (строка или матрица).
+/obj/machinery/gear_painter/proc/get_item_signature()
+	var/color_text = islist(inserted.color) ? jointext(inserted.color, ",") : "[inserted.color]"
+	return "[REF(inserted)]|[color_text]"
+
+/// Подпись превью: предмет плюс параметры АКТИВНОГО режима. color_matrix_last в
+/// HSV-режиме выводится из hue/sat/val прямо внутри build_preview, поэтому в подпись
+/// идут исходные ползунки, а не производная матрица - иначе первый кадр после смены
+/// ползунка собирался бы дважды.
+/obj/machinery/gear_painter/proc/get_preview_signature()
+	var/mode_text
+	switch(active_mode)
+		if(COLORMATE_TINT)
+			mode_text = activecolor
+		if(COLORMATE_HSV)
+			mode_text = "[build_hue],[build_sat],[build_val]"
+		if(COLORMATE_MATRIX)
+			mode_text = jointext(color_matrix_last, ",")
+	return "[get_item_signature()]|[active_mode]|[mode_text]"
+
+/obj/machinery/gear_painter/proc/get_sprite_base64()
+	var/signature = get_item_signature()
+	if(!isnull(sprite_cache_signature) && sprite_cache_signature == signature)
+		return sprite_cache_base64
+	sprite_cache_base64 = icon2base64(getFlatIcon(inserted, defdir = SOUTH, no_anim = TRUE))
+	sprite_cache_signature = signature
+	return sprite_cache_base64
+
+/obj/machinery/gear_painter/proc/get_preview_base64()
+	var/signature = get_preview_signature()
+	if(!isnull(preview_cache_signature) && preview_cache_signature == signature)
+		return preview_cache_base64
+	preview_cache_base64 = icon2base64(build_preview())
+	preview_cache_signature = signature
+	return preview_cache_base64
 
 /// Produces the preview image of the item, used in the UI, the way the color is not stacking is a sin.
 /obj/machinery/gear_painter/proc/build_preview()

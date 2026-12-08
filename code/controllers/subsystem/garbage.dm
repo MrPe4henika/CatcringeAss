@@ -21,6 +21,9 @@ Note that for any of these tools to work `TESTING` must be defined.
 By using these methods of finding references, you can make your life far, far easier when dealing with `qdel()` failures.
 */
 
+/// Сколько первых warnfail одного типа за раунд получают обход client.images: он стоит ~100 мс без уступки тика.
+#define GC_WARNFAIL_CLIENT_PROBE_PER_TYPE 3
+#define GC_CLIENT_PROBE_NEEDED "needs_probe"
 /// Харддел дороже этого (мс) уходит в harddels.log отдельной строкой: именно такие
 /// одиночные del() и рвут тик (в раунде 9847 их было пять по ~169мс).
 #define GC_HARDDEL_LOG_THRESHOLD_MS 10
@@ -122,6 +125,8 @@ SUBSYSTEM_DEF(garbage)
 	var/list/recent_hard_deletes = list()
 	/// Periodic queue depth snapshots. Each entry: list(world.time, depth1, depth2, depth3).
 	var/list/queue_depth_history = list()
+	/// Тип, который прямо сейчас удаляется через del(). Только для чёрного ящика МК, вне HardDelete всегда null.
+	var/hard_deleting_type
 
 	// --- Агрегация дешёвых хардделов для harddels.log ---
 	/// Сколько дешёвых хардделов накопилось с последней сводки.
@@ -139,7 +144,7 @@ SUBSYSTEM_DEF(garbage)
 	// Parallel array queue storage.
 	// queue_origin_times[level] = list of world.time numerics when each datum first entered GC.
 	// queue_times[level] = list of world.time numerics when each entry was queued.
-	// queue_refs[level]  = list of "\ref[D]" strings.
+	// queue_refs[level]  = list of the queued datums themselves (hard refs, see GC_QUEUE_ONLY_REFS).
 	// queue_hints[level] = list of qdel_hint values (or null).
 	// queue_types[level] = list of "[D.type]" strings (preserved after GC for diagnostics).
 	// queue_heads[level] = integer index of the first unprocessed slot.
@@ -150,9 +155,18 @@ SUBSYSTEM_DEF(garbage)
 	var/list/queue_hints
 	var/list/queue_types
 	var/list/queue_heads
+	/// Курсоры FilterSoftcheck(): первый ещё не проверенный слот softcheck для первой проверки и для повторной.
+	var/list/softcheck_filter_heads = list(1, 1)
 
 	/// Точечные запросы "найти ссылки при фейле": REF-строка -> TRUE.
+	/// Строки REF держат только редкие записи: удерживаемые REF подряд созданных объектов стопорят BYOND на сотни мс на каждой ~981-й.
 	var/list/reference_find_on_fail = list()
+	/// Отложенные дорогие хардделы: REF-строка -> world.time первого откладывания.
+	var/list/deferred_harddels = list()
+	/// За раунд: сколько хардделов отложено, сколько из них собралось без del() и сколько снесено после ожидания.
+	var/harddels_deferred = 0
+	var/harddels_avoided = 0
+	var/harddels_deferred_deleted = 0
 	/// Рантайм-режим авто-сканов ссылок (GC_REFTRACK_*); -1 = ещё не прочитан из конфига.
 	var/reftrack_mode = -1
 	/// world.time последнего авто-скана.
@@ -161,11 +175,15 @@ SUBSYSTEM_DEF(garbage)
 	var/reftrack_autoscans_this_round = 0
 	/// Авто-сканов по типам за раунд: type string -> count.
 	var/list/reftrack_autoscan_type_counts = list()
+	/// Кэш пробы держателей-мобов: type string -> список реально объявленных "целевых" переменных.
+	var/list/mob_target_var_cache = list()
 	// TESTING builds compile the GC failure viewer branch that reads this hook;
 	// unit tests and Spaceman also need the field even when their define sets differ.
 	#if defined(TESTING) || defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 	/// Diagnostic/test hook: skip async ref scans while still exercising GC control flow.
 	var/test_ref_scan_skip_async = FALSE
+	/// Test hook: подменяет ответ HardDeleteFreezeVisible(); null - считать по клиентам.
+	var/test_freeze_visible = null
 	#endif
 	#ifdef REFERENCE_TRACKING_DEBUG
 	/// Should we save found refs — used for unit testing.
@@ -227,13 +245,27 @@ SUBSYSTEM_DEF(garbage)
 		msg += "TGR:[round((totalgcs / (totaldels + totalgcs)) * 100, 0.01)]%"
 	msg += "|LR:[round(leak_rate_avg, 0.01)]/мин"
 	msg += "|HD:[round(harddel_ms_avg, 0.1)]мс"
+	if (harddels_deferred)
+		msg += " ОТЛ:[length(deferred_harddels)]/[harddels_deferred] сами:[harddels_avoided]"
 	msg += " P:[pass_counts.Join(",")]"
 	msg += "|F:[fail_counts.Join(",")]"
 	return ..()
 
+/datum/controller/subsystem/garbage/last_task()
+	// del() внутри HardDelete - единственное место подсистемы, где мир способен встать
+	// или умереть насовсем, поэтому тип, который сейчас в работе, важнее глубин очередей.
+	if(hard_deleting_type)
+		return "жёсткое удаление [hard_deleting_type]"
+	var/list/depths = list()
+	for(var/queue_index in 1 to GC_QUEUE_COUNT)
+		depths += GetQueueDepth(queue_index)
+	return "очереди сборки [depths.Join("/")]"
+
 /datum/controller/subsystem/garbage/Shutdown()
 	FlushHardDeleteLogSummary()
 	var/list/dellog = list()
+	if (harddels_deferred)
+		dellog += "Отложенные хардделы: [harddels_deferred], собрались сами [harddels_avoided], ждали до конца раунда [length(deferred_harddels)], снесены после ожидания [harddels_deferred_deleted]"
 
 	sortTim(items, cmp=GLOBAL_PROC_REF(cmp_qdel_item_time), associative = TRUE)
 	for (var/path in items)
@@ -282,6 +314,11 @@ SUBSYSTEM_DEF(garbage)
 	var/list/profiler_pass_snap = pass_counts.Copy()
 	var/list/profiler_fail_snap = fail_counts.Copy()
 	#endif
+
+	// Рантайм внутри del() уносит стек мимо строки, которая гасит hard_deleting_type, и
+	// last_task() до конца раунда рапортовал бы о жёстком удалении, которого давно нет.
+	// Снимаем метку здесь: к следующему проходу подсистема заведомо не внутри del().
+	hard_deleting_type = null
 
 	// Reset per-tick counters at the start of softcheck processing.
 	delslasttick = 0
@@ -354,6 +391,7 @@ SUBSYSTEM_DEF(garbage)
 	queue_hints  = new(GC_QUEUE_COUNT)
 	queue_types  = new(GC_QUEUE_COUNT)
 	queue_heads  = new(GC_QUEUE_COUNT)
+	softcheck_filter_heads = list(1, 1)
 	pass_counts  = new(GC_QUEUE_COUNT)
 	fail_counts  = new(GC_QUEUE_COUNT)
 	peak_queue_depths = new(GC_QUEUE_COUNT)
@@ -464,6 +502,73 @@ SUBSYSTEM_DEF(garbage)
 	if (!isnum(value) || value < 1)
 		return max(GC_HARDDEL_LOBBY_MAX_PER_FIRE, 1)
 	return round(value)
+
+/datum/controller/subsystem/garbage/proc/GetConfiguredHardDeleteDeferMinMs()
+	var/value = CONFIG_GET(number/gc_harddel_defer_min_ms)
+	if (!isnum(value) || value < 0)
+		return GC_HARDDEL_DEFER_MIN_MS
+	return value
+
+/datum/controller/subsystem/garbage/proc/GetConfiguredHardDeleteDeferMax()
+	var/value = CONFIG_GET(number/gc_harddel_defer_max)
+	if (!isnum(value) || value < 0)
+		return GC_HARDDEL_DEFER_MAX
+	return round(value)
+
+/// Увидит ли кто-нибудь фриз от del() прямо сейчас.
+/datum/controller/subsystem/garbage/proc/HardDeleteFreezeVisible()
+	#if defined(TESTING) || defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
+	if (!isnull(test_freeze_visible))
+		return test_freeze_visible
+	#endif
+	return length(GLOB.clients) > 0
+
+/**
+ * Откладывать ли харддел этой утечки.
+ *
+ * del() утечки стоит либо доли мс, либо 150-400 мс, и число внешних ссылок этого не
+ * предсказывает (раунды 10652-10719: ровно одна у 1329 дешёвых и у 1364 дорогих).
+ * Цену задаёт место держателя: кадр спящего прока - даром, переменная атома - пара мс,
+ * переменная датума или список - обход кучи. Из DM его не видно, поэтому тип без замера
+ * считаем дорогим, а измеренный судим по худшему del(): у людей и призраков бывает и 0.2, и 260 мс.
+ *
+ * Отложенное перепроверяется каждые GC_HARDDEL_TIMEOUT; не отпущенное сносится без
+ * клиентов, в лобби или при переполнении очереди, остальное освобождает ребут.
+ * Не откладываем хинты QDEL_HINT_HARDDEL/QUEUE_THEN_HARDDEL и всё сверх потолка.
+ */
+/datum/controller/subsystem/garbage/proc/ShouldDeferHardDelete(datum/qdel_item/I, refID, hint)
+	if (last_hd_mode == GC_HARDDEL_MODE_LOBBY || last_hd_mode == GC_HARDDEL_MODE_OVERFLOW || !HardDeleteFreezeVisible())
+		return FALSE
+	if (deferred_harddels[refID])
+		return TRUE
+	var/min_ms = GetConfiguredHardDeleteDeferMinMs()
+	if (!min_ms)
+		return FALSE
+	if (I.hard_deletes && max(I.hard_delete_avg_ms, I.hard_delete_max) < min_ms)
+		return FALSE
+	if (hint == QDEL_HINT_HARDDEL || hint == QDEL_HINT_QUEUE_THEN_HARDDEL || (I.qdel_flags & QDEL_ITEM_SUSPENDED_FOR_LAG))
+		return FALSE
+	return length(deferred_harddels) < GetConfiguredHardDeleteDeferMax()
+
+/// Возвращает утечку в стадию харддела ещё на один GC_HARDDEL_TIMEOUT вместо del().
+/datum/controller/subsystem/garbage/proc/DeferHardDelete(datum/D, datum/qdel_item/I, refID, hint, origin_time)
+	if (!deferred_harddels[refID])
+		deferred_harddels[refID] = world.time
+		harddels_deferred++
+		var/cost_note = I.hard_deletes ? "del() типа в среднем [round(I.hard_delete_avg_ms, 0.1)]мс" : "del() типа ещё не измерен"
+		log_harddel("## GC: харддел отложен [D.type]: [cost_note], ждут [length(deferred_harddels)]")
+	RequeueHardDelete(D, refID, hint, origin_time)
+
+/// Снова ставит утечку в стадию харддела. Queue() сдвигает gc_destroyed, а по нему
+/// окно GC-фейлов узнаёт объект для скана держателей - метку переносим вместе с ним.
+/datum/controller/subsystem/garbage/proc/RequeueHardDelete(datum/D, refID, hint, origin_time)
+	var/old_mark = D.gc_destroyed
+	Queue(D, GC_QUEUE_HARDDELETE, hint, origin_time)
+	if (!GLOB.gc_failure_cache)
+		return
+	var/datum/gc_failure_viewer/gc_failure_entry/entry = GLOB.gc_failure_cache.failures_by_ref[refID]
+	if (entry?.target_gc_destroyed == old_mark)
+		entry.target_gc_destroyed = D.gc_destroyed
 
 /datum/controller/subsystem/garbage/proc/GetHardDeleteModeText(mode = null)
 	if (!isnum(mode))
@@ -682,32 +787,37 @@ SUBSYSTEM_DEF(garbage)
 		var/origin_time = O[i]
 		if (isnull(origin_time))
 			origin_time = entry_time
-		var/refID = R[i]
+		var/datum/D = R[i]
+		// refcount() раньше чтения D.gc_destroyed: чтение вара через объект держит его во временном слоте кадра.
+		var/collected = isnull(D) || refcount(D) == GC_QUEUE_ONLY_REFS || D.gc_destroyed != entry_time
 		var/queued_hint = H[i]
+		var/queued_type = Y[i]
+		// REF-строка нужна только утечкам стадии харддела: отложенные хардделы ключуются по ней.
+		var/refID
 
 		// Pre-flight check for hard-delete: don't start an expensive del() if budget is tight.
 		// Must happen BEFORE tombstoning — if we yield here, the entry stays intact for next fire.
-		// We also resolve the datum early to avoid a second locate() call below.
-		var/datum/D
-		if (hd_level_start)
-			D = locate(refID)
-			if (D && D.gc_destroyed == entry_time)
-				var/datum/qdel_item/harddel_item = GetOrCreateItem(D.type)
-				var/type_avg_ms = harddel_item.hard_delete_avg_ms
-				var/bootstrap_delete = (hd_count == 0) && ((type_avg_ms <= 0) || (hd_mode != GC_HARDDEL_MODE_HOLD))
-				if (!bootstrap_delete)
-					if (hd_count >= hd_cap)
-						SaveQueueLevel(level, O, T, R, H, Y)
-						queue_heads[level] = head
-						MaybeCompact(level, head)
-						return
-					var/remaining = hd_budget - TICK_USAGE_TO_MS(hd_level_start)
-					var/estimated_next_cost = (type_avg_ms > 0) ? type_avg_ms : max(harddel_ms_avg, 4)
-					if (remaining < estimated_next_cost * 1.25)
-						SaveQueueLevel(level, O, T, R, H, Y)
-						queue_heads[level] = head
-						MaybeCompact(level, head)
-						return
+		// Отложенная запись стоит копейки: бюджет и потолок del() на неё не тратим.
+		var/defer_harddel = FALSE
+		if (hd_level_start && !collected)
+			refID = REF(D)
+			var/datum/qdel_item/harddel_item = GetOrCreateItem(D.type)
+			defer_harddel = ShouldDeferHardDelete(harddel_item, refID, queued_hint)
+			var/type_avg_ms = harddel_item.hard_delete_avg_ms
+			var/bootstrap_delete = (hd_count == 0) && ((type_avg_ms <= 0) || (hd_mode != GC_HARDDEL_MODE_HOLD))
+			if (!bootstrap_delete && !defer_harddel)
+				if (hd_count >= hd_cap)
+					SaveQueueLevel(level, O, T, R, H, Y)
+					queue_heads[level] = head
+					MaybeCompact(level, head)
+					return
+				var/remaining = hd_budget - TICK_USAGE_TO_MS(hd_level_start)
+				var/estimated_next_cost = (type_avg_ms > 0) ? type_avg_ms : max(harddel_ms_avg, 4)
+				if (remaining < estimated_next_cost * 1.25)
+					SaveQueueLevel(level, O, T, R, H, Y)
+					queue_heads[level] = head
+					MaybeCompact(level, head)
+					return
 
 		// Tombstone immediately so re-entrant qdels don't double-process this slot
 		O[i] = null
@@ -727,16 +837,20 @@ SUBSYSTEM_DEF(garbage)
 				profiler_hd_checked++
 		#endif
 
-		if (!hd_level_start)
-			D = locate(refID)
-		if (!D || D.gc_destroyed != entry_time)
-			// GC succeeded — object was collected
+		if (collected)
+			// GC succeeded — nothing but this slot held the object
 			gcedlasttick++
 			totalgcs++
 			pass_counts[level]++
-			reference_find_on_fail -= refID
+			if (D && (length(reference_find_on_fail) || (hd_level_start && length(deferred_harddels))))
+				refID = REF(D)
+				reference_find_on_fail -= refID
+				if (hd_level_start && deferred_harddels[refID])
+					harddels_avoided++
+					log_harddel("## GC: харддел не понадобился [queued_type]: собрался сам через [round((world.time - deferred_harddels[refID]) / 10)]с ожидания")
+					deferred_harddels -= refID
 		else
-			if (hd_level_start)
+			if (hd_level_start && !defer_harddel)
 				hd_count++
 			fail_counts[level]++
 			if (OnLevelFail(D, level, refID, origin_time, queued_hint))
@@ -765,6 +879,48 @@ SUBSYSTEM_DEF(garbage)
 	SaveQueueLevel(level, O, T, R, H, Y)
 	queue_heads[level] = head
 	MaybeCompact(level, head)
+	if (level != GC_QUEUE_SOFTCHECK)
+		return
+	FilterSoftcheck(1, GC_SOFTCHECK_FILTER_DELAY)
+	if (state == SS_RUNNING)
+		FilterSoftcheck(2, GC_SOFTCHECK_RECHECK_DELAY)
+
+/**
+ * Отпускает записи softcheck старше delay, которые держит одна очередь.
+ * Иначе каждый qdel-нутый объект жил бы GC_SOFTCHECK_TIMEOUT и был бы виден в `for(... in world)`.
+ * Повторная проверка ловит объекты, которые держал другой удалённый объект из более поздней записи.
+ */
+/datum/controller/subsystem/garbage/proc/FilterSoftcheck(cursor, delay)
+	var/cut_off_time = world.time - min(delay, collection_timeout[GC_QUEUE_SOFTCHECK])
+	var/list/O = queue_origin_times[GC_QUEUE_SOFTCHECK]
+	var/list/T = queue_times[GC_QUEUE_SOFTCHECK]
+	var/list/R = queue_refs[GC_QUEUE_SOFTCHECK]
+	var/list/H = queue_hints[GC_QUEUE_SOFTCHECK]
+	var/list/Y = queue_types[GC_QUEUE_SOFTCHECK]
+	var/qlen = length(T)
+	var/start = max(softcheck_filter_heads[cursor], queue_heads[GC_QUEUE_SOFTCHECK])
+	softcheck_filter_heads[cursor] = start
+	for (var/i in start to qlen)
+		var/entry_time = T[i]
+		if (!isnull(entry_time))
+			if (entry_time > cut_off_time)
+				return
+			var/datum/D = R[i]
+			// Без чтения варов D: чтение через объект держит его во временном слоте кадра.
+			if (D && refcount(D) == GC_QUEUE_ONLY_REFS)
+				O[i] = null
+				T[i] = null
+				R[i] = null
+				H[i] = null
+				Y[i] = null
+				gcedlasttick++
+				totalgcs++
+				pass_counts[GC_QUEUE_SOFTCHECK]++
+				if (length(reference_find_on_fail))
+					reference_find_on_fail -= REF(D)
+		softcheck_filter_heads[cursor] = i + 1
+		if (MC_TICK_CHECK)
+			return
 
 /// Handles a GC failure at the given queue level — logs, notifies, and escalates.
 /datum/controller/subsystem/garbage/proc/OnLevelFail(datum/D, level, refID, origin_time, hint)
@@ -773,16 +929,15 @@ SUBSYSTEM_DEF(garbage)
 	var/datum/qdel_item/I = GetOrCreateItem(type)
 	// D держат локаль HandleLevel и наш аргумент; остальное - внешние держатели.
 	var/external_refs = max(refcount(D) - GC_FAIL_PATH_INTERNAL_REFS, 0)
+	if (isnull(refID) && (level != GC_QUEUE_SOFTCHECK || length(reference_find_on_fail)))
+		refID = REF(D)
 
 	switch (level)
 		if (GC_QUEUE_SOFTCHECK)
 			I.failures++
 			PushRecentFailure(type, GC_QUEUE_SOFTCHECK, hint, external_refs)
 
-			var/extra_name = ""
-			if (isatom(D))
-				var/atom/A = D
-				extra_name = " \"[A.name]\""
+			var/extra_name = leaked_display_name(D)
 
 			// SLOWDESTROY types are expected to miss softcheck — skip noisy testing output.
 			#ifdef TESTING
@@ -826,16 +981,15 @@ SUBSYSTEM_DEF(garbage)
 			PushWarnfailTime(I)
 			leak_rate_fail_accumulator++
 			PushRecentFailure(type, GC_QUEUE_WARNFAIL, hint, external_refs)
-			var/extra_name = ""
-			if (isatom(D))
-				var/atom/A = D
-				extra_name = " \"[A.name]\""
+			var/extra_name = leaked_display_name(D)
 			var/prompt_note = ""
 			if (ismob(D))
 				var/mob/leaked_mob = D
 				if (leaked_mob.pending_native_prompts > 0)
 					prompt_note = ", висящих нативных промптов: [leaked_mob.pending_native_prompts]"
-			log_world("## GC: -- \ref[D] | [type][extra_name] не собрался (warnfail, ~[round((GC_SOFTCHECK_TIMEOUT + GC_WARNFAIL_TIMEOUT) / 10)]с, внешних ссылок: [external_refs][prompt_note][build_warnfail_context(D)]) --")
+			var/list/client_probe_state = list(GC_CLIENT_PROBE_NEEDED = FALSE)
+			var/failure_context = build_warnfail_context(D, FALSE, client_probe_state)
+			log_world("## GC: -- \ref[D] | [type][extra_name] не собрался (warnfail, ~[round((GC_SOFTCHECK_TIMEOUT + GC_WARNFAIL_TIMEOUT) / 10)]с, внешних ссылок: [external_refs][prompt_note][failure_context]) --")
 			gc_notify_opted_admins("GC утечка: [type][extra_name] - [refID] не собрался за ~[round((GC_SOFTCHECK_TIMEOUT + GC_WARNFAIL_TIMEOUT) / 10)]с, внешних ссылок: [external_refs]")
 			var/datum/gc_failure_viewer/gc_failure_entry/logged_failure = GLOB.gc_failure_cache.log_gc_failure(D, type, refID, origin_time, hint, external_refs)
 			// Подтверждённая утечка - момент для авто-скана держателей (гейт рантайм-режимом).
@@ -848,15 +1002,37 @@ SUBSYSTEM_DEF(garbage)
 			// can still resolve this exact datum without accepting a reused ref.
 			if(logged_failure)
 				logged_failure.target_gc_destroyed = D.gc_destroyed
+			if(client_probe_state[GC_CLIENT_PROBE_NEEDED] && I.warnfail_count <= GC_WARNFAIL_CLIENT_PROBE_PER_TYPE)
+				addtimer(CALLBACK(src, PROC_REF(probe_warnfail_clients), refID, type, D.gc_destroyed), 0)
 
 		if (GC_QUEUE_HARDDELETE)
 			if (I.qdel_flags & QDEL_ITEM_SUSPENDED_FOR_LAG)
 				// Suspended types stay visible by renewing their harddelete-stage timer instead of deleting.
 				// This creates one new live slot per timeout interval and leaves a tombstoned prefix behind,
 				// but MaybeCompact() bounds that growth once the processed prefix gets large enough.
-				Queue(D, GC_QUEUE_HARDDELETE, hint, origin_time)
+				RequeueHardDelete(D, refID, hint, origin_time)
 				return
+			if (ShouldDeferHardDelete(I, refID, hint))
+				DeferHardDelete(D, I, refID, hint, origin_time)
+				return
+			if (deferred_harddels[refID])
+				harddels_deferred_deleted++
+				var/reason = "переполнение очереди"
+				if (last_hd_mode == GC_HARDDEL_MODE_LOBBY)
+					reason = "лобби"
+				else if (!HardDeleteFreezeVisible())
+					reason = "игроков нет"
+				log_harddel("## GC: отложенный харддел снесён [type]: ждал [round((world.time - deferred_harddels[refID]) / 10)]с, [reason]")
+				deferred_harddels -= refID
 			HardDelete(D)
+
+/datum/controller/subsystem/garbage/proc/probe_warnfail_clients(ref_id, expected_type, destroyed_at)
+	var/datum/target = locate(ref_id)
+	if(isnull(target) || target.type != expected_type || target.gc_destroyed != destroyed_at)
+		return FALSE
+	var/list/hits = find_client_references(target, quiet = TRUE)
+	log_world("## GC: клиентский поиск [ref_id] | [expected_type]: [length(hits) ? hits.Join("; ") : "держателей не найдено"]")
+	return TRUE
 
 /// Compact the dead prefix of a queue level if enough tombstoned entries have accumulated.
 /datum/controller/subsystem/garbage/proc/MaybeCompact(level, head)
@@ -880,6 +1056,9 @@ SUBSYSTEM_DEF(garbage)
 	types.Cut(1, head)
 	SaveQueueLevel(level, origins, times, refs, hints, types)
 	queue_heads[level] = 1
+	if (level == GC_QUEUE_SOFTCHECK)
+		for (var/cursor in 1 to length(softcheck_filter_heads))
+			softcheck_filter_heads[cursor] = max(softcheck_filter_heads[cursor] - (head - 1), 1)
 	#ifdef GC_PROFILER
 	profiler_compact_events++
 	rustg_log_write("data/logs/gc_profiler_compact.csv", "[world.time],[level],[head],[profiler_old_len],[round(TICK_USAGE_TO_MS(profiler_compact_start), 0.01)]\n", "false")
@@ -894,6 +1073,8 @@ SUBSYSTEM_DEF(garbage)
 		return
 	if (isnull(queued_at))
 		queued_at = world.time
+	if (!queued_at)
+		queued_at = GC_DESTROYED_AT_WORLD_START
 	if (isnull(origin_time))
 		origin_time = queued_at
 	D.gc_destroyed = queued_at
@@ -905,7 +1086,7 @@ SUBSYSTEM_DEF(garbage)
 	var/list/Y = queue_types[level]
 	O += origin_time
 	T += queued_at
-	R += REF(D)
+	R += D
 	H += qdel_hint
 	Y += "[D.type]"
 	SaveQueueLevel(level, O, T, R, H, Y)
@@ -916,23 +1097,36 @@ SUBSYSTEM_DEF(garbage)
 		peak_queue_depths[level] = depth
 
 /// Returns the datum currently represented by the queue slot, or null if the slot is stale.
-/datum/controller/subsystem/garbage/proc/GetQueuedDatum(level, index)
+/// held_only: и null, если датум держит только сама очередь (он уже собрался бы).
+/datum/controller/subsystem/garbage/proc/GetQueuedDatum(level, index, held_only = FALSE)
 	if (level < 1 || level > GC_QUEUE_COUNT)
 		return null
 	var/list/refs = queue_refs[level]
 	if (index < 1 || index > length(refs))
 		return null
-	var/refID = refs[index]
-	if (isnull(refID))
+	var/datum/D = refs[index]
+	if (isnull(D) || (held_only && refcount(D) == GC_QUEUE_ONLY_REFS))
 		return null
 	var/list/times = queue_times[level]
 	var/queued_at = times[index]
-	if (isnull(queued_at))
-		return null
-	var/datum/D = locate(refID)
-	if (!D || D.gc_destroyed != queued_at)
+	if (isnull(queued_at) || D.gc_destroyed != queued_at)
 		return null
 	return D
+
+/// Сколько уровней очереди держат датум в слоте; EXTERNAL_REFCOUNT вычитает эти ссылки.
+/datum/controller/subsystem/garbage/proc/CountQueueSlots(datum/D)
+	if (!D?.gc_destroyed || !queue_refs)
+		return 0
+	. = 0
+	for (var/level in 1 to GC_QUEUE_COUNT)
+		var/list/refs = queue_refs[level]
+		if (D in refs)
+			.++
+
+/// Лежит ли в очереди level датум с этой REF-строкой. Для тестов и отладки: locate() годится, пока слот держит датум.
+/datum/controller/subsystem/garbage/proc/IsRefQueued(level, ref_id)
+	var/datum/D = locate(ref_id)
+	return !isnull(D) && (D in queue_refs[level])
 
 /// Imports queued entries while preserving both original qdel time and current stage time.
 /datum/controller/subsystem/garbage/proc/RecoverQueueEntries(list/source_refs, list/source_times, list/source_origin_times, list/source_hints, list/source_heads)
@@ -951,8 +1145,8 @@ SUBSYSTEM_DEF(garbage)
 		for (var/j in old_head to length(old_refs))
 			if (isnull(old_refs[j]) || isnull(old_times[j]))
 				continue
-			var/datum/D = locate(old_refs[j])
-			if (D && D.gc_destroyed == old_times[j])
+			var/datum/D = old_refs[j]
+			if (D.gc_destroyed == old_times[j])
 				var/origin_time = islist(old_origins) && j <= length(old_origins) && !isnull(old_origins[j]) ? old_origins[j] : old_times[j]
 				Queue(D, i, old_hints[j], origin_time, old_times[j])
 
@@ -965,7 +1159,9 @@ SUBSYSTEM_DEF(garbage)
 	var/refID = "\ref[D]"
 
 	var/tick_usage = TICK_USAGE
+	hard_deleting_type = type
 	del(D)
+	hard_deleting_type = null
 	tick_usage = TICK_USAGE_TO_MS(tick_usage)
 
 	var/datum/qdel_item/I = GetOrCreateItem(type)
@@ -1066,12 +1262,23 @@ SUBSYSTEM_DEF(garbage)
  * забытый STOP_PROCESSING, бакл-связки мобов. Зовётся только на редких warnfail'ах -
  * стоимость не влияет на тик.
  */
-/datum/controller/subsystem/garbage/proc/build_warnfail_context(datum/D)
+/// Имя в строке утечки: у атома его name, у интерфейса tgui - сам интерфейс, его Destroy не обнуляет.
+/datum/controller/subsystem/garbage/proc/leaked_display_name(datum/D)
+	if (isatom(D))
+		var/atom/A = D
+		return " \"[A.name]\""
+	if (istype(D, /datum/tgui))
+		var/datum/tgui/ui = D
+		return " \"[ui.interface]\""
+	return ""
+
+/datum/controller/subsystem/garbage/proc/build_warnfail_context(datum/D, allow_client_probe = TRUE, list/client_probe_state)
 	var/list/notes = list()
-	if (length(D.active_timers))
-		var/datum/timedevent/first_timer = D.active_timers[1]
-		var/timer_desc = istype(first_timer) && first_timer.callBack ? "[first_timer.callBack.delegate]" : "?"
-		notes += "таймеров на датуме: [length(D.active_timers)] (первый: [timer_desc])"
+	// D.active_timers после Destroy всегда null, а таймер чужого датума с D в аргументах
+	// колбека там и не значился - поэтому смотрим колесо целиком.
+	var/timer_holder = SStimer.describe_timer_holding(D)
+	if (timer_holder)
+		notes += "таймер: [timer_holder]"
 	if (D.datum_flags & DF_ISPROCESSING)
 		notes += "DF_ISPROCESSING всё ещё стоит"
 	// datum/Destroy сам снимает все подписки - непустой signal_procs ПОСЛЕ Destroy
@@ -1112,9 +1319,124 @@ SUBSYSTEM_DEF(garbage)
 		if (length(leaked_mob.buckled_mobs))
 			var/mob/living/rider = leaked_mob.buckled_mobs[1]
 			notes += "на нём бакл: [rider.type]"
+		notes += collect_ai_blackboard_holders(leaked_mob)
+	// Прямая ссылка из переменной ДРУГОГО моба - самый частый держатель мобов на
+	// ксенобио-ферме и самый незаметный: полный ref-скан на проде выключен, а ни
+	// одна проба выше в чужие мобы не смотрит. Дёшево (см. collect_mob_target_holders),
+	// но всё равно ищем только там, где остальные улики промолчали.
+	if (!length(notes) && ismob(D))
+		notes += collect_mob_target_holders(D)
+	// Клиентские структуры (images, screen, seen_messages, eye) - не датумы, и полный
+	// ref-скан мира их не видит в принципе.
+	//
+	// Идёт ПОСЛЕДНИМ и только когда все проверки выше промолчали. Проб не бесплатный:
+	// он обходит client.images каждого клиента вручную, а с рунечатом это сотни image
+	// на клиента при сотне с лишним клиентов - и всё это без уступки тика (yield = FALSE
+	// обязателен, проб работает внутри обхода очереди сборки). В раунде 10146 SSgarbage
+	// уже давал прогоны по 405 мс, добавлять ему такой обход на КАЖДЫЙ warnfail нельзя.
+	//
+	// Гейт ничего не теряет: улика ищется ровно там, где остальные ничего не нашли, а
+	// warnfail с уже названным держателем в ней не нуждается.
+	if(client_probe_state)
+		client_probe_state[GC_CLIENT_PROBE_NEEDED] = !length(notes)
+	if (!length(notes) && allow_client_probe)
+		var/list/client_hits = find_client_references(D, quiet = TRUE, yield = FALSE)
+		if (length(client_hits))
+			notes += "клиентские держатели ([length(client_hits)]): [client_hits[1]]"
+	// после остальных проб: непустой notes отключил бы их
+	if (SStimer.holder_probe_truncated)
+		notes += "проба таймеров оборвана по лимиту, колесо досмотрено не всё"
 	if (!length(notes))
 		return ""
 	return "; улики: [notes.Join(", ")]"
+
+/**
+ * Ищет утёкшего моба в блэкбордах живых AI-контроллеров.
+ *
+ * Прод-раунд 10146: 25 легион-брудов и 10 clocktank/weak ушли в hard delete с
+ * "внешних ссылок: 1/2" и пустым списком улик, а по attack.log видно, что дрались
+ * они ДРУГ С ДРУГОМ - то есть первый подозреваемый в держателях это контроллер
+ * противника. Ключи блэкборда снимаются только сигналом qdel цели, так что
+ * уцелевший ключ не виден ни одной из прежних проверок.
+ *
+ * Обход идёт по бакетам статусов (GLOB.ai_controllers_by_status), а не по всем
+ * мобам мира, и останавливается на первой находке: warnfail'ов десятки за раунд,
+ * лишнего тика это стоить не должно.
+ */
+/datum/controller/subsystem/garbage/proc/collect_ai_blackboard_holders(mob/leaked_mob)
+	for (var/status in GLOB.ai_controllers_by_status)
+		for (var/datum/ai_controller/controller as anything in GLOB.ai_controllers_by_status[status])
+			if (QDELETED(controller) || controller.pawn == leaked_mob)
+				continue
+			for (var/key in controller.blackboard)
+				if (controller.blackboard[key] != leaked_mob)
+					continue
+				return list("держит блэкборд [controller.type] (паун [controller.pawn?.type || "null"]), ключ [key]")
+	return list()
+
+/// "Целевые" переменные мобов - те, что держат ДРУГОГО моба и чистятся только
+/// собственным AI-тиком владельца. Список закрытый и короткий: проба обязана
+/// оставаться дешёвой, а полный обход vars - это уже ref-скан.
+GLOBAL_LIST_INIT(gc_mob_target_var_names, list(
+	"target",           //monkey/combat.dm, hostile/simple_animal
+	"Target",           //slime
+	"Leader",           //slime
+	"movement_target",  //cat
+	"parrot_interest",  //parrot
+	"parrot_perch",     //parrot
+	"pulling",
+	"pulledby",
+	"riding_target",
+	"enemies",          //monkey, hostile - цель лежит ключом списка
+	"Friends",          //slime
+	"friends",          //hostile
+))
+
+/**
+ * Ищет утёкшего моба в "целевых" переменных других живых мобов.
+ *
+ * Прод-раунд 10151: 126 обезьян, 123 слайма, 5 мышей и 8 людей ушли в hard delete
+ * с "внешних ссылок: 1" и ПУСТЫМ списком улик. Держатель этого класса - обычная
+ * переменная соседнего моба (`monkey.target`, `slime.Target`/`Leader`,
+ * `cat.movement_target`, `parrot.parrot_interest`), которую чистит только
+ * собственный AI-тик держателя. Спящий держатель (рядом нет игрока, моб мёртв,
+ * контроллер в IDLE) не тикает вообще, и удалённая цель висит в нём до конца
+ * раунда. Ни блэкборд-проб, ни проверки loc/buckled/mind сюда не смотрят, а
+ * авто-скан ссылок на проде выключен - warnfail печатал пустую строку улик.
+ *
+ * Цена: один проход по GLOB.mob_living_list с парой чтений vars на моба
+ * (набор существующих имён кэшируется по типу), останов на первой находке.
+ *
+ * Ограничение: держатель, сам провалившийся в GC, из GLOB.mob_living_list уже
+ * выписан - взаимная пара двух удалённых мобов этой пробой не ловится.
+ */
+/datum/controller/subsystem/garbage/proc/collect_mob_target_holders(mob/leaked_mob)
+	for (var/mob/living/candidate as anything in GLOB.mob_living_list)
+		if (isnull(candidate) || candidate == leaked_mob)
+			continue
+		var/list/candidate_vars = candidate.vars
+		for (var/var_name in GetMobTargetVarNames(candidate))
+			var/held = candidate_vars[var_name]
+			if (held != leaked_mob && !(islist(held) && (leaked_mob in held)))
+				continue
+			return list("держит [candidate.type] [text_ref(candidate)], вар [var_name]")
+	return list()
+
+/// Какие из GLOB.gc_mob_target_var_names реально объявлены у этого типа мобов.
+/// Кэш по типпасу: `"имя" in vars` - линейный поиск по трёмстам переменным, и без
+/// кэша проба стоила бы сотни тысяч сравнений строк на каждый warnfail.
+/datum/controller/subsystem/garbage/proc/GetMobTargetVarNames(mob/candidate)
+	var/type_key = "[candidate.type]"
+	var/list/cached = mob_target_var_cache[type_key]
+	if (!isnull(cached))
+		return cached
+	cached = list()
+	var/list/candidate_vars = candidate.vars
+	for (var/var_name in GLOB.gc_mob_target_var_names)
+		if (var_name in candidate_vars)
+			cached += var_name
+	mob_target_var_cache[type_key] = cached
+	return cached
 
 /// Schedules a reference scan for a GC-failed datum.
 /// references_to_clear ограничивает поиск числом реально оставшихся ссылок (ранний выход).
@@ -1274,7 +1596,7 @@ SUBSYSTEM_DEF(garbage)
 			if (QDEL_HINT_QUEUE)
 				SSgarbage.Queue(D, qdel_hint = hint)
 			if (QDEL_HINT_IWILLGC)
-				D.gc_destroyed = world.time
+				D.gc_destroyed = world.time || GC_DESTROYED_AT_WORLD_START
 				return
 			if (QDEL_HINT_LETMELIVE)
 				if (!force)
@@ -1328,6 +1650,14 @@ SUBSYSTEM_DEF(garbage)
 	if(thing)
 		qdel(thing, force)
 
+/// Отпущен ли qdel-нутый датум по его REF-строке: освобождён, слот занят живым объектом или держит его одна очередь GC.
+/proc/gc_ref_released(ref_id)
+	var/datum/D = locate(ref_id)
+	if (isnull(D))
+		return TRUE
+	var/external_refs = EXTERNAL_REFCOUNT(D)
+	return !QDELING(D) || external_refs <= 0
+
 // ============================================================
 // GC Profiler — compile-time instrumentation (GC_PROFILER only)
 // ============================================================
@@ -1362,6 +1692,8 @@ SUBSYSTEM_DEF(garbage)
 
 #endif // GC_PROFILER
 
+#undef GC_WARNFAIL_CLIENT_PROBE_PER_TYPE
+#undef GC_CLIENT_PROBE_NEEDED
 #undef GC_HARDDEL_LOG_THRESHOLD_MS
 #undef GC_HARDDEL_LOG_AGGREGATE_INTERVAL
 #undef GC_HARDDEL_LOG_SUMMARY_MAX_TYPES

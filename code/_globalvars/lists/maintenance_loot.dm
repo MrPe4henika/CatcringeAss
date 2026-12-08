@@ -25,6 +25,14 @@
 //port:					5  items,  5 spots 0 extra (08/08/2014)
 
 GLOBAL_LIST_INIT(maintenance_loot, list(
+	/obj/item/mod/module/hat_stabilizer = 5,
+	/obj/item/mod/module/quick_cuff = 1,
+	/obj/effect/spawner/lootdrop/mod_bite = 1,
+	/obj/item/mod/module/pathfinder = 5,
+	/obj/item/mod/module/atrocinator = 5,
+	/obj/item/mod/module/visor/rave = 5,
+	/obj/item/mod/module/sphere_transform = 5,
+	/obj/item/mod/module/dispenser/mirage = 0.1,
 	/obj/item/bodybag = 1,
 	/obj/item/clothing/glasses/meson = 2,
 	/obj/item/clothing/glasses/sunglasses = 1,
@@ -76,9 +84,11 @@ GLOBAL_LIST_INIT(maintenance_loot, list(
 	/obj/item/hand_labeler = 1,
 	/obj/item/paper/crumpled = 1,
 	/obj/item/pen = 1,
+	/obj/item/picket_sign = 1,
 	/obj/item/reagent_containers/spray/pestspray = 1,
 	/obj/item/reagent_containers/rag = 3,
 	/obj/item/stock_parts/cell = 3,
+	/obj/item/stock_parts/cell/lead = 1,
 	/obj/item/storage/belt/utility = 2,
 	/obj/item/storage/box = 2,
 	/obj/item/storage/box/cups = 1,
@@ -117,12 +127,11 @@ GLOBAL_LIST_INIT(maintenance_loot, list(
 	/obj/item/clothing/gloves/tackler/offbrand = 1,
 	/obj/item/stack/sticky_tape = 1,
 	/obj/item/reagent_containers/food/snacks/cube/tentacles = 1, //Smiley's request
-	//SPLURT EDIT START
 	/obj/effect/spawner/lootdrop/alien_glands/maintenance = 1,
     /obj/item/reagent_containers/food/snacks/egg/loaded = 1,
 	/obj/item/reagent_containers/pill/labebium = 15,
 	/obj/item/organ/tongue/bone/chatter = 1,
-	//SPLURT EDIT END
+	/obj/item/lead_pipe = 2,
 	"" = 3
 	))
 

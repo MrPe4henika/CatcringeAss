@@ -1,3 +1,11 @@
+/// Имя волнового фильтра лабебиума на плейн-мастере. Снимается по имени: обнуление
+/// filters у плейн-мастера сносит и его собственные фильтры - маску освещения, конус
+/// обзора, линзы сингулярности, ambient occlusion, - а восстановить их некому.
+#define LABEBIUM_WAVE_FILTER "labebium_wave"
+/// Приоритет выше нуля, чтобы волна ложилась поверх ambient occlusion, но ниже
+/// конуса обзора (vision_cone у плейн-мастера идёт со сотней).
+#define LABEBIUM_WAVE_FILTER_PRIORITY 50
+
 /datum/reagent/drug/zvezdochka
 	name = "Zvezdochka"
 	description = "Реверс-инжениринг версия старого советского психотропного вещества. По крайней мере попытка."
@@ -16,7 +24,7 @@
 
 	M.add_client_colour(/datum/client_colour/zvezdochka)
 	var/sound/sound = sound(pick('modular_bluemoon/sound/voice/LYENEN.ogg', 'modular_bluemoon/sound/voice/LYENEN2.ogg'), TRUE)
-	sound.environment = 35
+	sound.environment = SOUND_ENVIRONMENT_DRUGGED
 	sound.volume = 30
 	SEND_SOUND(M.client, sound)
 
@@ -122,7 +130,7 @@
 
 	M.add_client_colour(/datum/client_colour/pendosovka)
 	var/sound/sound = sound(pick('modular_bluemoon/sound/voice/CAPITAL1.ogg', 'modular_bluemoon/sound/voice/CAPITAL2.ogg'), TRUE)
-	sound.environment = 45
+	sound.environment = SOUND_ENVIRONMENT_DRUGGED
 	sound.volume = 40
 	SEND_SOUND(M.client, sound)
 
@@ -210,10 +218,18 @@
 		C.hud_used.show_hud(HUD_STYLE_STANDARD)
 		C.Paralyze(95)
 		DIRECT_OUTPUT(C.client, sound(null))
-		var/list/screens = list(C.hud_used.plane_masters["[FLOOR_PLANE]"], C.hud_used.plane_masters["[GAME_PLANE]"], C.hud_used.plane_masters["[LIGHTING_PLANE]"])
+		var/list/screens = list(C.hud_used.get_game_screen_plate())
 		for(var/atom/movable/screen/plane_master/whole_screen in screens)
 			animate(whole_screen, transform = matrix(), pixel_x = 0, pixel_y = 0, color = "#ffffff", time = 200, easing = ELASTIC_EASING)
-			addtimer(VARSET_CALLBACK(whole_screen, filters, list()), 200) //reset filters
+			// remove_filter по ИМЕНИ, а не filters = list(). Плейн-мастер несёт свои
+			// собственные именованные фильтры - маску освещения, конус обзора,
+			// линзы сингулярности, ambient occlusion (см. plane_master.dm), - и
+			// обнуление списка сносило их все. Восстановить их некому: update_filters()
+			// у плейн-мастера сам по себе больше не зовётся.
+			// TIMER_UNIQUE|TIMER_OVERRIDE|TIMER_NO_HASH_WAIT: снятие по окончании метаболизма
+			// обязано ЗАМЕНИТЬ отложенное снятие, поставленное последней волной, а не встать
+			// рядом с ним. Хэш без wait - иначе таймеры с разной задержкой не схлопываются.
+			addtimer(CALLBACK(whole_screen, TYPE_PROC_REF(/atom, remove_filter), LABEBIUM_WAVE_FILTER), 20 SECONDS, TIMER_UNIQUE|TIMER_OVERRIDE|TIMER_NO_HASH_WAIT)
 		to_chat(C, "<b><big>Неужели отпустило...</big></b>")
 
 //		if(C.client && current_cycle > 100)
@@ -263,7 +279,7 @@
 	if(!H || !H.hud_used)
 		return
 	var/high_message
-	var/list/screens = list(H.hud_used.plane_masters["[FLOOR_PLANE]"], H.hud_used.plane_masters["[GAME_PLANE]"], H.hud_used.plane_masters["[LIGHTING_PLANE]"])
+	var/list/screens = list(H.hud_used.get_game_screen_plate())
 	switch(current_trip)
 		if("ovoshi")
 			switch(current_cycle)
@@ -274,7 +290,7 @@
 						H.cultslurring++
 					if(!tripsoundstarted)
 						var/sound/sound = sound('modular_bluemoon/sound/ambience/lifeweb/cometodaddy.ogg', TRUE)
-						sound.environment = 23
+						sound.environment = SOUND_ENVIRONMENT_DRUGGED
 						sound.volume = 100
 						SEND_SOUND(H.client, sound)
 						create_ovosh(H)
@@ -296,7 +312,7 @@
 						for(var/atom/movable/screen/plane_master/whole_screen in screens)
 							if(prob(3))
 								var/sound/sound = sound('modular_bluemoon/sound/effects/trip_blast.wav')
-								sound.environment = 23
+								sound.environment = SOUND_ENVIRONMENT_DRUGGED
 								sound.volume = 100
 								SEND_SOUND(H.client, sound)
 								H.emote("realagony")
@@ -320,10 +336,15 @@
 								animate(transform = turn(matrix(), -rotation), time = 100, easing = BACK_EASING)
 							if(prob(13))
 								H.Jitter(100)
-								whole_screen.filters += filter(type="wave", x=20*rand() - 20, y=20*rand() - 20, size=rand()*0.1, offset=rand()*0.5, flags = WAVE_BOUNDED)
+								// Параметры округляются: каждая уникальная матрица фильтра - это
+								// отдельный appearance, который клиент держит до конца сессии.
+								whole_screen.add_filter(LABEBIUM_WAVE_FILTER, LABEBIUM_WAVE_FILTER_PRIORITY, list(type="wave", x=round(20*rand() - 20, 1), y=round(20*rand() - 20, 1), size=round(rand()*0.1, 0.01), offset=round(rand()*0.5, 0.05), flags = WAVE_BOUNDED))
 								animate(whole_screen, transform = matrix()*2, time = 40, easing = BOUNCE_EASING)
-								addtimer(VARSET_CALLBACK(whole_screen, filters, list()), 1200)
-							addtimer(VARSET_CALLBACK(whole_screen, filters, list()), 600)
+								// Снятие ставится ТОЛЬКО сразу за add_filter и только поверх самого себя.
+								// Раньше рядом стоял ещё и безусловный таймер на 60 секунд - три штуки
+								// на каждый тик метаболизма, по одной на плейн-мастер, - и любой из них
+								// снимал фильтр, поставленный волной ПОЗЖЕ него.
+								addtimer(CALLBACK(whole_screen, TYPE_PROC_REF(/atom, remove_filter), LABEBIUM_WAVE_FILTER), 120 SECONDS, TIMER_UNIQUE|TIMER_OVERRIDE|TIMER_NO_HASH_WAIT)
 					high_message = "ГОСПОДИ, НЕТ!!!"
 					create_flood(H)
 					create_ovosh(H)
@@ -331,7 +352,7 @@
 			high_message = "Расслабон..."
 			if(!tripsoundstarted)
 				var/sound/sound = sound('modular_bluemoon/sound/ambience/lifeweb/caves8.ogg', TRUE)
-				sound.environment = 23
+				sound.environment = SOUND_ENVIRONMENT_DRUGGED
 				sound.volume = 80
 				SEND_SOUND(H.client, sound)
 				H.hud_used.show_hud(HUD_STYLE_NOHUD)
@@ -349,7 +370,7 @@
 				create_statue(H)
 				if(prob(3))
 					var/sound/sound = sound('modular_bluemoon/sound/effects/trip_blast.wav')
-					sound.environment = 23
+					sound.environment = SOUND_ENVIRONMENT_DRUGGED
 					sound.volume = 100
 					SEND_SOUND(H.client, sound)
 					H.overlay_fullscreen("labebium", /atom/movable/screen/fullscreen/labeb, rand(1, 23))
@@ -360,7 +381,7 @@
 		to_chat(H, "<b><big> ... [readable_corrupted_text(high_message)] ... </big></b>")
 	..()
 
-/datum/reagent/drug/labebium/proc/PlaySpook(mob/living/carbon/C, soundfile, environment = 0, vary = TRUE)
+/datum/reagent/drug/labebium/proc/PlaySpook(mob/living/carbon/C, soundfile, environment = SOUND_ENVIRONMENT_NONE, vary = TRUE)
 	var/sound/sound = sound(soundfile)
 	sound.environment = environment //druggy
 	sound.volume = rand(25,100)
@@ -397,7 +418,7 @@
 				M.adjustOrganLoss(ORGAN_SLOT_BRAIN, 5, 170)
 				to_chat(M, "<b>[readable_corrupted_text("ПШШШШШШШШШШШШШШШШШШШ!!!")]</b>")
 				var/sound/sound = sound('modular_bluemoon/sound/effects/pshsh.ogg')
-				sound.environment = 23
+				sound.environment = SOUND_ENVIRONMENT_DRUGGED
 				sound.volume = 20
 				SEND_SOUND(M, sound)
 				M.Paralyze(25)
@@ -435,7 +456,7 @@
 		to_chat(C, "<b>ЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫЫ!!!</b>")
 	var/sound/sound = sound(pick('modular_bluemoon/sound/ambience/lifeweb/wallhit.ogg', \
 		'modular_bluemoon/sound/ambience/lifeweb/wallhit2.ogg', 'modular_bluemoon/sound/ambience/lifeweb/wallhit3.ogg'))
-	sound.environment = 23
+	sound.environment = SOUND_ENVIRONMENT_DRUGGED
 	sound.volume = rand(50, 100)
 	SEND_SOUND(C.client, sound)
 	C.Paralyze(5)
@@ -454,7 +475,7 @@
 /atom/movable/screen/fullscreen/labeb
 	icon = 'modular_bluemoon/icons/misc/ruzone_went_up.dmi'
 	plane = SPLASHSCREEN_PLANE
-	screen_loc = "CENTER-7,SOUTH"
+	screen_loc = "CENTER:-224,SOUTH"
 	icon_state = ""
 
 /obj/item/reagent_containers/pill/labebium
@@ -470,3 +491,6 @@
 /obj/item/storage/pill_bottle/labebium/PopulateContents()
 	for(var/i in 1 to 7)
 		new /obj/item/reagent_containers/pill/labebium(src)
+
+#undef LABEBIUM_WAVE_FILTER
+#undef LABEBIUM_WAVE_FILTER_PRIORITY

@@ -29,17 +29,17 @@
 #define EXCITED_GROUP_BREAKDOWN_CYCLES				4		//number of FULL air controller ticks before an excited group breaks down (averages gas contents across turfs)
 #define EXCITED_GROUP_DISMANTLE_CYCLES				16		//number of FULL air controller ticks before an excited group dismantles and removes its turfs from active
 ///Stalled cycles before a grouped turf rests individually (leaves the active list but stays in
-///its group, see sleep_active_turf). Kept above EXCITED_GROUP_BREAKDOWN_CYCLES so an idling turf
-///holds the group average through at least one more breakdown before it stops processing.
+///its group, see sleep_active_turf). Держим выше EXCITED_GROUP_BREAKDOWN_CYCLES: тихая группа
+///должна усредниться до того, как её члены уйдут на одиночный отдых, иначе tick_lifecycle()
+///расформировывает её без усреднения.
 #define EXCITED_GROUP_INDIVIDUAL_REST_CYCLES		6
+///Во сколько раз парный шер должен превысить порог движения газа, чтобы сбросить тишину турфа и разбудить соседа. Ветер считается от исходного порога. Единица возвращает прежнюю скорость газа: любой значимый шер держит пару бодрой.
+#define ATMOS_WAKE_THRESHOLD_SCALE					1
 /// Maximum excited-group members processed between master-controller budget checks.
 /// Breakdown keeps its accumulator and write-back state across SSair resumes.
 #define EXCITED_GROUP_BREAKDOWN_SLICE				192
-/// Small groups are cheaper and safer to finish atomically. Resumable state is
-/// reserved for memberships large enough to threaten a server tick. Два среза:
-/// на старом пороге в 1024 группа из ~1000 турфов усреднялась одним куском на
-/// сотни миллисекунд - при станционном пожаре таких групп десятки.
-#define EXCITED_GROUP_RESUMABLE_THRESHOLD			(EXCITED_GROUP_BREAKDOWN_SLICE * 2)
+/// Группа меньше этого усредняется одним вызовом: четыре прохода брейкдауна по её членам укладываются в один срез.
+#define EXCITED_GROUP_RESUMABLE_THRESHOLD			(EXCITED_GROUP_BREAKDOWN_SLICE / 4)
 /// Excited-group size at which the zone equalizer engages even with the config
 /// flag off. Pure LINDA diffusion cannot finish a single differential this
 /// large in bounded time: the giant-hall bench (120x100 hall, 16:1 pressure
@@ -282,6 +282,14 @@
 /// which is included before the SECONDS macro exists.
 #define DECOMPRESSION_AREA_ALARM_COOLDOWN 300
 
+// Время на локальную герметизацию до тревоги отсека: 3 секунды
+#define DECOMPRESSION_AREA_ALARM_DELAY 30
+
+// Временной срез проверки локализации в миллисекундах; ноль разрешает атомарную проверку.
+#define DECOMPRESSION_CHECK_SLICE_MS 2
+// Непрерывные изменения при взрыве не должны бесконечно перезапускать фазу атмосферы.
+#define DECOMPRESSION_CHECK_MAX_RESTARTS 8
+
 /// Подтверждающее окно декомп-тревоги в фаерах SSair: зона попадает в очередь
 /// тревоги, только если перевзвелась более поздним фаером не дальше этого окна
 /// от первого замера. Настоящая пробоина перевзводится каждый фаер, пока кромку
@@ -321,10 +329,28 @@
 /// дверью со звуком.
 #define FIRELOCK_ALARM_TEMPERATURE_HYSTERESIS 10
 
-/// Сколько дверь держится открытой после того, как её вскрыли ломом или ручным
-/// приводом. Шести секунд хватало ровно на то, чтобы створка захлопнулась на
-/// человеке в проёме при следующем же переходе тревоги.
-#define FIRELOCK_MANUAL_OVERRIDE_GRACE (20 SECONDS)
+// Защита от автоматического закрытия после открытия ломом или ручным приводом.
+#define FIRELOCK_MANUAL_OVERRIDE_GRACE (6 SECONDS)
+// Короткая защита после ручного открытия через пожарную сигнализацию.
+#define FIRELOCK_ALARM_OVERRIDE_GRACE (2 SECONDS)
+
+// Шанс выбора оконных фаерлоков вместо аирбагов для внешних окон станции.
+// Один выбор на весь раунд; окна шаттлов и капсул всегда получают фаерлоки.
+#define STATION_WINDOW_FIRELOCKS_CHANCE 90
+
+// Предел локального поиска обхода оконной шторки без прохода через её тайл.
+#define FIRELOCK_PASSAGE_CHECK_LIMIT 16
+
+// Блокировка автоматического закрытия фаерлока по Ctrl-клику.
+#define FIRELOCK_CTRL_CLICK_OVERRIDE_TIME (3 MINUTES)
+
+/// Сколько длится ручной привод пожарного шлюза. Не зависит от способа:
+/// альт-клик и бамп открывают за одно и то же время.
+#define FIRELOCK_MANUAL_OVERRIDE_TIME (4 SECONDS)
+
+/// Сколько длится ручное открытие бампом: то же время, что и у привода
+/// альт-кликом. Тем же таймером открывается обесточенный шлюз при бампе.
+#define DOOR_BUMP_OVERRIDE_TIME (FIRELOCK_MANUAL_OVERRIDE_TIME)
 
 /// Как часто закрытая автоматикой дверь перепроверяет, не отпала ли причина
 /// закрытия. Пересчёт тревоги ходит только по фронту, а закрытия от зоны и от
@@ -643,6 +669,23 @@ GLOBAL_LIST_INIT(atmos_adjacent_savings, list(0,0))
 
 #define QUANTIZE(variable)		(round(variable,0.0000001))/*I feel the need to document what happens here. Basically this is used to catch most rounding errors, however it's previous value made it so that
 															once gases got hot enough, most procedures wouldnt occur due to the fact that the mole counts would get rounded away. Thus, we lowered it a few orders of magnititude */
+/// Значение не меньше этого QUANTIZE() в ноль не округлит: проверка `x < QUANTIZE_ZERO_GUARD`
+/// перед `QUANTIZE(x) <= 0` отсекает round() на всех нормальных молях, не меняя ответа.
+#define QUANTIZE_ZERO_GUARD	0.000001
+
+/// Тело /datum/gas_mixture/proc/archive(), им же архив снимает process_cell. Несменённая с прошлого
+/// снимка смесь список не копирует; archive_gen инвалидирует мемо архивной теплоёмкости.
+#define GAS_MIXTURE_ARCHIVE(mix) \
+	mix.temperature_archived = mix.temperature; \
+	if(!mix.gas_archive || mix.archive_mutation_rev != mix.mutation_rev) { \
+		mix.gas_archive = mix.gases.Copy(); \
+		mix.archive_mutation_rev = mix.mutation_rev; \
+		mix.archive_gen++; \
+	}
+
+/// Гейт пустого react() на нативных свёртках: ни один газ смеси не владеет бакетом реакций, а безгазовые
+/// реакции отсечены порогом TEMP - общим или, без горючего кроме O2/N2, порогом станционного воздуха.
+#define GAS_MIXTURE_REACT_IDLE(mix, controller) (controller.reaction_key_gas_indicator && !values_dot(mix.gases, controller.reaction_key_gas_indicator) && (mix.temperature < controller.temp_gated_min_temp || (mix.temperature < controller.temp_gated_air_ceiling && !values_dot(mix.gases, controller.reaction_fuel_gas_indicator))))
 
 //If you're doing spreading things related to atmos, DO NOT USE CANATMOSPASS, IT IS NOT CHEAP. use this instead, the info is cached after all. it's tweaked just a bit to allow for circular checks
 #define TURFS_CAN_SHARE(T1, T2) (LAZYACCESS(T2.atmos_adjacent_turfs, T1) || LAZYLEN(T1.atmos_adjacent_turfs & T2.atmos_adjacent_turfs))
@@ -708,6 +751,8 @@ GLOBAL_LIST_INIT(atmos_adjacent_savings, list(0,0))
 /// порог, по которому фаза решает, что турф вообще стоит зоны. Раньше жил двумя
 /// независимыми литералами: `var/const/` внутри обхода и голой пятёркой в фазе.
 #define EQUALIZE_MIN_PRESSURE_DELTA 5
+/// Сколько SSair ждёт парного StopLoadingMap() вне загрузки карты, прежде чем разобрать очередь пробуждений шаблона сам.
+#define MAP_LOADING_STUCK_TIMEOUT (2 MINUTES)
 /// Pure-telemetry devices (meters, air sensors) only report once per this many
 /// SSair fires; their power draw is compensated by the same constant.
 #define ATMOS_TELEMETRY_INTERVAL 4
@@ -830,23 +875,49 @@ GLOBAL_LIST_INIT(pipe_paint_colors, list(
 //
 // Timing is armed for one cycle at a time (see atmos_tprof_arm), so the
 // instrumentation cannot distort the cost curve it is supposed to measure.
-// Slots must not nest; the inner variants exist for the one place that needs
-// a second concurrent stopwatch (the space branch inside the neighbour loop).
+// Slots must not nest on the outer stopwatch; the inner/deep variants exist
+// for the stopwatches inside the neighbour loop (nb_*), which run several
+// times per turf while "neighbors" is still open.
 // ---------------------------------------------------------------------------
 #ifdef ATMOS_HEADLESS_BENCH
 GLOBAL_VAR_INIT(atmos_tprof_active, FALSE)
+/// Second arming level, for the stopwatches INSIDE the neighbour loop.
+///
+/// Those fire several times per turf rather than once, and the measurement
+/// overhead is no longer negligible against what it measures: an instrumented
+/// run of the same build came out at 86ms against 46ms for the plain one. That
+/// is fine for asking "which part of the pair loop is expensive" and useless for
+/// asking "did this patch help", so the two questions get two switches. Deep
+/// runs are for attribution only - never put one on either side of an A/B.
+GLOBAL_VAR_INIT(atmos_tprof_deep, FALSE)
 GLOBAL_LIST_EMPTY(atmos_tprof_ms)
 GLOBAL_LIST_EMPTY(atmos_tprof_counts)
 
 #define ATMOS_TPROF_VARS var/__tprof_mark = 0; var/__tprof_inner = 0
+/// Для проков, которым нужен только внешний секундомер: полный ATMOS_TPROF_VARS
+/// оставил бы в них неиспользованный __tprof_inner и предупреждение сборки.
+#define ATMOS_TPROF_VARS_OUTER var/__tprof_mark = 0
 #define ATMOS_TPROF_MARK if(GLOB.atmos_tprof_active) { __tprof_mark = TICK_USAGE_REAL }
 #define ATMOS_TPROF_ADD(slot) if(GLOB.atmos_tprof_active) { GLOB.atmos_tprof_ms[slot] += TICK_DELTA_TO_MS(TICK_USAGE_REAL - __tprof_mark) }
 #define ATMOS_TPROF_MARK_INNER if(GLOB.atmos_tprof_active) { __tprof_inner = TICK_USAGE_REAL }
 #define ATMOS_TPROF_ADD_INNER(slot) if(GLOB.atmos_tprof_active) { GLOB.atmos_tprof_ms[slot] += TICK_DELTA_TO_MS(TICK_USAGE_REAL - __tprof_inner) }
+#define ATMOS_TPROF_DEEP_MARK if(GLOB.atmos_tprof_deep) { __tprof_inner = TICK_USAGE_REAL }
+#define ATMOS_TPROF_DEEP_ADD(slot) if(GLOB.atmos_tprof_deep) { GLOB.atmos_tprof_ms[slot] += TICK_DELTA_TO_MS(TICK_USAGE_REAL - __tprof_inner) }
+#define ATMOS_TPROF_DEEP_COUNT(slot) if(GLOB.atmos_tprof_deep) { GLOB.atmos_tprof_counts[slot] += 1 }
 #define ATMOS_TPROF_COUNT(slot) if(GLOB.atmos_tprof_active) { GLOB.atmos_tprof_counts[slot] += 1 }
 /// For sites whose only statement would be a count: an empty macro must not
 /// leave a bodyless `if` behind in production builds.
 #define ATMOS_TPROF_COUNT_IF(condition, slot) if(GLOB.atmos_tprof_active && (condition)) { GLOB.atmos_tprof_counts[slot] += 1 }
+/// Слоты, чьё время уже входит в "neighbors". В parts_ms их складывать нельзя -
+/// иначе те же микросекунды учитываются дважды, и атрибуция, ради которой deep
+/// и заведён, ломается именно на deep-прогоне. Держать синхронно с NESTED_SLOTS
+/// в tools/atmos_bench/analyze.py.
+///
+/// "space" сюда НЕ входит: его секундомер взводится уже после ATMOS_TPROF_ADD
+/// ("neighbors"), на том же внешнем __tprof_mark, то есть это самостоятельный
+/// отрезок, а не вложенный. В списке он занижал parts_ms на всю стоимость
+/// космической ветки - ровно там, где разгермы её и раздувают.
+#define ATMOS_TPROF_NESTED_SLOTS list("nb_compare", "nb_share", "nb_archive", "nb_sky_compare")
 /// Wake-source tally: every mid-round add_to_active call site names itself, the
 /// harvest lands in the per-cycle `hb` record ("wake") and resets. Unlike the
 /// armed tprof counters this runs every cycle - mass-wake events are single
@@ -859,15 +930,45 @@ GLOBAL_LIST_EMPTY(atmos_tprof_counts)
 		return
 	SSair.headless_wake_tally[reason] += 1
 #define ATMOS_BENCH_WAKE(target, reason) if(SSair) { atmos_bench_tally_wake(target, reason) }
+/// Гистограмма парных шеров по КРАТНОСТИ порога пробуждения, а не по абсолютным
+/// молям. Вопрос, ради которого она заведена, звучит как "во сколько раз надо
+/// поднять порог, чтобы подавить половину пробуждений", и отвечает на него именно
+/// отношение: сам порог плавает вместе с наполнением тайла (max от константы и
+/// доли содержимого), поэтому абсолютная гистограмма ответа не даёт. Полоса
+/// "wake_x0" - шеры, порог НЕ прошедшие: их доля говорит, сколько пар уже сегодня
+/// двигают меньше значимого, то есть чего стоит ждать от подъёма порога вообще.
+/proc/atmos_tprof_tally_wake_ratio(share, threshold)
+	if(threshold <= 0)
+		GLOB.atmos_tprof_counts["wake_nothreshold"] += 1
+		return
+	var/ratio = share / threshold
+	if(ratio <= 1)
+		GLOB.atmos_tprof_counts["wake_x0"] += 1
+	else if(ratio < 2)
+		GLOB.atmos_tprof_counts["wake_x1"] += 1
+	else if(ratio < 3)
+		GLOB.atmos_tprof_counts["wake_x2"] += 1
+	else if(ratio < 5)
+		GLOB.atmos_tprof_counts["wake_x3"] += 1
+	else if(ratio < 10)
+		GLOB.atmos_tprof_counts["wake_x5"] += 1
+	else
+		GLOB.atmos_tprof_counts["wake_x10"] += 1
+#define ATMOS_TPROF_WAKE_RATIO(share, threshold) if(GLOB.atmos_tprof_active) { atmos_tprof_tally_wake_ratio(share, threshold) }
 #else
 #define ATMOS_TPROF_VARS
+#define ATMOS_TPROF_VARS_OUTER
 #define ATMOS_TPROF_MARK
 #define ATMOS_TPROF_ADD(slot)
 #define ATMOS_TPROF_MARK_INNER
 #define ATMOS_TPROF_ADD_INNER(slot)
+#define ATMOS_TPROF_DEEP_MARK
+#define ATMOS_TPROF_DEEP_ADD(slot)
+#define ATMOS_TPROF_DEEP_COUNT(slot)
 #define ATMOS_TPROF_COUNT(slot)
 #define ATMOS_TPROF_COUNT_IF(condition, slot)
 #define ATMOS_BENCH_WAKE(target, reason)
+#define ATMOS_TPROF_WAKE_RATIO(share, threshold)
 #endif
 
 /// Давление выхода, выше которого объёмный насос перестаёт качать. Выше ворот

@@ -14,22 +14,30 @@
 	var/list/add_mutations = list()
 	var/list/remove_mutations = list()
 
-	var/used = 0
+	var/used = FALSE
+	var/sec_level_needed = null
 
 /obj/item/dnainjector/Initialize(mapload)
 	. = ..()
 	register_item_context()
 
+/obj/item/dnainjector/examine(mob/user)
+	. = ..()
+	if(sec_level_needed)
+		. += span_warning("Уровень тревоги для активации: <b>[SECURITY_LEVEL_COLORED_UPPERTEXT(sec_level_needed)]</b>")
+
 /obj/item/dnainjector/add_item_context(obj/item/source, list/context, mob/living/target, mob/living/user)
 	. = ..()
 	if(isliving(target) && target.has_dna() && !used)
-		LAZYSET(context[SCREENTIP_CONTEXT_LMB], INTENT_ANY, "Inject")
+		LAZYSET(context[SCREENTIP_CONTEXT_LMB], INTENT_ANY, "Ввести")
 		return CONTEXTUAL_SCREENTIP_SET
 
 /obj/item/dnainjector/attack_paw(mob/user)
 	return attack_hand(user)
 
 /obj/item/dnainjector/proc/inject(mob/living/carbon/M, mob/user)
+	if(!(obj_flags & EMAGGED) && sec_level_needed && GLOB.security_level < sec_level_needed)
+		return FALSE
 	if(M.has_dna() && !HAS_TRAIT_NOT_FROM(M, TRAIT_RADIMMUNE,BLOODSUCKER_TRAIT) && !HAS_TRAIT(M, TRAIT_NOCLONE) && !HAS_TRAIT(M, TRAIT_ROBOTIC_ORGANISM)) // BLUEMOON ADD - инъекторы не работают на синтетиков
 		M.radiation += rand(20/(damage_coeff  ** 2),50/(damage_coeff  ** 2))
 		var/log_msg = "[key_name(user)] injected [key_name(M)] with the [name]"
@@ -48,10 +56,11 @@
 				M.real_name = fields["name"]
 				M.dna.unique_enzymes = fields["UE"]
 				M.name = M.real_name
-				M.dna.blood_type = fields["blood_type"]
+				M.dna.set_blood_type(fields["blood_type"])
 			if(fields["UI"])	//UI+UE
 				M.dna.uni_identity = merge_text(M.dna.uni_identity, fields["UI"])
-				M.updateappearance(mutations_overlay_update=1)
+				hair_paint_copy_features(fields, M.dna.features)
+				M.updateappearance(mutations_overlay_update=1, restore_hair_paint = TRUE)
 		log_attack("[log_msg] [loc_name(user)]")
 		return TRUE
 	return FALSE
@@ -62,6 +71,9 @@
 		return
 	if(used)
 		to_chat(user, "<span class='warning'>This injector is used up!</span>")
+		return
+	if(!(obj_flags & EMAGGED) && sec_level_needed && GLOB.security_level < sec_level_needed)
+		to_chat(user, span_warning("<b>ОШИБКА:</b> Уровень тревоги для активации: <b>[SECURITY_LEVEL_COLORED_UPPERTEXT(sec_level_needed)]</b>"))
 		return
 	if(ishuman(target))
 		var/mob/living/carbon/human/humantarget = target
@@ -84,12 +96,22 @@
 	if(!inject(target, user))	//Now we actually do the heavy lifting.
 		to_chat(user, "<span class='notice'>It appears that [target] does not have compatible DNA.</span>")
 
-	used = 1
+	used = TRUE
 	icon_state = "dnainjector0"
 	desc += " This one is used up."
 
-/obj/item/dnainjector/attack_self()
-	inject(usr, usr)
+/obj/item/dnainjector/attack_self(mob/user)
+	attack(user, user)
+
+/obj/item/dnainjector/emag_act()
+	. = ..()
+	if(!sec_level_needed || (obj_flags & EMAGGED))
+		return
+	obj_flags |= EMAGGED
+	sec_level_needed = null
+	log_admin("[key_name(usr)] emagged [src] at [AREACOORD(src)]")
+	to_chat(usr, span_warning("Вы снимаете ограничение на использование по коду тревоги."))
+	return TRUE
 
 /obj/item/dnainjector/antihulk
 	name = "\improper DNA injector (Anti-Hulk)"
@@ -506,13 +528,22 @@
 				M.real_name = fields["name"]
 				M.dna.unique_enzymes = fields["UE"]
 				M.name = M.real_name
-				M.dna.blood_type = fields["blood_type"]
+				M.dna.set_blood_type(fields["blood_type"])
 				M.dna.temporary_mutations[UE_CHANGED] = endtime
 			if(fields["UI"])	//UI+UE
+				var/list/snapshot = M.dna.previous["hair_paint_snapshot"]
 				if(!M.dna.previous["UI"])
 					M.dna.previous["UI"] = M.dna.uni_identity
+					snapshot = list()
+					hair_paint_copy_features(M.dna.features, snapshot)
+					M.dna.previous["hair_paint_snapshot"] = snapshot
+				if(snapshot && fields["hair_paint"] && ishuman(M) && !("grad_style" in snapshot))
+					var/mob/living/carbon/human/human = M
+					snapshot["grad_style"] = human.grad_style
+					snapshot["grad_color"] = human.grad_color
 				M.dna.uni_identity = merge_text(M.dna.uni_identity, fields["UI"])
-				M.updateappearance(mutations_overlay_update=1)
+				hair_paint_copy_features(fields, M.dna.features)
+				M.updateappearance(mutations_overlay_update=1, restore_hair_paint = TRUE)
 				M.dna.temporary_mutations[UI_CHANGED] = endtime
 		log_attack("[log_msg] [loc_name(user)]")
 		return TRUE
@@ -540,7 +571,7 @@
 /obj/item/dnainjector/activator/add_item_context(obj/item/source, list/context, atom/target, mob/living/user)
 	. = ..()
 	if(istype(target, /obj/machinery/computer/scan_consolenew) && used)
-		LAZYSET(context[SCREENTIP_CONTEXT_LMB], INTENT_ANY, "Recycle")
+		LAZYSET(context[SCREENTIP_CONTEXT_LMB], INTENT_ANY, "Переработать")
 		return CONTEXTUAL_SCREENTIP_SET
 
 /obj/item/dnainjector/activator/inject(mob/living/carbon/M, mob/user)

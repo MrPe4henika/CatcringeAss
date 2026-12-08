@@ -28,6 +28,18 @@
 			return area_turf
 	return null
 
+// Проходимый станционный турф с плиткой, под которой клоун может скрыться.
+/datum/unit_test/proc/find_tiled_station_turf()
+	for(var/area_name in GLOB.teleportlocs)
+		var/area/candidate_area = GLOB.teleportlocs[area_name]
+		if(istype(candidate_area, /area/space))
+			continue
+		for(var/turf/open/area_turf in get_area_turfs(candidate_area.type))
+			if(!(area_turf.turf_flags & TURF_INTACT) || !is_station_level(area_turf.z) || area_turf.is_blocked_turf())
+				continue
+			return area_turf
+	return null
+
 ///Гусь мирный, пока цел; случайная ярость поднимает штатную машину обид
 /datum/unit_test/ai_goose_random_rage/Run()
 	var/mob/living/simple_animal/hostile/retaliate/goose/loose = allocate(/mob/living/simple_animal/hostile/retaliate/goose, run_loc_floor_bottom_left)
@@ -244,7 +256,7 @@
 	//прикрытый пол и обесточенный кабель неинтересны
 	var/turf/open/floor/floor = run_loc_floor_bottom_left
 	TEST_ASSERT(istype(floor), "Sanity: the test room floor must be a real floor")
-	floor.intact = FALSE
+	floor.turf_flags &= ~TURF_INTACT
 	var/obj/structure/cable/dead_wire = allocate(/obj/structure/cable, floor)
 	TEST_ASSERT(!vermin.try_chew_cables(FALSE), "An unpowered cable must not be chewed")
 	TEST_ASSERT(!QDELETED(dead_wire), "An unpowered cable must survive the gnawing")
@@ -804,7 +816,7 @@
 	//и легаси-конверсия move_to_delay = 0 (шаг каждый мировой тик)
 	var/datum/ai_behavior/hostile_melee_attack/claws = GET_AI_BEHAVIOR(/datum/ai_behavior/hostile_melee_attack)
 	TEST_ASSERT_EQUAL(claws.get_cooldown(controller), SSnpcpool.wait, "The statue must keep the exact legacy melee cadence")
-	TEST_ASSERT_EQUAL(controller.movement_delay, AI_LEGACY_MOVE_DELAY_DS(0), "The statue must keep its legacy top movement speed")
+	TEST_ASSERT_EQUAL(controller.movement_delay, AI_LEGACY_MOVE_DELAY_DS(0) * GLOB.ai_move_delay_scale, "The statue must keep its legacy top movement speed")
 
 	//клиент-гейт CanAttack через делегацию: манекен без ckey - не цель
 	TEST_ASSERT(!strategy.can_attack(angel, prey), "A clientless mob must not be a statue target")
@@ -906,13 +918,15 @@
 ///контроллер преследует её сквозь стены, замирает на явлении (легаси-гейт
 ///Goto -> can_ai_controller_move) и не может подменить жертву планировщиком.
 /datum/unit_test/ai_floor_cluwne_stalks_scenario_victim/Run()
-	var/turf/victim_turf = find_walkable_station_turf()
-	TEST_ASSERT_NOTNULL(victim_turf, "Sanity: the scenario checks need a walkable station turf")
+	var/turf/victim_turf = find_tiled_station_turf()
+	TEST_ASSERT_NOTNULL(victim_turf, "Сценарию нужна проходимая клетка станции с плиткой.")
 	var/mob/living/carbon/human/victim = allocate(/mob/living/carbon/human, victim_turf)
 	var/mob/living/carbon/human/bystander = allocate(/mob/living/carbon/human, victim_turf)
 
 	//Acquire_Victim выбирает жертву из player_list и требует станционный z
-	var/turf/spawn_turf = get_step(victim_turf, EAST) || victim_turf
+	var/turf/spawn_turf = get_step(victim_turf, EAST)
+	if(!spawn_turf || !(spawn_turf.turf_flags & TURF_INTACT))
+		spawn_turf = victim_turf
 	GLOB.player_list += victim
 	var/mob/living/simple_animal/hostile/floor_cluwne/creep = allocate(/mob/living/simple_animal/hostile/floor_cluwne, spawn_turf)
 	GLOB.player_list -= victim
@@ -986,109 +1000,6 @@
 		for(var/obj/effect/decal/cleanable/mess in nearby)
 			qdel(mess)
 
-// ===== AI-сварнеры: фуражирский цикл + легаси-паузы через мост =====
-
-///Ресурсный сварнер: поиск еды, поедание делегацией (Integrate + обучение
-///typecache), приоритеты починки/репликации и гейт "живая угроза важнее
-///хозяйства"; легаси-паузы StartAction/EndAction ходят через toggle_ai-мост.
-/datum/unit_test/ai_swarmer_forage_cycle/Run()
-	var/mob/living/simple_animal/hostile/swarmer/ai/resource/forager = allocate(/mob/living/simple_animal/hostile/swarmer/ai/resource, run_loc_floor_bottom_left)
-	var/datum/ai_controller/hostile_adapter/swarmer/resource/controller = forager.ai_controller
-	TEST_ASSERT(istype(controller), "A resource swarmer must migrate onto the swarmer resource profile")
-	TEST_ASSERT(controller.cross_dangerous_turfs, "Swarmers must treat lava as passable: their legacy Move override lays catwalks")
-
-	//еда: гаечный ключ (железо в custom_materials) в двух тайлах
-	var/turf/food_turf = locate(run_loc_floor_bottom_left.x + 2, run_loc_floor_bottom_left.y, run_loc_floor_bottom_left.z)
-	var/obj/item/wrench/food = allocate(/obj/item/wrench, food_turf)
-
-	var/datum/ai_planning_subtree/swarmer_forage/forage = GLOB.ai_subtrees[/datum/ai_planning_subtree/swarmer_forage]
-	forage.SelectBehaviors(controller, 0.5)
-	TEST_ASSERT(GET_AI_BEHAVIOR(/datum/ai_behavior/swarmer_find_food) in controller.current_behaviors, "An idle resource swarmer must plan a food search")
-
-	var/datum/ai_behavior/swarmer_find_food/finder = GET_AI_BEHAVIOR(/datum/ai_behavior/swarmer_find_food)
-	var/verdict = finder.perform(0.5, controller, BB_AI_CURRENT_TARGET)
-	TEST_ASSERT(verdict & AI_BEHAVIOR_SUCCEEDED, "The food search must find an edible object")
-	TEST_ASSERT(isobj(controller.blackboard[BB_AI_CURRENT_TARGET]), "The found food must become the controller target")
-	controller.CancelActions()
-
-	//вплотную милишный делегат съедает предмет легаси-цепочкой Integrate
-	controller.set_blackboard_key(BB_AI_CURRENT_TARGET, food)
-	TEST_ASSERT_EQUAL(forager.target, food, "The food target must mirror into the legacy pawn target")
-	forager.forceMove(get_step(food_turf, WEST))
-	var/resources_before = forager.resources
-	var/datum/ai_behavior/hostile_melee_attack/jaws = GET_AI_BEHAVIOR(/datum/ai_behavior/hostile_melee_attack)
-	jaws.perform(0.5, controller, BB_AI_CURRENT_TARGET)
-	TEST_ASSERT(QDELETED(food), "An adjacent bite must integrate the wrench")
-	TEST_ASSERT(forager.resources > resources_before, "Integration must convert the item into resources")
-	TEST_ASSERT(forager.sharedWanted[/obj/item/wrench], "A successful meal must teach the shared wanted typecache")
-
-	//приоритет самопочинки над едой
-	controller.CancelActions()
-	forager.health = forager.maxHealth * 0.2
-	forage.SelectBehaviors(controller, 0.5)
-	TEST_ASSERT(GET_AI_BEHAVIOR(/datum/ai_behavior/swarmer_scenario_action/self_repair) in controller.current_behaviors, "A wounded swarmer must plan self-repair first")
-	controller.CancelActions()
-	forager.health = forager.maxHealth
-
-	//репликация при 50+ ресурсах под капом роя
-	forager.resources = 50
-	forage.SelectBehaviors(controller, 0.5)
-	TEST_ASSERT(GET_AI_BEHAVIOR(/datum/ai_behavior/swarmer_scenario_action/replicate) in controller.current_behaviors, "A rich swarmer under the swarm cap must plan replication")
-	controller.CancelActions()
-
-	//живая угроза глушит всё хозяйство
-	var/mob/living/carbon/human/threat = allocate(/mob/living/carbon/human, get_step(run_loc_floor_bottom_left, NORTH))
-	controller.set_blackboard_key(BB_AI_CURRENT_TARGET, threat)
-	TEST_ASSERT_NULL(forage.SelectBehaviors(controller, 0.5), "A living threat must silence the forage cycle")
-	TEST_ASSERT(!(GET_AI_BEHAVIOR(/datum/ai_behavior/swarmer_scenario_action/replicate) in controller.current_behaviors), "No replication may be planned while a living threat is targeted")
-	controller.clear_blackboard_key(BB_AI_CURRENT_TARGET)
-	forager.resources = 0
-
-	//мост легаси-пауз: StartAction гасит контроллер, EndAction возвращает
-	forager.StartAction(50)
-	TEST_ASSERT(HAS_TRAIT(forager, TRAIT_AI_PAUSED), "StartAction must pause the controller through the legacy toggle bridge")
-	TEST_ASSERT(!controller.able_to_run, "A paused swarmer controller must be unable to run")
-	forager.EndAction()
-	TEST_ASSERT(!HAS_TRAIT(forager, TRAIT_AI_PAUSED), "EndAction must lift the legacy pause")
-	TEST_ASSERT(controller.able_to_run, "A resumed swarmer controller must be able to run")
-	TEST_ASSERT(!forager.stop_automated_movement, "EndAction must clear the scenario move lock")
-
-///Боевые сварнеры: профили по легаси-флагам, электрошок/диспёрс делегацией,
-///лавовый шаг стелет катвок легаси-Move (профиль обязан пускать в лаву).
-/datum/unit_test/ai_swarmer_combat_subtypes/Run()
-	var/mob/living/simple_animal/hostile/swarmer/ai/generic = allocate(/mob/living/simple_animal/hostile/swarmer/ai, get_step(run_loc_floor_bottom_left, WEST))
-	TEST_ASSERT_EQUAL(generic.ai_controller?.type, /datum/ai_controller/hostile_adapter/swarmer, "The abstract AI swarmer must use the base swarmer profile")
-
-	var/mob/living/simple_animal/hostile/swarmer/ai/ranged_combat/gunner = allocate(/mob/living/simple_animal/hostile/swarmer/ai/ranged_combat, run_loc_floor_bottom_left)
-	var/datum/ai_controller/hostile_adapter/swarmer/skirmisher/gunner_controller = gunner.ai_controller
-	TEST_ASSERT(istype(gunner_controller), "A ranged swarmer must use the swarmer skirmisher profile")
-	TEST_ASSERT_EQUAL(gunner_controller.blackboard[BB_AI_MIN_DISTANCE], 3, "The legacy retreat_distance must set the kite band floor")
-	TEST_ASSERT_EQUAL(gunner_controller.blackboard[BB_AI_MAX_DISTANCE], 5, "The legacy minimum_distance must set the kite band ceiling")
-
-	var/mob/living/simple_animal/hostile/swarmer/ai/melee_combat/brawler = allocate(/mob/living/simple_animal/hostile/swarmer/ai/melee_combat, get_step(run_loc_floor_bottom_left, NORTH))
-	var/datum/ai_controller/hostile_adapter/swarmer/brawler/brawler_controller = brawler.ai_controller
-	TEST_ASSERT(istype(brawler_controller), "A melee swarmer must use the swarmer brawler profile")
-
-	//электрошок либо телепорт-диспёрс: обе ветки легаси AttackingTarget валидны
-	var/mob/living/carbon/human/prey = allocate(/mob/living/carbon/human, get_step(get_turf(brawler), EAST))
-	brawler_controller.set_blackboard_key(BB_AI_CURRENT_TARGET, prey)
-	var/datum/ai_behavior/hostile_melee_attack/shock = GET_AI_BEHAVIOR(/datum/ai_behavior/hostile_melee_attack)
-	shock.perform(0.5, brawler_controller, BB_AI_CURRENT_TARGET)
-	TEST_ASSERT(prey.getStaminaLoss() > 0 || brawler.stop_automated_movement, "The legacy melee must shock the prey or begin its teleport dispersal")
-
-	//лавовый шаг: легаси-Move стелет катвок вместо самоубийственного шага
-	var/turf/lava_turf = get_step(run_loc_floor_bottom_left, EAST)
-	var/saved_turf_type = lava_turf.type
-	lava_turf.ChangeTurf(/turf/open/lava)
-	lava_turf = get_step(run_loc_floor_bottom_left, EAST)
-	TEST_ASSERT(gunner_controller.can_enter_dangerous_turf(lava_turf), "A swarmer controller must treat lava as traversable")
-	step(gunner, EAST)
-	var/obj/structure/lattice/catwalk/swarmer_catwalk/catwalk = locate() in lava_turf
-	TEST_ASSERT_NOTNULL(catwalk, "Stepping into unsafe lava must lay a swarmer catwalk through the legacy Move override")
-	TEST_ASSERT_EQUAL(get_turf(gunner), run_loc_floor_bottom_left, "The catwalk-laying step must not enter the lava tile")
-	qdel(catwalk)
-	lava_turf.ChangeTurf(saved_turf_type)
-	gunner.EndAction() //снять сценарную паузу катвока до конца теста
 ///Гигантский паук: профиль с перебежками; сабтри гейтится боем и занятостью,
 ///перебежка ограничена легаси-таймером и переносит мирный якорь
 /datum/unit_test/ai_giant_spider_idle_skitter/Run()
@@ -1759,4 +1670,16 @@
 	TEST_ASSERT(!pilot.ranged, "The ejected pilot must fall back to melee stats")
 	mech_loop = ride.move_packet ? ride.move_packet.existing_loops[SSai_movement] : null
 	TEST_ASSERT_NULL(mech_loop, "Ejecting must stop the mech's movement loops")
+
+	//задержка залезания: после эвакуации пилот не садится в новый мех мгновенно
+	var/turf/ride_turf = get_step(mech_turf, SOUTH)
+	var/obj/vehicle/sealed/mecha/combat/gygax/second_ride = allocate(/obj/vehicle/sealed/mecha/combat/gygax, ride_turf)
+	pilot.forceMove(get_step(ride_turf, WEST))
+	pilot.next_mecha_entry_time = world.time + 6 SECONDS
+	TEST_ASSERT(pilot.try_enter_mecha(second_ride), "A fresh theft attempt must be accepted")
+	TEST_ASSERT_NULL(pilot.mecha, "The pilot must not board instantly during the entry delay")
+	TEST_ASSERT_EQUAL(pilot.pending_entry_mecha, second_ride, "The boarding attempt must mark the pending mech")
+	pilot.next_mecha_entry_time = 0
+	TEST_ASSERT(pilot.try_enter_mecha(second_ride), "After the delay the theft attempt must complete")
+	TEST_ASSERT_EQUAL(pilot.mecha, second_ride, "After the delay the pilot boards the mech")
 	controller.CancelActions()

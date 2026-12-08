@@ -22,13 +22,40 @@
 			mannequin.equip_to_slot_if_possible(I, ITEM_SLOT_HANDS, TRUE, TRUE, TRUE, TRUE)
 
 
+	// Прод-раунд 10151: на второй стороне Insert() падал "bad icon operation", и рантайм
+	// обрывал прок ДО unset_busy_human_dummy - манекен голоформа оставался занятым, и
+	// каждый следующий выбор облика ждал его вечно. Точный триггер отказа воспроизвести
+	// не удалось (разные размеры сторон, разное число кадров, иконки из разных файлов
+	// Insert принимает - проверено юнит-тестом), поэтому защита двойная: каждая сторона
+	// снимается и вставляется под try/catch, а стороны предварительно добиваются до
+	// общего размера. Провал одной стороны стоит одной стороны, а не всего облика.
+	var/list/captures = list()
+	var/capture_width = world.icon_size
+	var/capture_height = world.icon_size
+	for(var/direction in GLOB.cardinals)
+		mannequin.setDir(direction)
+		CHECK_TICK
+		var/icon/capture
+		try
+			capture = getFlatIcon(mannequin)
+		catch(var/exception/capture_error)
+			stack_trace("custom holoform: съёмка стороны [direction] не удалась: [capture_error]")
+		CHECK_TICK
+		if(!capture)
+			continue
+		captures["[direction]"] = capture
+		capture_width = max(capture_width, capture.Width())
+		capture_height = max(capture_height, capture.Height())
+
 	var/icon/combined = new
-	for(var/d in GLOB.cardinals)
-		mannequin.setDir(d)
-		CHECK_TICK
-		var/icon/capture = getFlatIcon(mannequin)
-		CHECK_TICK
-		combined.Insert(capture, dir = d)
+	for(var/direction_key in captures)
+		var/icon/capture = captures[direction_key]
+		try
+			if(capture.Width() != capture_width || capture.Height() != capture_height)
+				capture.Crop(1, 1, capture_width, capture_height)
+			combined.Insert(capture, dir = text2num(direction_key))
+		catch(var/exception/insert_error)
+			stack_trace("custom holoform: вставка стороны [direction_key] не удалась: [insert_error]")
 		CHECK_TICK
 
 	unset_busy_human_dummy(DUMMY_HUMAN_SLOT_HOLOFORM)
@@ -51,15 +78,13 @@
 	var/datum/preferences/target_prefs = C.prefs
 	if(target_prefs.path)
 		var/list/characters = list()
-		var/savefile/S = new /savefile(target_prefs.path)
-		if(S)
-			var/name
-			var/max_save_slots = C.prefs.max_save_slots
-			for(var/i=1, i<=max_save_slots, i++)
-				S.cd = "/character[i]"
-				S["real_name"] >> name
+		// Имена слотов из кэша префов: свой savefile, открытый на время input(), держал бы файл игрока.
+		var/list/slot_names = target_prefs.get_slot_names()
+		if(slot_names)
+			for(var/slot in 1 to length(slot_names))
+				var/name = slot_names[slot]
 				if(name)
-					characters[name] = i
+					characters[name] = slot
 			var/chosen_name = input(C, "Which character do you wish to use as your appearance.") as anything in characters
 			if(chosen_name)
 				if(C.prefs.last_custom_holoform > world.time - CUSTOM_HOLOFORM_DELAY)

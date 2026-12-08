@@ -25,6 +25,12 @@ SUBSYSTEM_DEF(vote)
 	var/list/saved = list()
 	var/list/generated_actions = list()
 	var/roundtype_prime_runoff_ballot = FALSE
+	var/roundtype_hard_team_runoff_ballot = FALSE
+	// Флаг для второго тура Хард/Тим-База: переживает reset() внутри initiate_vote().
+	var/roundtype_hard_team_runoff_pending = FALSE
+	// BLUEMOON MAP VOTE RUNOFF ADD
+	var/map_runoff_active = FALSE
+	var/map_runoff_initiated = FALSE
 
 	var/setting_up_custom = FALSE
 	var/custom_question = ""
@@ -61,6 +67,7 @@ SUBSYSTEM_DEF(vote)
 		list(232, 255, 95)
 	)
 	// BLUEMOON ADD END
+	var/ballot_id = 0
 
 /datum/controller/subsystem/vote/fire()	//called by master_controller
 	if(mode)
@@ -68,7 +75,7 @@ SUBSYSTEM_DEF(vote)
 		// Prime-time Extended → Dynamic (Light) runoff must not hit this branch: while timeLeft is in the
 		// penalty window, result() would run every SS tick, often with no winner, then reset() wipes the
 		// runoff and players get a fresh Dynamic (Random) vs Extended vote (looks like recursion).
-		if(mode == "roundtype" && !roundtype_prime_runoff_ballot && SSticker.timeLeft - ROUNDTYPE_VOTE_END_PENALTY <= 0)
+		if(mode == "roundtype" && !roundtype_prime_runoff_ballot && !roundtype_hard_team_runoff_ballot && SSticker.timeLeft - ROUNDTYPE_VOTE_END_PENALTY <= 0)
 			result()
 			if(!mode)
 				reset()
@@ -94,6 +101,9 @@ SUBSYSTEM_DEF(vote)
 	_clear_custom_setup()
 	remove_action_buttons()
 	roundtype_prime_runoff_ballot = FALSE
+	roundtype_hard_team_runoff_ballot = FALSE
+	map_runoff_active = FALSE
+	map_runoff_initiated = FALSE
 
 /datum/controller/subsystem/vote/proc/_clear_custom_setup()
 	setting_up_custom = FALSE
@@ -111,10 +121,6 @@ SUBSYSTEM_DEF(vote)
 	var/heavy_roundtype_votes = 0
 	var/group_roundtype_choices = should_group_roundtype_choices()
 //BLUEMOON ADD END
-	if((mode == "gamemode" || mode == "roundtype") && CONFIG_GET(flag/must_be_readied_to_vote_gamemode))
-		for(var/mob/dead/new_player/P in GLOB.player_list)
-			if(P.ready != PLAYER_READY_TO_PLAY && voted[P.ckey])
-				choices[choices[voted[P.ckey]]]--
 	for(var/option in choices)
 		var/votes = get_effective_votes(option)
 		total_votes += votes
@@ -150,9 +156,11 @@ SUBSYSTEM_DEF(vote)
 	if(!CONFIG_GET(flag/default_no_vote) && choices.len)
 		var/list/non_voters = GLOB.directory.Copy()
 		non_voters -= voted
+		var/require_ready = mode == "gamemode" && CONFIG_GET(flag/must_be_readied_to_vote_gamemode)
 		for (var/non_voter_ckey in non_voters)
 			var/client/C = non_voters[non_voter_ckey]
-			if (!C || C.is_afk())
+			var/mob/dead/new_player/lobby_player = C?.mob
+			if (!C || C.is_afk() || (require_ready && istype(lobby_player) && lobby_player.ready != PLAYER_READY_TO_PLAY))
 				non_voters -= non_voter_ckey
 		if(non_voters.len > 0)
 			if(mode == "restart")
@@ -185,13 +193,13 @@ SUBSYSTEM_DEF(vote)
 	var/votes = choices[option]
 	if(mode == "roundtype" && option == ROUNDTYPE_DYNAMIC_LIGHT)
 		votes *= CONFIG_GET(number/dynamic_light_vote_multiplier)
+	if(mode == "map")
+		var/datum/map_config/MC = config.maplist[option]
+		if(MC && MC.voteweight > 0)
+			votes *= MC.voteweight
 	return votes
 
 /datum/controller/subsystem/vote/proc/calculate_condorcet_votes(var/blackbox_text)
-	if((mode == "gamemode" || mode == "dynamic" || mode == "roundtype") && CONFIG_GET(flag/must_be_readied_to_vote_gamemode))
-		for(var/mob/dead/new_player/P in GLOB.player_list)
-			if(P.ready != PLAYER_READY_TO_PLAY && voted[P.ckey])
-				voted -= P.ckey
 	var/list/d[][] = new/list(choices.len,choices.len) // the basic vote matrix, how many times a beats b
 	for(var/ckey in voted)
 		var/list/this_vote = voted[ckey]
@@ -238,10 +246,6 @@ SUBSYSTEM_DEF(vote)
 	for(var/choice in choices)
 		scores_by_choice += "[choice]"
 		scores_by_choice["[choice]"] = list()
-	if((mode == "gamemode" || mode == "dynamic" || mode == "roundtype") && CONFIG_GET(flag/must_be_readied_to_vote_gamemode))
-		for(var/mob/dead/new_player/P in GLOB.player_list)
-			if(P.ready != PLAYER_READY_TO_PLAY && voted[P.ckey])
-				voted -= P.ckey
 	for(var/ckey in voted)
 		var/list/this_vote = voted[ckey]
 		var/list/pretty_vote = list()
@@ -295,30 +299,44 @@ SUBSYSTEM_DEF(vote)
 			scores[score_name] = (scores[score_name]-min_score)/(max_score-min_score)
 		SSblackbox.record_feedback("nested tally","voting",scores[score_name],list(blackbox_text,"Total scores",score_name))
 
-/datum/controller/subsystem/vote/proc/get_runoff_results(var/blackbox_text)
-	var/already_lost_runoff = list()
-	var/list/cur_choices = choices.Copy()
-	for(var/ckey in voted)
-		choices["[choices[voted[ckey][1]]]"]++ // jesus christ how horrifying
-	for(var/_this_var_unused_ignore_it in 1 to choices.len) // if it takes more than this something REALLY wrong happened
+/datum/controller/subsystem/vote/proc/get_runoff_results()
+	var/list/eliminated = list()
+	var/list/totals = choices.Copy()
+	for(var/runoff_round in 1 to choices.len)
+		for(var/option in totals)
+			totals[option] = 0
+		var/active_ballots = 0
 		for(var/ckey in voted)
-			cur_choices["[cur_choices[voted[ckey][1]]]]"]++ // jesus christ how horrifying
-		var/least_vote = 100000
-		var/least_voted = 1
-		for(var/i in 1 to cur_choices.len)
-			var/option = cur_choices[i]
-			if(cur_choices["[option]"] > voted.len/2)
-				return list("[option]")
-			else if(cur_choices["[option]"] < least_vote && !("[option]" in already_lost_runoff))
-				least_vote = cur_choices["[option]"]
-				least_voted = i
-		already_lost_runoff += cur_choices[least_voted]
-		for(var/ckey in voted)
-			voted[ckey] -= least_voted
-		for(var/i in 1 to cur_choices.len)
-			cur_choices["[cur_choices[i]]"] = 0
+			for(var/rank in voted[ckey])
+				if(rank in eliminated)
+					continue
+				totals[choices[rank]]++
+				active_ballots++
+				break
+		if(!active_ballots)
+			break
+		if(runoff_round == 1)
+			for(var/option in choices)
+				choices[option] = totals[option]
+		var/least_votes = INFINITY
+		var/least_rank
+		for(var/rank in 1 to choices.len)
+			if(rank in eliminated)
+				continue
+			var/option = choices[rank]
+			if(totals[option] > active_ballots / 2)
+				return list(option)
+			if(totals[option] < least_votes)
+				least_votes = totals[option]
+				least_rank = rank
+		eliminated += least_rank
+	return list()
 
 /datum/controller/subsystem/vote/proc/announce_result()
+	if((mode == "gamemode" || mode == "dynamic" || mode == "roundtype") && CONFIG_GET(flag/must_be_readied_to_vote_gamemode))
+		for(var/mob/dead/new_player/player in GLOB.player_list)
+			if(player.ckey && player.ready != PLAYER_READY_TO_PLAY)
+				remove_vote(player.ckey)
 	var/vote_title_text
 	var/text
 	if(question)
@@ -361,11 +379,11 @@ SUBSYSTEM_DEF(vote)
 			if(display_votes & SHOW_RESULTS)
 				var/list/bar_color = vote_bar_colors[((i - 1) % vote_bar_colors.len) + 1]
 				var/hex_color = rgb(bar_color[1], bar_color[2], bar_color[3])
-				var/votes_amount = choices[choices[i]]
+				var/votes_amount = get_effective_votes(choices[i])
 				var/percent = total_votes > 0 ? round((votes_amount / total_votes) * 100, 1) : 0
-				text += "<span class='vote-dot' style='background: [hex_color]; box-shadow: 0 0 6px 1px rgba([bar_color[1]], [bar_color[2]], [bar_color[3]], 0.8);'></span>"
+				text += "<span class='vote-dot' style='background: [hex_color]; box-shadow: 0 0 3px 1px rgba([bar_color[1]], [bar_color[2]], [bar_color[3]], 0.3);'></span>"
 				text += "<span class='vote-name'>[choices[i]]</span>"
-				text += "<div class='vote-bar-track'><div class='vote-bar' style='width: [percent]%; animation-delay: [max(0, i - 1) * 0.12]s; background: linear-gradient(90deg, rgba([bar_color[1]], [bar_color[2]], [bar_color[3]], 0.6), [hex_color] 70%); box-shadow: 0 0 8px 1px rgba([bar_color[1]], [bar_color[2]], [bar_color[3]], 0.55);'></div></div>"
+				text += "<div class='vote-bar-track'><div class='vote-bar' style='width: [percent]%; animation-delay: [max(0, i - 1) * 0.12]s; background: linear-gradient(90deg, rgba([bar_color[1]], [bar_color[2]], [bar_color[3]], 0.6), [hex_color] 70%); box-shadow: 0 0 2px 1px rgba([bar_color[1]], [bar_color[2]], [bar_color[3]], 0.2);'></div></div>"
 				text += "<span class='vote-percent'>[percent]%</span>"
 				text += "<span class='vote-count'>[votes_amount]</span>"
 			else
@@ -448,6 +466,17 @@ SUBSYSTEM_DEF(vote)
 					reset()
 					return .
 
+				if(roundtype_hard_team_runoff_ballot)
+					var/runoff_winner = .
+					roundtype_hard_team_runoff_ballot = FALSE
+					var/winner_pick = resolve_hard_team_runoff_winner(runoff_winner)
+					log_vote("Roundtype runoff (Hard vs TeamBased) завершён: победил [runoff_winner], следующий режим [winner_pick].")
+					SSpersistence.RecordDynamicType(winner_pick)
+					GLOB.round_type = winner_pick
+					GLOB.master_mode = winner_pick
+					reset()
+					return .
+
 				if(use_dynamic_light_roundtype_vote_window() && . == ROUNDTYPE_EXTENDED)
 					var/runoff_vote_ds = prepare_prime_roundtype_runoff_lobby_time()
 					var/prior_initiator = initiator
@@ -461,6 +490,24 @@ SUBSYSTEM_DEF(vote)
 					SSpersistence.RecordDynamicType(.)
 					GLOB.round_type = .
 					GLOB.master_mode = .
+					reset()
+					return .
+
+// BLUEMOON ADD: второй тур Хард-Динамик vs Тим-База
+				if(should_run_hard_team_runoff(.))
+					var/runoff_vote_ds = prepare_prime_roundtype_runoff_lobby_time()
+					log_vote("Roundtype runoff: второй тур Хард-Динамик vs Тим-База. Онлайн: [get_total_player_count()]. До конца — [DisplayTimeText(runoff_vote_ds)].")
+					roundtype_hard_team_runoff_pending = TRUE
+					// Инициатор — сервер: кулдаун первого голосования не должен блокировать автоматический второй тур.
+					if(initiate_vote("roundtype", "server", display = SHOW_RESULTS|SHOW_WINNER, votesystem = PLURALITY_VOTING, forced = TRUE, vote_time = runoff_vote_ds, replacing_active_vote = TRUE))
+						return .
+					roundtype_hard_team_runoff_pending = FALSE
+					// Второй тур не запустился — не даём pick_dynamic_type_by_chaos() выбрать Тим-Базу/Хард в обход правила.
+					message_admins("Roundtype runoff (Hard vs TeamBased) failed to start; forcing [ROUNDTYPE_DYNAMIC_MEDIUM] for this round.")
+					roundtype_hard_team_runoff_ballot = FALSE
+					SSpersistence.RecordDynamicType(ROUNDTYPE_DYNAMIC_MEDIUM)
+					GLOB.round_type = ROUNDTYPE_DYNAMIC_MEDIUM
+					GLOB.master_mode = ROUNDTYPE_DYNAMIC_MEDIUM
 					reset()
 					return .
 
@@ -486,20 +533,47 @@ SUBSYSTEM_DEF(vote)
 					message_admins("Смена карты была отменена игроками.")
 					log_admin("Смена карты была отменена игроками.")
 					if(SSticker.mapvote_restarter_in_progress)
-						to_chat(world, "<span class='boldannounce'>Смена карты была отменена игроками.</span>")
+						to_chat(world, span_boldannounce("Смена карты была отменена игроками."))
 						SSticker.mapvote_restarter_in_progress = FALSE
 						SSpersistence.RecordGracefulEnding()
 						SSticker.start_immediately = FALSE
 						SSticker.SetTimeLeft(2400)
 					return .
 
+				// Map runoff logic: if first vote picked boxstation_variants_rand and players > 100, do second vote including syndicatestation
+				var/syn_players_req = 100
+				var/datum/map_config/syn_check = config.maplist["syndicatestation"] || config.maplist["Syndicate Station"]
+				if(syn_check && syn_check.config_min_users > 0)
+					syn_players_req = syn_check.config_min_users
+				if(!map_runoff_initiated && ( . == "boxstation_variants_rand" || . == "Box Stations" ) && GLOB.clients.len >= syn_players_req)
+					map_runoff_active = TRUE
+					map_runoff_initiated = TRUE
+					message_admins("Map vote runoff triggered: boxstation variants won first round with >= [syn_players_req] players, starting second round including syndicatestation.")
+					log_admin("Map vote runoff triggered for boxstation variants with syndicatestation option.")
+					SSvote.initiate_vote("map", "server", display = SHOW_RESULTS|SHOW_WINNER, votesystem = vote_system, forced = TRUE)
+					return .
+
 				var/datum/map_config/VM = config.maplist[.]
 				message_admins("The map has been voted for and will change to: [VM.map_name]")
 				log_admin("The map has been voted for and will change to: [VM.map_name]")
-				if(SSmapping.changemap(config.maplist[.]))
-					to_chat(world, "<span class='boldannounce'>The map vote has chosen [VM.map_name] for next round!</span>")
-				if(SSticker.mapvote_restarter_in_progress)
-					SSticker.Reboot("Map rotation was requested due to ungraceful ending of the last round.", null, 10)
+				var/map_changed = SSmapping.changemap(config.maplist[.])
+				if(map_changed)
+					to_chat(world, span_boldannounce("Голосование за карту избрало [SSmapping.next_map_config.map_name] на следующий раунд!"))
+					if(SSticker.mapvote_restarter_in_progress)
+						SSticker.Reboot("Была запрошена ротация карт ввиду неблагополучного окончания предыдущего раунда.", null, 10)
+				else
+					// Если changemap выдаст null/FALSE, при этом не перекинув нас на default карту, то продолжаем текущий раунд после раундэнда.
+					// Зачем? Чтобы не уйти в цикл повторов попыток загрузки некорректной карты + попытки загрузки некорректной default мапы.
+					// Вместо этого дадим игрокам голосование за новую карту. Это гарантирует, что без админов они не застрянут в лимбо.
+					message_admins("Map change failed; automatic restart canceled.")
+					log_admin("Map change failed; automatic restart canceled.")
+					if(SSticker.mapvote_restarter_in_progress)
+						SSticker.mapvote_restarter_in_progress = FALSE
+						SSpersistence.RecordGracefulEnding()
+						SSticker.start_immediately = FALSE
+						SSticker.SetTimeLeft(240 SECONDS)
+						// Вообще, по-хорошему, исключать бы из воута карту, которая дала нам FALSE в чейнджмап, но это слишком утяжелит код. Этого будет достаточно
+						SSvote.initiate_vote("map", "server", display = SHOW_RESULTS|SHOW_WINNER, votesystem = APPROVAL_VOTING, forced = TRUE)
 				// BLUEMOON ADD END
 			if("transfer") // austation begin -- Crew autotransfer vote
 				if(. == VOTE_TRANSFER)
@@ -512,7 +586,7 @@ SUBSYSTEM_DEF(vote)
 		message_admins("Голосование за карту провалилось из-за отсутствия голосов.")
 		log_admin("Голосование за карту провалилось из-за отсутствия голосов.")
 		if(SSticker.mapvote_restarter_in_progress)
-			to_chat(world, "<span class='boldannounce'>Перезагрузка отменена в связи с отсутствием голосов. Очередное поражение демократии...</span>")
+			to_chat(world, span_boldannounce("Перезагрузка отменена в связи с отсутствием голосов. Очередное поражение демократии..."))
 			SSticker.mapvote_restarter_in_progress = FALSE
 			SSpersistence.RecordGracefulEnding()
 			SSticker.start_immediately = FALSE
@@ -522,7 +596,17 @@ SUBSYSTEM_DEF(vote)
 		if(SSticker.current_state > GAME_STATE_PREGAME)
 			reset()
 			return .
-		var/fallback = pick_dynamic_type_by_chaos(GLOB.player_list, allow_light = !use_dynamic_light_roundtype_vote_window())
+		// Второй тур Хард/Тим-База без голосов всё равно должен дать Медиум-Динамик.
+		if(roundtype_hard_team_runoff_ballot)
+			roundtype_hard_team_runoff_ballot = FALSE
+			SSpersistence.RecordDynamicType(ROUNDTYPE_DYNAMIC_MEDIUM)
+			GLOB.round_type = ROUNDTYPE_DYNAMIC_MEDIUM
+			GLOB.master_mode = ROUNDTYPE_DYNAMIC_MEDIUM
+			log_vote("Roundtype runoff (Hard vs TeamBased) без голосов: принудительно [ROUNDTYPE_DYNAMIC_MEDIUM].")
+			message_admins("Roundtype runoff (Hard vs TeamBased) had no valid votes; forcing [ROUNDTYPE_DYNAMIC_MEDIUM].")
+			reset()
+			return .
+		var/fallback = pick_roundtype_without_votes()
 		SSpersistence.RecordDynamicType(fallback)
 		GLOB.round_type = fallback
 		GLOB.master_mode = fallback
@@ -539,78 +623,101 @@ SUBSYSTEM_DEF(vote)
 		if(!active_admins)
 			SSticker.Reboot("Restart vote successful.", "restart vote")
 		else
-			to_chat(world, "<span style='boldannounce'>Notice:Restart vote will not restart the server automatically because there are active admins on.</span>")
+			to_chat(world, span_boldannounce("Notice: голосование за рестарт не перезапустит сервер автоматически ввиду активных администраторов на сервере."))
 			message_admins("A restart vote has passed, but there are active admins on with +server, so it has been canceled. If you wish, you may restart the server.")
 
 	return .
 
-/datum/controller/subsystem/vote/proc/submit_vote(vote, score = 0)
-	if(mode)
-		if(CONFIG_GET(flag/no_dead_vote) && usr.stat == DEAD && !usr.client.holder)
+/datum/controller/subsystem/vote/proc/can_edit_ballot(client/voter, expected_ballot_id)
+	return voter?.ckey && voter.mob && ballot_id == expected_ballot_id && get_time_remaining() > 0
+
+/datum/controller/subsystem/vote/proc/submit_vote(client/voter, expected_ballot_id, vote, score)
+	if(!can_edit_ballot(voter, expected_ballot_id))
+		return FALSE
+	if(CONFIG_GET(flag/no_dead_vote) && voter.mob.stat == DEAD && !voter.holder)
+		return FALSE
+	if(!IS_FINITE(vote) || !ISINTEGER(vote) || !ISINRANGE(vote, 1, choices.len))
+		return FALSE
+
+	var/ckey = voter.ckey
+	var/option = choices[vote]
+	var/power = 1
+	if(use_vote_power && (vote_system == PLURALITY_VOTING || vote_system == APPROVAL_VOTING))
+		if(isnull(users_vote_power[ckey]))
+			users_vote_power[ckey] = get_vote_power_by_role(voter)
+		power = users_vote_power[ckey]
+
+	switch(vote_system)
+		if(PLURALITY_VOTING)
+			var/old_vote = voted[ckey]
+			if(old_vote == vote)
+				return FALSE
+			if(old_vote)
+				choices[choices[old_vote]] -= power
+			voted[ckey] = vote
+			choices[option] += power
+		if(APPROVAL_VOTING)
+			var/list/approved = voted[ckey]
+			if(!approved)
+				approved = list()
+				voted[ckey] = approved
+			if(vote in approved)
+				approved -= vote
+				choices[option] -= power
+				if(!length(approved))
+					voted -= ckey
+			else
+				approved += vote
+				choices[option] += power
+		if(SCHULZE_VOTING, INSTANT_RUNOFF_VOTING)
+			var/list/ranked = voted[ckey]
+			if(!ranked)
+				ranked = list()
+				voted[ckey] = ranked
+			if(vote in ranked)
+				ranked -= vote
+				if(!length(ranked))
+					voted -= ckey
+			else
+				ranked += vote
+			saved -= ckey
+		if(SCORE_VOTING, HIGHEST_MEDIAN_VOTING)
+			if(!IS_FINITE(score) || !ISINTEGER(score) || !ISINRANGE(score, 1, length(GLOB.vote_score_options)))
+				return FALSE
+			var/list/ratings = voted[ckey]
+			if(!ratings)
+				ratings = list()
+				voted[ckey] = ratings
+			ratings[option] = score
+			saved -= ckey
+		else
 			return FALSE
-		if(use_vote_power)
-			if(!users_vote_power[usr.ckey])
-				users_vote_power[usr.ckey] = get_vote_power_by_role(usr.client)
-			vote_power = users_vote_power[usr.ckey]
-		if(vote && ISINRANGE(vote, 1, choices.len))
-			switch(vote_system)
-				if(PLURALITY_VOTING)
-					if(usr.ckey in voted)
-						choices[choices[voted[usr.ckey]]] -= vote_power
-						voted[usr.ckey] = vote
-						choices[choices[vote]] += vote_power
-						return vote
-					else
-						voted += usr.ckey
-						voted[usr.ckey] = vote
-						choices[choices[vote]] += vote_power	//check this
-						return vote
-				if(APPROVAL_VOTING)
-					if(usr.ckey in voted)
-						if(vote in voted[usr.ckey])
-							voted[usr.ckey] -= vote
-							choices[choices[vote]] -= vote_power
-						else
-							voted[usr.ckey] += vote
-							choices[choices[vote]] += vote_power
-					else
-						voted += usr.ckey
-						voted[usr.ckey] = list(vote)
-						choices[choices[vote]] += vote_power
-						return vote
-				if(SCHULZE_VOTING,INSTANT_RUNOFF_VOTING)
-					if(usr.ckey in voted)
-						if(vote in voted[usr.ckey])
-							voted[usr.ckey] -= vote
-					else
-						voted += usr.ckey
-						voted[usr.ckey] = list()
-					voted[usr.ckey] += vote
-					saved -= usr.ckey
-				if(SCORE_VOTING,HIGHEST_MEDIAN_VOTING)
-					if(!(usr.ckey in voted))
-						voted += usr.ckey
-						voted[usr.ckey] = list()
-					voted[usr.ckey][choices[vote]] = score
-					saved -= usr.ckey
-	return FALSE
+	return TRUE
+
+/datum/controller/subsystem/vote/proc/remove_vote(ckey)
+	if(!(ckey in voted))
+		return FALSE
+	var/power = use_vote_power ? users_vote_power[ckey] : 1
+	if(isnull(power))
+		power = 1
+	switch(vote_system)
+		if(PLURALITY_VOTING)
+			choices[choices[voted[ckey]]] -= power
+		if(APPROVAL_VOTING)
+			for(var/choice in voted[ckey])
+				choices[choices[choice]] -= power
+	voted -= ckey
+	saved -= ckey
+	return TRUE
 
 /datum/controller/subsystem/vote/proc/initiate_vote(vote_type, initiator_key, display = display_votes, votesystem = PLURALITY_VOTING, forced = FALSE,vote_time = -1, roundtype_runoff_second_ballot = FALSE, replacing_active_vote = FALSE)//CIT CHANGE - adds display argument to votes to allow for obfuscated votes
-	vote_system = votesystem
 	if(mode && !replacing_active_vote)
 		return FALSE
 	if(!mode || replacing_active_vote)
-		if(started_time)
-			var/next_allowed_time = (started_time + CONFIG_GET(number/vote_delay))
-
-			var/admin = FALSE
-			var/ckey = ckey(initiator_key)
-			if(GLOB.admin_datums[ckey] || initiator_key == "server")
-				admin = TRUE
-
-			if(next_allowed_time > world.time && !admin)
-				to_chat(usr, "<span class='warning'>A vote was initiated recently, you must wait [DisplayTimeText(next_allowed_time-world.time)] before a new vote can be started!</span>")
-				return FALSE
+		var/cooldown_left = vote_cooldown_left(initiator_key)
+		if(cooldown_left)
+			to_chat(usr, span_warning("Голосование недавно уже было, новое можно начать через [DisplayTimeText(cooldown_left)]."))
+			return FALSE
 
 		var/saved_custom = (vote_type == "custom") && setting_up_custom
 		var/saved_custom_question = custom_question
@@ -620,10 +727,19 @@ SUBSYSTEM_DEF(vote)
 		if(vote_type == "custom")
 			if(!saved_custom || !saved_custom_question || length(saved_custom_options) < 2)
 				return FALSE
+		if(vote_type == "roundtype" && !replacing_active_vote)
+			var/roundtype_block = roundtype_vote_block_reason()
+			if(roundtype_block)
+				to_chat(usr, span_warning(roundtype_block))
+				return FALSE
+		// Не раньше проверок: отказ не должен подменять систему подсчёта идущему голосованию
+		vote_system = votesystem
 		SEND_SOUND(world, sound('sound/misc/notice2.ogg'))
 		reset()
 		display_votes = display
 		roundtype_prime_runoff_ballot = roundtype_runoff_second_ballot
+		roundtype_hard_team_runoff_ballot = roundtype_hard_team_runoff_pending
+		roundtype_hard_team_runoff_pending = FALSE
 		switch(vote_type)
 			if("restart")
 				choices.Add("Restart Round","Continue Playing")
@@ -648,28 +764,40 @@ SUBSYSTEM_DEF(vote)
 						continue
 					if(targetmap.max_round_search_span && count_occurences_of_value(lastmaps, M, targetmap.max_round_search_span) >= targetmap.max_rounds_played)
 						continue
+					// BLUEMOON MAP RUNOFF: if this is a second round of voting for boxstation_variants_rand context,
+					// allow syndicatestation to appear when players > 100
+					var/syn_players_req2 = 100
+					var/datum/map_config/syn_check2 = config.maplist["syndicatestation"] || config.maplist["Syndicate Station"]
+					if(syn_check2 && syn_check2.config_min_users > 0)
+						syn_players_req2 = syn_check2.config_min_users
+					if(M == "syndicatestation" || M == "Syndicate Station")
+						if(map_runoff_active && players >= syn_players_req2)
+							choices |= M
+						continue  // never add syndicatestation as a separate option outside of runoff
 					choices |= M
+				// If it's a map runoff and syndicatestation wasn't added normally but should be, ensure it's added
+				var/syn_players_req3 = 100
+				var/datum/map_config/syn_check3 = config.maplist["syndicatestation"] || config.maplist["Syndicate Station"]
+				if(syn_check3 && syn_check3.config_min_users > 0)
+					syn_players_req3 = syn_check3.config_min_users
+				if(map_runoff_active && players >= syn_players_req3 && !("syndicatestation" in choices) && !("Syndicate Station" in choices))
+					// check if it's valid - try both keys
+					var/datum/map_config/syn = config.maplist["syndicatestation"] || config.maplist["Syndicate Station"]
+					var/syn_key = config.maplist["syndicatestation"] ? "syndicatestation" : (config.maplist["Syndicate Station"] ? "Syndicate Station" : null)
+					if(syn && syn_key && istype(syn) && syn.voteweight && !(syn.config_max_users && players > syn.config_max_users) && !(syn.config_min_users && players < syn.config_min_users))
+						if(!(syn.max_round_search_span && count_occurences_of_value(lastmaps, syn_key, syn.max_round_search_span) >= syn.max_rounds_played))
+							choices |= syn_key
 				shuffle_inplace(choices)
 			if("transfer") // austation begin -- Crew autotranfer vote
 				choices.Add(VOTE_TRANSFER,VOTE_CONTINUE) // austation end
 			if("roundtype")
-				if(roundtype_prime_runoff_ballot)
+				if(roundtype_hard_team_runoff_ballot)
+					choices |= list(ROUNDTYPE_DYNAMIC_HARD, ROUNDTYPE_DYNAMIC_TEAMBASED)
+				else if(roundtype_prime_runoff_ballot)
 					choices |= list(ROUNDTYPE_DYNAMIC_LIGHT, ROUNDTYPE_EXTENDED)
 				else
-					var/combo = check_combo()
-					var/secondary_roundtype
-					var/list/roundtype_choices
-					if(use_dynamic_light_roundtype_vote_window())
-						secondary_roundtype = ROUNDTYPE_EXTENDED
-						roundtype_choices = list(ROUNDTYPE_DYNAMIC, secondary_roundtype)
-					else
-						secondary_roundtype = get_roundtype_vote_secondary_choice()
-						roundtype_choices = list(ROUNDTYPE_DYNAMIC, secondary_roundtype)
-					if(combo == ROUNDTYPE_ROTATION_HEAVY)
-						roundtype_choices = list(secondary_roundtype)
-					else if(combo == ROUNDTYPE_ROTATION_LIGHT)
-						roundtype_choices = list(ROUNDTYPE_DYNAMIC)
-					choices |= roundtype_choices
+					var/rotation_applies = update_round_rotation_eligibility()
+					choices |= roundtype_ballot_choices(check_combo(), rotation_applies)
 				sanitize_roundtype_vote_choices()
 			if("custom")
 				question = saved_custom_question
@@ -680,6 +808,7 @@ SUBSYSTEM_DEF(vote)
 			else  // switch default: неизвестный тип голосования
 				return FALSE
 		mode = vote_type
+		ballot_id++
 		initiator = initiator_key ? initiator_key : "the Server" // austation -- Crew autotransfer vote
 		started_time = world.time
 		// BLUEMOON EDIT START - реструктурирование
@@ -695,7 +824,7 @@ SUBSYSTEM_DEF(vote)
 		for(var/i = 1, i <= choices.len, i++)
 			var/list/bar_color = vote_bar_colors[((i - 1) % vote_bar_colors.len) + 1]
 			var/hex_color = rgb(bar_color[1], bar_color[2], bar_color[3])
-			text += "<div class='vote-choice'><span class='vote-dot' style='background: [hex_color]; box-shadow: 0 0 6px 1px rgba([bar_color[1]], [bar_color[2]], [bar_color[3]], 0.8);'></span>[choices[i]]</div>"
+			text += "<div class='vote-choice'><span class='vote-dot' style='background: [hex_color]; box-shadow: 0 0 3px 1px rgba([bar_color[1]], [bar_color[2]], [bar_color[3]], 0.3);'></span>[choices[i]]</div>"
 		text += "<div class='vote-hint'>Нажмите <a href='?src=[REF(src)]'>сюда</a> чтобы проголосовать</div>"
 		log_vote(text)
 		to_chat(world, vote_block(text))
@@ -752,6 +881,57 @@ SUBSYSTEM_DEF(vote)
 			return group
 	return FALSE
 
+/// Полноценный раунд: онлайн не ниже порога и час вне ночного окна. Онлайн и час передаются явно ради тестов.
+/datum/controller/subsystem/vote/proc/roundtype_rotation_applies(player_count, current_hour)
+	if(player_count < CONFIG_GET(number/roundtype_rotation_min_players))
+		return FALSE
+	return !is_roundtype_vote_hour_in_window(
+		current_hour,
+		CONFIG_GET(number/roundtype_rotation_night_start_hour),
+		CONFIG_GET(number/roundtype_rotation_night_end_hour)
+	)
+
+/// Засчитывается ли будущий раунд в ротацию, по онлайну и часу на момент выбора режима: голосованием или админом.
+/datum/controller/subsystem/vote/proc/update_round_rotation_eligibility()
+	var/player_count = get_total_player_count()
+	var/current_hour = text2num(time2text(world.timeofday, "hh"))
+	. = roundtype_rotation_applies(player_count, current_hour)
+	if(!SSticker.HasRoundStarted())
+		GLOB.round_counts_for_rotation = .
+		GLOB.round_rotation_hour_ok = !is_roundtype_vote_hour_in_window(
+			current_hour,
+			CONFIG_GET(number/roundtype_rotation_night_start_hour),
+			CONFIG_GET(number/roundtype_rotation_night_end_hour)
+		)
+	log_vote("Ротация режимов [. ? "применяется" : "не применяется"]: онлайн [player_count], час [current_hour], серия [check_combo() || "нет"].")
+
+/// Идёт ли раунд в историю ротации: час проверен при выборе режима, а онлайн берётся конечный, на конец раунда.
+/// player_count передаётся явно ради тестов; без него считается текущий онлайн.
+/datum/controller/subsystem/vote/proc/round_counts_for_rotation_at_round_end(player_count)
+	if(!GLOB.round_rotation_hour_ok)
+		return FALSE
+	if(isnull(player_count))
+		player_count = get_total_player_count()
+	return player_count >= CONFIG_GET(number/roundtype_rotation_min_players)
+
+/datum/controller/subsystem/vote/proc/roundtype_ballot_choices(combo, rotation_applies)
+	var/secondary_roundtype = use_dynamic_light_roundtype_vote_window() ? ROUNDTYPE_EXTENDED : get_roundtype_vote_secondary_choice()
+	if(rotation_applies)
+		if(combo == ROUNDTYPE_ROTATION_HEAVY)
+			return list(secondary_roundtype)
+		if(combo == ROUNDTYPE_ROTATION_LIGHT)
+			return list(ROUNDTYPE_DYNAMIC)
+	return list(ROUNDTYPE_DYNAMIC, secondary_roundtype)
+
+/datum/controller/subsystem/vote/proc/pick_roundtype_without_votes()
+	if(GLOB.round_counts_for_rotation)
+		switch(check_combo())
+			if(ROUNDTYPE_ROTATION_HEAVY)
+				return get_roundtype_vote_secondary_choice()
+			if(ROUNDTYPE_ROTATION_LIGHT)
+				return pick_dynamic_type_by_chaos(GLOB.player_list, allow_light = FALSE)
+	return pick_dynamic_type_by_chaos(GLOB.player_list, allow_light = !use_dynamic_light_roundtype_vote_window())
+
 /datum/controller/subsystem/vote/proc/is_roundtype_vote_hour_in_window(current_hour, start_hour, end_hour)
 	if(start_hour == end_hour)
 		return TRUE
@@ -770,6 +950,25 @@ SUBSYSTEM_DEF(vote)
 /datum/controller/subsystem/vote/proc/get_roundtype_vote_secondary_choice()
 	return use_dynamic_light_roundtype_vote_window() ? ROUNDTYPE_DYNAMIC_LIGHT : ROUNDTYPE_EXTENDED
 
+/// Нужен ли второй тур Хард/Тим-База после выбора «Динамика».
+/datum/controller/subsystem/vote/proc/should_run_hard_team_runoff(roundtype)
+	if(roundtype != ROUNDTYPE_DYNAMIC && roundtype != ROUNDTYPE_DYNAMIC_HARD && roundtype != ROUNDTYPE_DYNAMIC_TEAMBASED)
+		return FALSE
+
+	if(get_total_player_count() < 30)
+		return FALSE
+
+	var/total_chaos = get_total_preferred_chaos(GLOB.player_list)
+	return total_chaos >= CONFIG_GET(number/chaos_for_a_hard_dynamic)
+
+/// Итог второго тура Хард/Тим-База: в раунд идёт именно победитель голосования.
+/// Medium — только аварийный запас, если бюллетень вернул что-то неожиданное.
+/datum/controller/subsystem/vote/proc/resolve_hard_team_runoff_winner(runoff_winner)
+	if(runoff_winner == ROUNDTYPE_DYNAMIC_HARD || runoff_winner == ROUNDTYPE_DYNAMIC_TEAMBASED)
+		return runoff_winner
+	message_admins("Roundtype runoff (Hard vs TeamBased) вернул неожиданный результат [runoff_winner]; назначен [ROUNDTYPE_DYNAMIC_MEDIUM].")
+	return ROUNDTYPE_DYNAMIC_MEDIUM
+
 /datum/controller/subsystem/vote/proc/prepare_prime_roundtype_runoff_lobby_time()
 	var/remaining = SSticker.GetTimeLeft() - ROUNDTYPE_VOTE_END_PENALTY
 	var/min_runoff = CONFIG_GET(number/vote_period)
@@ -779,8 +978,42 @@ SUBSYSTEM_DEF(vote)
 		SSticker.SetTimeLeft(min_timeleft)
 	return runoff_ds
 
+/// Почему голосование за режим сейчас закрылось бы сразу после старта; null, если начать можно.
+/datum/controller/subsystem/vote/proc/roundtype_vote_block_reason()
+	if(SSticker.current_state != GAME_STATE_PREGAME)
+		return "Голосование за режим игры можно начать только в лобби, до начала раунда."
+	if(SSticker.timeLeft < 0)
+		return "Начало раунда отложено, голосование за режим игры сейчас недоступно."
+	if(isnull(SSticker.timeLeft) || SSticker.timeLeft - ROUNDTYPE_VOTE_END_PENALTY <= 0)
+		return "До начала раунда слишком мало времени, голосование за режим игры уже не успеет пройти."
+	return null
+
+/// Сколько децисекунд этому инициатору ждать нового голосования; админам и серверу 0.
+/datum/controller/subsystem/vote/proc/vote_cooldown_left(initiator_key)
+	if(!started_time || initiator_key == "server" || GLOB.admin_datums[ckey(initiator_key)])
+		return 0
+	return max(0, started_time + CONFIG_GET(number/vote_delay) - world.time)
+
+/// Почему user сейчас не может начать голосование; null, если можно.
+/datum/controller/subsystem/vote/proc/vote_start_block_reason(mob/user)
+	if(mode)
+		return "Уже идёт голосование, дождитесь его окончания."
+	var/cooldown_left = vote_cooldown_left(user?.ckey)
+	if(cooldown_left)
+		return "Голосование недавно уже было, новое можно начать через [DisplayTimeText(cooldown_left)]."
+	return null
+
+/// Сколько децисекунд осталось активному голосованию.
+/datum/controller/subsystem/vote/proc/get_time_remaining()
+	if(!mode)
+		return 0
+	var/remaining = end_time - world.time
+	if(mode == "roundtype" && !roundtype_prime_runoff_ballot && !roundtype_hard_team_runoff_ballot)
+		remaining = min(remaining, SSticker.timeLeft - ROUNDTYPE_VOTE_END_PENALTY)
+	return max(0, remaining)
+
 /datum/controller/subsystem/vote/proc/sanitize_roundtype_vote_choices()
-	if(roundtype_prime_runoff_ballot)
+	if(roundtype_prime_runoff_ballot || roundtype_hard_team_runoff_ballot)
 		return
 	if(use_dynamic_light_roundtype_vote_window())
 		return
@@ -821,10 +1054,7 @@ SUBSYSTEM_DEF(vote)
 		return
 	// Голосование через statpanel
 	if(href_list["statpannel"])
-		if(vote_system == SCORE_VOTING || vote_system == HIGHEST_MEDIAN_VOTING)
-			submit_vote(round(text2num(href_list["vote"])), round(text2num(href_list["score"])))
-		else
-			submit_vote(round(text2num(href_list["vote"])))
+		submit_vote(usr.client, text2num(href_list["ballot_id"]), text2num(href_list["vote"]), text2num(href_list["score"]))
 
 /datum/controller/subsystem/vote/proc/remove_action_buttons()
 	for(var/v in generated_actions)
@@ -855,7 +1085,8 @@ SUBSYSTEM_DEF(vote)
 	return GLOB.always_state
 
 /datum/controller/subsystem/vote/ui_close(mob/user, datum/tgui/ui)
-	voting -= user?.client
+	// В Logout при смене моба user.client уже пуст, а клиент жив: его знает окно.
+	voting -= user?.client || ui?.window?.client
 
 /datum/controller/subsystem/vote/ui_static_data(mob/user)
 	var/list/data = list()
@@ -879,12 +1110,15 @@ SUBSYSTEM_DEF(vote)
 /datum/controller/subsystem/vote/ui_data(mob/user)
 	var/list/data = list()
 	data["mode"] = mode
+	data["ballot_id"] = ballot_id
 	data["question"] = question
 	// Оставшееся время в секундах
-	if(mode == "roundtype")
-		data["time_remaining"] = max(0, round((SSticker.timeLeft - ROUNDTYPE_VOTE_END_PENALTY) / 10))
-	else
-		data["time_remaining"] = mode ? max(0, round((end_time - world.time) / 10)) : 0
+	data["time_remaining"] = round(get_time_remaining() / 10)
+	data["time_total"] = mode ? round(max(end_time - started_time, get_time_remaining()) / 10) : 0
+	data["initiator"] = mode ? ((initiator == "server" || initiator == "the Server") ? "автоматически" : initiator) : null
+	data["voters_count"] = length(voted)
+	data["roundtype_vote_block"] = roundtype_vote_block_reason()
+	data["vote_start_block"] = vote_start_block_reason(user)
 	data["vote_system"] = vote_system
 	// Список вариантов с полным состоянием для всех систем голосования
 	var/list/choices_list = list()
@@ -892,7 +1126,7 @@ SUBSYSTEM_DEF(vote)
 		var/show_votes_count = should_show_votes_to(user)
 		for(var/i in 1 to choices.len)
 			var/choice_name = choices[i]
-			var/vote_count = max(0, choices[choice_name] || 0)
+			var/vote_count = max(0, get_effective_votes(choice_name) || 0)
 			var/user_selected = FALSE  // plurality
 			var/user_approved = FALSE  // approval
 			var/user_rank = 0          // schulze/IRV
@@ -935,10 +1169,15 @@ SUBSYSTEM_DEF(vote)
 	if(mode == "roundtype")
 		data["last_modes"] = length(SSpersistence.saved_round_types) ? jointext(SSpersistence.saved_round_types, ", ") : (length(SSpersistence.saved_modes) ? jointext(SSpersistence.saved_modes, ", ") : null)
 		data["combo_threshold"] = ROUNDTYPE_MAX_COMBO
+		data["rotation_min_players"] = CONFIG_GET(number/roundtype_rotation_min_players)
+		data["rotation_night_start"] = server_hour_to_msk(CONFIG_GET(number/roundtype_rotation_night_start_hour))
+		data["rotation_night_end"] = server_hour_to_msk(CONFIG_GET(number/roundtype_rotation_night_end_hour))
+		data["rotation_applies"] = GLOB.round_counts_for_rotation
+		data["rotation_hour_ok"] = GLOB.round_rotation_hour_ok
 		// Пояснения о вариантах динамика
 		var/list/roundtype_descs = list()
 		roundtype_descs += list(list("name" = ROUNDTYPE_DYNAMIC, "desc" = "Одна из вариаций динамика выбирается автоматически."))
-		roundtype_descs += list(list("name" = ROUNDTYPE_DYNAMIC_TEAMBASED, "desc" = "90–100 угрозы, только командные и особые одиночные антагонисты. Нужен хаос > [CONFIG_GET(number/chaos_for_a_hard_dynamic)]."))
+		roundtype_descs += list(list("name" = ROUNDTYPE_DYNAMIC_TEAMBASED, "desc" = "90–100 угрозы, кровавые братья и почасовые командные волны. Нужен хаос > [CONFIG_GET(number/chaos_for_a_hard_dynamic)]."))
 		roundtype_descs += list(list("name" = ROUNDTYPE_DYNAMIC_HARD, "desc" = "90–100 угрозы. Нужен хаос > [CONFIG_GET(number/chaos_for_a_hard_dynamic)]."))
 		roundtype_descs += list(list("name" = ROUNDTYPE_DYNAMIC_MEDIUM, "desc" = "50–100 угрозы. Нужен хаос < [CONFIG_GET(number/chaos_for_a_hard_dynamic)]."))
 		roundtype_descs += list(list("name" = ROUNDTYPE_DYNAMIC_LIGHT, "desc" = "30–70 угрозы, без командных антагонистов, < 20 игроков."))
@@ -967,27 +1206,10 @@ SUBSYSTEM_DEF(vote)
 	if(!C)
 		return
 	switch(action)
-		// === Кандидаты пи ===
 		if("vote")
-			if(vote_system == SCORE_VOTING || vote_system == HIGHEST_MEDIAN_VOTING)
-				submit_vote(text2num(params["index"]), text2num(params["score"] || 0))
-			else
-				submit_vote(text2num(params["index"]))
-			return TRUE
+			return submit_vote(C, params["ballot_id"], params["index"], params["score"])
 		if("vote_reset")
-			var/ckey = user.ckey
-			if(ckey in voted)
-				switch(vote_system)
-					if(PLURALITY_VOTING)
-						var/old_vote = voted[ckey]
-						var/power = use_vote_power ? (users_vote_power[ckey] || 1) : 1
-						choices[choices[old_vote]] -= power
-					if(APPROVAL_VOTING)
-						var/power = use_vote_power ? (users_vote_power[ckey] || 1) : 1
-						for(var/old_vote in voted[ckey])
-							choices[choices[old_vote]] -= power
-				voted -= ckey
-			return TRUE
+			return can_edit_ballot(C, params["ballot_id"]) && remove_vote(C.ckey)
 		// === УПРАВЛЕНИЕ ===
 		if("cancel")
 			if(!C.holder || !mode)
@@ -1003,14 +1225,18 @@ SUBSYSTEM_DEF(vote)
 			reset()
 			return TRUE
 		if("toggle_restart")
-			if(!C.holder)
+			if(!check_rights_for(C, R_ADMIN))
 				return
 			CONFIG_SET(flag/allow_vote_restart, !CONFIG_GET(flag/allow_vote_restart))
+			message_admins("[ADMIN_LOOKUP(user)] [CONFIG_GET(flag/allow_vote_restart) ? "разрешил" : "запретил"] игрокам голосование за рестарт")
+			log_admin("[C.key] [CONFIG_GET(flag/allow_vote_restart) ? "разрешил" : "запретил"] игрокам голосование за рестарт")
 			return TRUE
 		if("toggle_gamemode")
-			if(!C.holder)
+			if(!check_rights_for(C, R_ADMIN))
 				return
 			CONFIG_SET(flag/allow_vote_mode, !CONFIG_GET(flag/allow_vote_mode))
+			message_admins("[ADMIN_LOOKUP(user)] [CONFIG_GET(flag/allow_vote_mode) ? "разрешил" : "запретил"] игрокам голосование за режим игры")
+			log_admin("[C.key] [CONFIG_GET(flag/allow_vote_mode) ? "разрешил" : "запретил"] игрокам голосование за режим игры")
 			return TRUE
 		if("restart")
 			if(CONFIG_GET(flag/allow_vote_restart) || C.holder)
@@ -1115,17 +1341,23 @@ SUBSYSTEM_DEF(vote)
 		if(P)
 			P.player_actions -= src
 
-/proc/pick_dynamic_type_by_chaos(list/players, last_dynamic_type = null, allow_light = TRUE)
+/proc/get_total_preferred_chaos(list/players)
 	var/total_chaos = 0
 
 	for(var/mob/player in players)
 		if(!player?.client?.prefs)
 			continue
+
 		var/chaos = player.client.prefs.preferred_chaos_level
 		if(isnum(chaos))
 			total_chaos += chaos
 
-	var/list/available_hard = list(ROUNDTYPE_DYNAMIC_HARD)
+	return total_chaos
+
+/proc/pick_dynamic_type_by_chaos(list/players, last_dynamic_type = null, allow_light = TRUE)
+	var/total_chaos = get_total_preferred_chaos(players)
+
+	var/list/available_hard = list(ROUNDTYPE_DYNAMIC_TEAMBASED)
 	var/list/available_medium = list(ROUNDTYPE_DYNAMIC_MEDIUM)
 	// var/list/available_medium = list(ROUNDTYPE_DYNAMIC_MEDIUM, ROUNDTYPE_DYNAMIC_LIGHT) - last_dynamic_type
 

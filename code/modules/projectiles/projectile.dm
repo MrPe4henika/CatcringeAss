@@ -95,6 +95,8 @@
 	var/ricochets = 0
 	/// how many times we can ricochet max
 	var/ricochets_max = 0
+	var/min_ricochets = 0
+	var/accuracy_falloff = PROJECTILE_DEFAULT_ACCURACY_FALLOFF
 	/// 0-100, the base chance of ricocheting, before being modified by the atom we shoot and our chance decay
 	var/ricochet_chance = 0
 	/// 0-1 (or more, I guess) multiplier, the ricochet_chance is modified by multiplying this after each ricochet
@@ -111,8 +113,19 @@
 	///If the object being hit can pass ths damage on to something else, it should not do it for this bullet
 	var/force_hit = FALSE
 
+	// Ballistic processor
+	/// Снаряд настроен имплантом владельца при выстреле.
+	var/ballistic_processor = FALSE
+	var/ballistic_processor_ricochet_chance = 70
+	var/ballistic_processor_max_ricochets = 2
+	var/ballistic_processor_homing_angle = 15
+	var/ballistic_processor_homing_range = 7
+	var/ballistic_processor_ricochets_done = 0
+
 	//Hitscan
 	var/hitscan = FALSE		//Whether this is hitscan. If it is, speed is basically ignored.
+	/// Подшаги луча внутри одного тайла считаются на месте, без вызовов траектории. FALSE - старый пошаговый проход, эталон для тестов.
+	var/hitscan_substep_skip = TRUE
 	var/list/beam_segments	//assoc list of datum/point or datum/point/vector, start = end. Used for hitscan effect generation.
 	var/datum/point/beam_index
 	/// Used in generate_hitscan_tracers to determine which "cycle" we're on.
@@ -152,6 +165,9 @@
 	var/hitscan_movement_decisecond_equivalency = 0.1
 
 	var/damage = 10
+	var/simple_mob_damage_multiplier = 1
+	/// Плоский бонус урона по симпл-мобам без разума (ИИ)
+	var/simple_mob_no_mind_damage_bonus = 0
 	var/damage_type = BRUTE //BRUTE, BURN, TOX, OXY, CLONE are the only things that should be in here
 	var/nodamage = 0 //Determines if the projectile will skip any damage inflictions
 	var/flag = BULLET //Defines what armor to use when it hits things.  Must be set to bullet, laser, energy,or bomb
@@ -195,12 +211,24 @@
 	sharpness = SHARP_NONE
 
 	var/chain = null
+	// Попадать в живые цели в крите, без сознания или с ограниченной подвижностью.
+	var/hit_incapacitated_targets = FALSE
 
 /obj/item/projectile/Initialize(mapload)
+	// A hitscan shot finishes within the tick and is never drawn: its tracers carry the light.
+	if(hitscan)
+		light_range = 0
 	. = ..()
 	decayedRange = range
 	if(embedding)
 		updateEmbedding()
+	// LightUp: автосвечение для снарядов — если у типа задан свет, используем собственный спрайт как glow
+	if(!glow_icon_state && icon_state)
+		glow_icon = icon
+		glow_icon_state = icon_state
+		exposure_icon_state = null
+		exposure_icon = null
+		glow_colored = TRUE
 
 /**
   * Artificially modified to be called at around every world.icon_size pixels of movement.
@@ -253,12 +281,21 @@
 		hitx = target.pixel_x + rand(-8, 8)
 		hity = target.pixel_y + rand(-8, 8)
 
-	if(!nodamage && (damage_type == BRUTE || damage_type == BURN) && iswallturf(target_loca) && prob(75))
+	if(!nodamage && (damage_type == BRUTE || damage_type == BURN) && iswallturf(target_loca))
 		var/turf/closed/wall/W = target_loca
+		if(is_metal_bullet_spark_surface(W))
+			spawn_metal_wall_bullet_sparks(W, hitx, hity, Angle)
 		if(impact_effect_type && !hitscan)
 			new impact_effect_type(target_loca, hitx, hity)
 
-		W.add_dent(WALL_DENT_SHOT, hitx, hity)
+		if(prob(75))
+			W.add_dent(WALL_DENT_SHOT, hitx, hity)
+
+		if(isturf(target) && hitsound_wall)
+			var/volume = clamp(vol_by_damage() + 20, 0, 100)
+			if(suppressed)
+				volume = 5
+			playsound(loc, hitsound_wall, volume, TRUE, -1)
 
 		return BULLET_ACT_HIT
 
@@ -346,14 +383,18 @@
 		return 50 //if the projectile doesn't do damage, play its hitsound at 50% volume
 
 /obj/item/projectile/proc/on_ricochet(atom/A)
-	if(!ricochet_auto_aim_angle || !ricochet_auto_aim_range)
+	// Лазеры и прочие небаллистические снаряды сохраняют собственные настройки наведения.
+	var/use_processor_homing = ballistic_processor && flag == BULLET
+	var/auto_aim_angle = use_processor_homing ? ballistic_processor_homing_angle : ricochet_auto_aim_angle
+	var/auto_aim_range = use_processor_homing ? ballistic_processor_homing_range : ricochet_auto_aim_range
+	if(!auto_aim_angle || !auto_aim_range)
 		return
 
 	var/mob/living/unlucky_sob
-	var/best_angle = ricochet_auto_aim_angle
+	var/best_angle = auto_aim_angle
 	if(firer && HAS_TRAIT(firer, TRAIT_NICE_SHOT))
 		best_angle += NICE_SHOT_RICOCHET_BONUS
-	for(var/mob/living/L in range(ricochet_auto_aim_range, src.loc))
+	for(var/mob/living/L in range(auto_aim_range, src.loc))
 		if(L.stat == DEAD || !isInSight(src, L))
 			continue
 		var/our_angle = abs(closer_angle_difference(Angle, get_projectile_angle(src.loc, L.loc)))
@@ -393,23 +434,39 @@
 	if(impacted[A]) // NEVER doublehit - Silly-Cons
 		return FALSE
 	var/turf/T = get_turf(A)
-	if(check_ricochet_flag(A) && check_ricochet(A)) //if you can ricochet, attempt to ricochet off the object
-		ricochets++
-		if(A.handle_ricochet(src))
-			on_ricochet(A) //if allowed, use autoaim to ricochet into someone, otherwise default to ricocheting off the object from above
-			impacted = list() // Shoot a x-ray laser at a pair of mirrors I dare you
-			ignore_source_check = TRUE // Firer is no longer immune
-			decayedRange = max(0, decayedRange - reflect_range_decrease)
-			ricochet_chance *= ricochet_decay_chance
-			damage *= ricochet_decay_damage
-			range = decayedRange
-			if(hitscan)
-				store_hitscan_collision(trajectory.copy_to())
-			return TRUE
+	if(check_ricochet_flag(A))
+		var/processor_ricochet = flag == BULLET && firer && HAS_TRAIT(firer, TRAIT_BALLISTIC_PROCESSOR) && ballistic_processor_ricochets_done < ballistic_processor_max_ricochets
+		if(processor_ricochet && prob(ballistic_processor_ricochet_chance))
+			ballistic_processor_ricochets_done++
+			ricochets++
+			if(A.handle_ricochet(src))
+				on_ricochet(A)
+				impacted = list()
+				ignore_source_check = TRUE
+				decayedRange = max(0, decayedRange - reflect_range_decrease)
+				ricochet_chance *= ricochet_decay_chance
+				damage *= ricochet_decay_damage
+				range = decayedRange
+				if(hitscan)
+					store_hitscan_collision(trajectory.copy_to())
+				return TRUE
+		if(check_ricochet(A))
+			ricochets++
+			if(A.handle_ricochet(src))
+				on_ricochet(A) //if allowed, use autoaim to ricochet into someone, otherwise default to ricocheting off the object from above
+				impacted = list() // Shoot a x-ray laser at a pair of mirrors I dare you
+				ignore_source_check = TRUE // Firer is no longer immune
+				decayedRange = max(0, decayedRange - reflect_range_decrease)
+				ricochet_chance *= ricochet_decay_chance
+				damage *= ricochet_decay_damage
+				range = decayedRange
+				if(hitscan)
+					store_hitscan_collision(trajectory.copy_to())
+				return TRUE
 
 	var/distance = get_dist(T, starting) // Get the distance between the turf shot from and the mob we hit and use that for the calculations.
 	if(def_zone && check_zone(def_zone) != BODY_ZONE_CHEST)
-		def_zone = ran_zone(def_zone, max(100-(7*distance), 5) * zone_accuracy_factor) //Lower accurancy/longer range tradeoff. 7 is a balanced number to use.
+		def_zone = ran_zone(def_zone, max(100-(accuracy_falloff * distance), 5) * zone_accuracy_factor) //Lower accurancy/longer range tradeoff. 7 is a balanced number to use.
 
 	return process_hit(T, select_target(T, A, A), A)		// SELECT TARGET FIRST!
 
@@ -516,6 +573,11 @@
 	// 5. nothing
 		// (returns null)
 
+/obj/item/projectile/proc/apply_firing_intent(intent)
+	hit_incapacitated_targets = (intent == INTENT_HARM)
+	if(hit_incapacitated_targets || intent == INTENT_GRAB)
+		hit_prone_targets = TRUE
+
 //Returns true if the target atom is on our current turf and above the right layer
 //If direct target is true it's the originally clicked target.
 /obj/item/projectile/proc/can_hit_target(atom/target, direct_target = FALSE, ignore_loc = FALSE,cross_failed = FALSE)
@@ -543,19 +605,20 @@
 		var/mob/living/L = target
 		if(direct_target)
 			return TRUE
-		// If target not able to use items, move and stand - or if they're just dead, pass over.
-		if(L.stat == DEAD)
+		// Смерть и её имитацию пропускаем без прямого прицеливания.
+		if(L.stat == DEAD || HAS_TRAIT(L, TRAIT_FAKEDEATH))
 			return FALSE
-		// BLUEMOON ADD START - стрельба по лежачим целям в любом режиме, кроме HELP
+		if(hit_incapacitated_targets)
+			return TRUE
+		// Граб-интент сохраняет прежние ограничения для лежачих целей.
 		if(!hit_prone_targets)
 			var/mob/living/buckled_to = L.lowest_buckled_mob()
 			if(!buckled_to.density) // Will just be us if we're not buckled to another mob
 				return FALSE
 			if(L.resting)
 				return TRUE
-		if(L.stat) // если цель лежит, но в крите, то пули без таргета не берут её
+		if(L.stat)
 			return FALSE
-		// BLUEMOON ADD END
 		var/stunned = HAS_TRAIT(L, TRAIT_MOBILITY_NOMOVE) && HAS_TRAIT(L, TRAIT_MOBILITY_NOREST) && HAS_TRAIT(L, TRAIT_MOBILITY_NOPICKUP)
 		return !stunned || hit_stunned_targets
 	return TRUE
@@ -656,6 +719,8 @@
 		if(PROJECTILE_RICOCHET_NO)
 			return FALSE
 		if(PROJECTILE_RICOCHET_YES)
+			if(ricochets < min_ricochets)
+				return TRUE
 			var/chance = ricochet_chance * A.ricochet_chance_mod
 			if(firer && HAS_TRAIT(firer, TRAIT_NICE_SHOT))
 				chance += NICE_SHOT_RICOCHET_BONUS
@@ -687,7 +752,7 @@
 	var/turf/ending = return_predicted_turf_after_moves(moves, forced_angle)
 	return getline(current, ending)
 
-/obj/item/projectile/Process_Spacemove(movement_dir = 0, continuous_move = FALSE)
+/obj/item/projectile/Process_Spacemove(movement_dir = 0)
 	return TRUE	//Bullets don't drift in space
 
 /obj/item/projectile/process(elapsed_seconds_override)
@@ -722,11 +787,22 @@
 	var/seconds_per_step = pixel_increment_amount / pixels_per_second
 	var/allow_animation = elapsed_seconds <= (world.tick_lag * SSprojectiles.wait * 0.2)
 	var/steps_remaining = steps_this_process
+	var/pass_speed = pixels_per_second
+	var/pass_steps_left = FLOOR(SSprojectiles.max_pixels_per_process / pixel_increment_amount, 1)
 	while(steps_remaining > 0 && !QDELETED(src) && loc && trajectory)
 		var/steps_moved = pixel_move(steps_remaining, FALSE, seconds_per_step, SSprojectiles.global_projectile_speed_multiplier, allow_animation)
 		if(!isnum(steps_moved) || steps_moved <= 0)
 			break
 		steps_remaining -= steps_moved
+		pass_steps_left -= steps_moved
+		// Остаток хода был рассчитан по прежней скорости; предел прохода по-прежнему ограничивает трассу.
+		if(pixels_per_second != pass_speed && pixels_per_second > 0)
+			var/speed_ratio = pixels_per_second / pass_speed
+			var/remaining_pixels = steps_remaining * pixel_increment_amount * speed_ratio
+			steps_remaining = clamp(FLOOR(remaining_pixels / pixel_increment_amount, 1), 0, max(pass_steps_left, 0))
+			pixels_tick_leftover = (pixels_tick_leftover * speed_ratio) + remaining_pixels - (steps_remaining * pixel_increment_amount)
+			seconds_per_step = pixel_increment_amount / pixels_per_second
+			pass_speed = pixels_per_second
 	// A forceMove/override may deliberately interrupt the trace. Preserve only
 	// that unconsumed path; ordinary lag never becomes deferred movement debt.
 	if(steps_remaining > 0 && !QDELETED(src))
@@ -736,6 +812,8 @@
 	LAZYINITLIST(impacted)
 	if(fired_from)
 		SEND_SIGNAL(fired_from, COMSIG_PROJECTILE_BEFORE_FIRE, src, original)	//If no angle needs to resolve it from xo/yo!
+	if(firer && fired_from)
+		SEND_SIGNAL(firer, COMSIG_MOD_PROJECTILE_FIRE, src)
 	if(shrapnel_type)
 		AddElement(/datum/element/embed, projectile_payload = shrapnel_type)
 	if(!log_override && firer && original)
@@ -765,7 +843,15 @@
 		transform = M
 	trajectory_ignore_forcemove = TRUE
 	forceMove(starting)
-	set_light(fired_light_range, fired_light_intensity, fired_light_color)
+	// LightUp: если у снаряда задан light_* (как у лазерных лучей), используем его как fallback для fired_*
+	var/use_fired_range = fired_light_range || light_range
+	var/use_fired_power = fired_light_intensity || light_power || 1
+	var/use_fired_color = fired_light_color || light_color
+	if(!hitscan)
+		if(use_fired_range > 0)
+			set_light(use_fired_range, use_fired_power, use_fired_color)
+		else
+			set_light(fired_light_range, fired_light_intensity, fired_light_color)
 	trajectory_ignore_forcemove = FALSE
 	if(isnull(pixel_increment_amount))
 		pixel_increment_amount = SSprojectiles.global_pixel_increment_amount
@@ -885,7 +971,7 @@
 		pixel_move(ttm, TRUE, hitscan_movement_decisecond_equivalency)
 		// Hitscans still resolve asynchronously in one logical shot, but yield
 		// instead of monopolizing a lagged world tick across their full range.
-		if(TICK_CHECK)
+		if(TICK_CHECK_RESUME)
 			stoplag(1)
 
 /**
@@ -903,7 +989,62 @@
 	var/turf/oldloc = loc
 	var/old_px = pixel_x
 	var/old_py = pixel_y
-	for(var/i in 1 to times)
+	var/start_speed = pixels_per_second
+	var/skip_substeps = hitscanning && hitscan_substep_skip
+	var/i = 0
+	while(i < times)
+		i++
+		// Подшаг, который не выводит из тайла и не тратит дальность, меняет только траекторию:
+		// проходим такие подряд на локальных числах теми же сложениями, что и increment().
+		if(skip_substeps && !homing_target && isturf(loc))
+			var/turf/here = loc
+			var/step_x = trajectory.mpx * trajectory_multiplier
+			var/step_y = trajectory.mpy * trajectory_multiplier
+			var/range_step = pixel_increment_amount * trajectory_multiplier
+			var/min_x = (here.x - 1) * world.icon_size
+			var/max_x = here.x * world.icon_size
+			var/min_y = (here.y - 1) * world.icon_size
+			var/max_y = here.y * world.icon_size
+			var/next_x = trajectory.x
+			var/next_y = trajectory.y
+			var/next_leftover = pixels_range_leftover
+			var/skipped = 0
+			// Луч вдоль оси по целым пикселям (эмиттер): все такие подшаги - одним сложением, оно здесь точное.
+			var/jump
+			if(range_step > 0 && round(range_step) == range_step && round(next_leftover) == next_leftover)
+				var/frozen_x = next_x + step_x == next_x
+				var/frozen_y = next_y + step_y == next_y
+				var/jump_x = frozen_x ? ((next_x > min_x && next_x <= max_x) ? INFINITY : 0) : hitscan_axis_inert_steps(next_x, step_x, min_x, max_x)
+				var/jump_y = frozen_y ? ((next_y > min_y && next_y <= max_y) ? INFINITY : 0) : hitscan_axis_inert_steps(next_y, step_y, min_y, max_y)
+				if(!isnull(jump_x) && !isnull(jump_y))
+					jump = min(times - i + 1, jump_x, jump_y, CEILING((world.icon_size - next_leftover) / range_step, 1) - 1)
+					if(jump > 0)
+						if(!frozen_x)
+							next_x += jump * step_x
+						if(!frozen_y)
+							next_y += jump * step_y
+						next_leftover += jump * range_step
+						skipped = jump
+						i += jump
+			while(isnull(jump) && i <= times)
+				var/probe_x = next_x + step_x
+				var/probe_y = next_y + step_y
+				var/probe_leftover = next_leftover + range_step
+				if(probe_x <= min_x || probe_x > max_x || probe_y <= min_y || probe_y > max_y || probe_leftover >= world.icon_size)
+					break
+				next_x = probe_x
+				next_y = probe_y
+				next_leftover = probe_leftover
+				skipped++
+				i++
+			if(skipped)
+				trajectory.x = next_x
+				trajectory.y = next_y
+				trajectory.iteration += skipped
+				pixels_range_leftover = next_leftover
+				. += skipped
+				if(i > times)
+					break
 		// HOMING START - Too expensive to proccall at this point.
 		if(homing_target)
 			// No datum/points, too expensive.
@@ -947,6 +1088,8 @@
 			if(QDELETED(src))
 				return
 			pixels_range_leftover -= world.icon_size
+		if(pixels_per_second != start_speed)
+			break
 	if(!hitscanning && !forcemoved)
 		var/traj_px = round(trajectory.return_px(), 1)
 		var/traj_py = round(trajectory.return_py(), 1)
@@ -960,6 +1103,14 @@
 		else
 			pixel_x = traj_px
 			pixel_y = traj_py
+
+/// Сколько подшагов ось луча остаётся в (low, high], если k сложений шага точно равны сложению k * шаг. null - не равны.
+/proc/hitscan_axis_inert_steps(position, step, low, high)
+	if(round(step) != step || round(position) != position)
+		return null
+	if(step > 0)
+		return (position + step <= low) ? 0 : round((high - position) / step)
+	return (position + step > high) ? 0 : CEILING((position - low) / -step, 1) - 1
 
 /obj/item/projectile/proc/set_homing_target(atom/A)
 	if(!A || (!isturf(A) && !isturf(A.loc)))
@@ -1080,10 +1231,19 @@
 	if(!length(beam_segments))
 		return
 	. = list()
+	// Everything that lives for duration goes away on one timer per shot.
+	var/list/expiring = list()
 	if(tracer_type)
 		var/list/turfs = list()
 		for(var/datum/point/p in beam_segments)
-			. += generate_tracer_between_points(p, beam_segments[p], tracer_type, color, duration, hitscan_light_range, hitscan_light_color_override, hitscan_light_intensity, turfs)
+			. += generate_tracer_between_points(p, beam_segments[p], tracer_type, color, 0, hitscan_light_range, hitscan_light_color_override, hitscan_light_intensity, turfs)
+		if(duration > 0)
+			expiring += .
+		var/list/lights = generate_tracer_lighting(turfs, isnull(hitscan_light_color_override) ? color : hitscan_light_color_override, hitscan_light_range, hitscan_light_intensity)
+		if(duration > 0)
+			expiring += lights
+		else if(length(lights))
+			addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(______qdel_list_wrapper), lights), 5)
 	if(muzzle_type && duration > 0)
 		var/datum/point/p = beam_segments[1]
 		var/atom/movable/thing = new muzzle_type
@@ -1094,7 +1254,7 @@
 		thing.transform = M
 		thing.color = color
 		thing.set_light(muzzle_flash_range, muzzle_flash_intensity, muzzle_flash_color_override? muzzle_flash_color_override : color)
-		QDEL_IN(thing, duration)
+		expiring += thing
 	if(impacting && impact_type && duration > 0)
 		var/datum/point/p = beam_segments[beam_segments[beam_segments.len]]
 		var/atom/movable/thing = new impact_type
@@ -1105,7 +1265,9 @@
 		thing.transform = M
 		thing.color = color
 		thing.set_light(impact_light_range, impact_light_intensity, impact_light_color_override? impact_light_color_override : color)
-		QDEL_IN(thing, duration)
+		expiring += thing
+	if(length(expiring))
+		addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(______qdel_list_wrapper), expiring), duration)
 	if(cleanup)
 		cleanup_beam_segments()
 

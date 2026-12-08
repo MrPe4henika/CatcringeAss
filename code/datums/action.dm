@@ -4,8 +4,8 @@
 #define AB_CHECK_CONSCIOUS 8
 #define AB_CHECK_ALIVE 16
 
-/datum/action
 	/// The name of the action
+/datum/action
 	var/name = "Generic Action"
 	/// The description of what the action does, shown in button tooltips
 	var/desc = null
@@ -86,9 +86,13 @@
 	if(grant_to == owner)
 		return // We already have it
 	var/mob/previous_owner = owner
-	owner = grant_to
+	// Сначала снимаем всё с прежнего владельца и только потом перезаписываем owner:
+	// Remove() отписывает сигналы по owner, и при обратном порядке она отписывала
+	// уже нового владельца, а подписки старого утекали - следующий Grant на того же
+	// моба ловил "mob_statchange overridden. Use override = TRUE..." (маска в руки).
 	if(!isnull(previous_owner))
 		Remove(previous_owner)
+	owner = grant_to
 	RegisterSignal(owner, COMSIG_PARENT_QDELETING, PROC_REF(clear_ref), override = TRUE)
 
 	// Register some signals based on our check_flags
@@ -134,7 +138,7 @@
 
 /// Actually triggers the effects of the action.
 /// Called when the on-screen button is clicked, for example.
-/datum/action/proc/Trigger()
+/datum/action/proc/Trigger(trigger_flags)
 	if(!IsAvailable())
 		return FALSE
 	if(SEND_SIGNAL(src, COMSIG_ACTION_TRIGGER, target, owner) & COMPONENT_ACTION_BLOCK_TRIGGER)
@@ -177,6 +181,9 @@
 		return FALSE
 	return TRUE
 
+/datum/action/proc/format_tooltip(mob/viewer, base_description)
+	return base_description
+
 /datum/action/proc/UpdateButtons(status_only, force)
 	for(var/datum/hud/hud in viewers)
 		var/atom/movable/screen/movable/button = viewers[hud]
@@ -195,8 +202,9 @@
 			if(button.icon_state != settings["bg_state"])
 				button.icon_state = settings["bg_state"]
 		else
-			if(button.icon != button_icon)
-				button.icon = button_icon
+			var/background_file = background_icon_file()
+			if(button.icon != background_file)
+				button.icon = background_file
 			if(button.icon_state != background_icon_state)
 				button.icon_state = background_icon_state
 
@@ -213,6 +221,12 @@
 	else
 		button.color = rgb(255,255,255,255)
 		return TRUE
+
+/// Способности еретика узнаются по фону bg_ecult и берут его из своего листа, а не из backgrounds.dmi tg.
+/datum/action/proc/background_icon_file()
+	if(background_icon_state == "bg_ecult")
+		return 'modular_bluemoon/icons/mob/actions/heretic_backgrounds.dmi'
+	return button_icon
 
 /datum/action/proc/ApplyIcon(atom/movable/screen/movable/action_button/current_button, force = FALSE)
 	if(icon_icon && button_icon_state && ((current_button.button_icon_state != button_icon_state) || force))
@@ -618,18 +632,10 @@
 /datum/action/item_action/change
 	name = "Change"
 
+// Само действие обрабатывает /obj/item/picket_sign/ui_action_click - собственный Trigger()
+// здесь только уводил бы нас мимо IsAvailable() и держал вторую ссылку на плакат.
 /datum/action/item_action/nano_picket_sign
 	name = "Retext Nano Picket Sign"
-	var/obj/item/picket_sign/S
-
-/datum/action/item_action/nano_picket_sign/New(Target)
-	..()
-	if(istype(Target, /obj/item/picket_sign))
-		S = Target
-
-/datum/action/item_action/nano_picket_sign/Trigger()
-	if(istype(S))
-		S.retext(owner)
 
 /datum/action/item_action/adjust // Требует чтобы в .dmi было в конце нужной вам модельки окончание _up (Пример sechailer_up)
 
@@ -693,15 +699,15 @@
 	if(IsAvailable())
 		active = !active
 		if(active)
-			owner.research_scanner++
+			ADD_TRAIT(owner, TRAIT_RESEARCH_SCANNER, CLOTHING_TRAIT)
 		else
-			owner.research_scanner--
-		to_chat(owner, "<span class='notice'>[target] research scanner has been [active ? "activated" : "deactivated"].</span>")
+			REMOVE_TRAIT(owner, TRAIT_RESEARCH_SCANNER, CLOTHING_TRAIT)
+		to_chat(owner, span_notice("Научный сканер [target] был [active ? "активирован" : "деактивирован"]."))
 		return TRUE
 
 /datum/action/item_action/toggle_research_scanner/Remove(mob/M)
 	if(owner && active)
-		owner.research_scanner--
+		REMOVE_TRAIT(owner, TRAIT_RESEARCH_SCANNER, CLOTHING_TRAIT)
 		active = FALSE
 	..()
 
@@ -741,6 +747,16 @@
 	..()
 	var/obj/item/organ/organ_target = target
 	name = "Use [organ_target.name]"
+
+/datum/action/item_action/organ_action/toggle_zoom
+	name = "Toggle Zoom"
+	icon_icon = 'icons/mob/actions/actions_items.dmi'
+	button_icon_state = "sniper_zoom"
+
+/datum/action/item_action/organ_action/toggle_zoom/New(Target)
+	..()
+	var/obj/item/organ/organ_target = target
+	name = "Toggle [organ_target.name] Zoom"
 
 
 /datum/action/item_action/cult_dagger
@@ -962,15 +978,6 @@
 	// Shares cooldowns with other cooldown abilities of the same value, not active if null
 	var/shared_cooldown
 
-/datum/action/cooldown/CreateButton()
-	var/atom/movable/screen/movable/action_button/button = ..()
-	button.maptext = ""
-	button.maptext_x = 8
-	button.maptext_y = 0
-	button.maptext_width = 24
-	button.maptext_height = 12
-	return button
-
 /datum/action/cooldown/IsAvailable()
 	return ..() && (next_use_time <= world.time)
 
@@ -1039,10 +1046,20 @@
 	if(!button)
 		return
 	var/time_left = max(next_use_time - world.time, 0)
-	if(text_cooldown)
-		button.maptext = MAPTEXT("<b>[round(time_left/10, 0.1)]</b>")
-	if(!owner || time_left == 0)
-		button.maptext = ""
+	if(button.cooldown_maptext)
+		button.cut_overlay(button.cooldown_maptext)
+		button.cooldown_maptext = null
+	if(owner && text_cooldown && time_left)
+		var/mutable_appearance/counter = new
+		// Счётчик рисуется поверх иконки и остаётся белым при затемнении кнопки.
+		counter.appearance_flags = RESET_COLOR | RESET_ALPHA
+		counter.layer = FLOAT_LAYER
+		counter.maptext_x = 8
+		counter.maptext_width = 24
+		counter.maptext_height = 16
+		counter.maptext = MAPTEXT("<b>[round(time_left / (1 SECONDS), 0.1)]</b>")
+		button.cooldown_maptext = counter
+		button.add_overlay(counter)
 	if(IsAvailable() && owner.click_intercept == src)
 		button.color = COLOR_GREEN
 

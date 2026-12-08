@@ -4,7 +4,7 @@
 
 /atom/movable/screen/staminas
 	icon = 'modular_citadel/icons/ui/screen_gen.dmi'
-	name = "stamina"
+	name = "Выносливость"
 	icon_state = "stamina0"
 	screen_loc = ui_stamina
 	mouse_over_pointer = MOUSE_HAND_POINTER
@@ -12,9 +12,9 @@
 /atom/movable/screen/staminas/Click(location,control,params)
 	if(isliving(usr))
 		var/mob/living/L = usr
-		CONFIG_CACHE_ENTRY_AND_FETCH_VALUE(number/stamina_combat/buffer_max, buffer_max)
+		var/buffer_max = L.get_stamina_buffer_max()
 		to_chat(L, examine_block(span_notice("Усталость: <b>[L.getStaminaLoss()]</b>.<br>\
-		<br>Ваш запас выносливости составляет <b>[round((L.stamina_buffer / buffer_max) * 100, 0.1)]%</b>.")))
+		<div style='margin-top:6px'>Ваш запас выносливости составляет <b>[round((L.stamina_buffer / buffer_max) * 100, 0.1)]%</b>.</div>")))
 
 /atom/movable/screen/staminas/update_icon_state()
 	var/mob/living/carbon/user = hud?.mymob
@@ -63,10 +63,10 @@
 
 /atom/movable/screen/staminabuffer/proc/update_to_mob()
 	var/mob/living/carbon/user = hud?.mymob
-	user.UpdateStaminaBuffer(FALSE)
-	CONFIG_CACHE_ENTRY_AND_FETCH_VALUE(number/stamina_combat/buffer_max, buffer_max)
+	user?.UpdateStaminaBuffer(FALSE)
 	if(!user?.client)
 		return FALSE
+	var/buffer_max = user.get_stamina_buffer_max()
 	if(user.stat == DEAD || (user.combat_flags & COMBAT_FLAG_HARD_STAMCRIT) || (user.hal_screwyhud in 1 to 2))
 		icon_state = "stambuffer0"
 		return FALSE

@@ -272,7 +272,7 @@
 	// Засветка экрана, сильная тряска и случайный трек из джукбокса при употреблении (радуга в on_mob_life)
 	if(L.client)
 		shake_camera(L, 18, 5)
-		if(SSjukeboxes.songs.len)
+		if(SSjukeboxes.songs.len && SSjukeboxes.jukebox_sound_enabled(L))
 			var/datum/track/picked = pick(SSjukeboxes.songs)
 			SEND_SOUND(L, sound(picked.song_path, repeat = 1, wait = 0, channel = 990, volume = 50))
 	if(iscarbon(L))
@@ -407,6 +407,7 @@
 	..()
 	ADD_TRAIT(L, TRAIT_FEARLESS, type)
 	SEND_SIGNAL(L, COMSIG_ADD_MOOD_EVENT, "happiness_drug", /datum/mood_event/happiness_drug)
+	SEND_SIGNAL(L, COMSIG_CLEAR_MOOD_EVENT, "inteq_propagand_scared")
 
 /datum/reagent/drug/happiness/on_mob_delete(mob/living/L)
 	REMOVE_TRAIT(L, TRAIT_FEARLESS, type)

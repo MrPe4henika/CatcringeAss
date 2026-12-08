@@ -34,7 +34,7 @@
 	languagewhitelist = list("Encoded Audio Language")
 
 	//special cybernetic organ for getting power from apcs
-	mutant_organs = list(/obj/item/organ/cyberimp/arm/power_cord)
+	mutant_organs = list(/obj/item/organ/cyberimp/arm/power_cord, /obj/item/organ/synthetic_radio)
 
 	exotic_bloodtype = "HF" // BLUEMOON EDIT - было "S"
 	exotic_blood_color = BLOOD_COLOR_OIL
@@ -48,3 +48,23 @@
 		// They're also robots
 		/obj/item/stock_parts/cell/family
 	)
+
+/datum/species/synthliz/on_species_gain(mob/living/carbon/C, datum/species/old_species, pref_load)
+	var/datum/component/neural_interface/interface = C.LoadComponent(/datum/component/neural_interface)
+	interface?.AddSource("SPECIES")
+	. = ..()
+	give_synth_battery(C)
+	give_synth_radio(C)
+	give_synth_system(C)
+
+/datum/species/synthliz/on_species_loss(mob/living/carbon/human/C, datum/species/new_species, pref_load)
+	clear_synth_battery(C)
+	clear_synth_radio(C)
+	clear_synth_system(C)
+	var/datum/component/neural_interface/interface = C.LoadComponent(/datum/component/neural_interface)
+	interface?.RemoveSource("SPECIES")
+	. = ..()
+
+/datum/species/synthliz/spec_updatehealth(mob/living/carbon/human/H)
+	if(H.getCloneLoss() > 0)
+		H.setCloneLoss(0, TRUE)

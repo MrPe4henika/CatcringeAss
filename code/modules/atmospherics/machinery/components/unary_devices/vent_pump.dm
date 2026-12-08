@@ -47,6 +47,23 @@
 	radio_connection = null
 	return ..()
 
+/obj/machinery/atmospherics/components/unary/vent_pump/on_area_swap(area/old_area, area/new_area)
+	. = ..()
+	// broadcast_status() прописывает вент в get_base_area(src), а не в саму область турфа -
+	// снимать регистрацию надо оттуда же, иначе у подобласти запись остаётся навсегда.
+	var/area/old_base = get_base_area(old_area)
+	if(old_base)
+		// Имя содержит название зоны и серийник (см. register_in_area). Сбрасываем его ТОЛЬКО
+		// если оно и было автогенерённым: замапленное вручную имя вент обязан сохранить.
+		if(name == old_base.air_vent_names[id_tag])
+			name = initial(name)
+		old_base.air_vent_names -= id_tag
+		old_base.air_vent_info -= id_tag
+	// Регистрация в новой зоне отдельно от broadcast_status(): тот выходит сразу без
+	// радиоканала, и вент без радио оставался вообще ни в одной области.
+	register_in_area()
+	broadcast_status()
+
 /obj/machinery/atmospherics/components/unary/vent_pump/update_icon_nopipes()
 	cut_overlays()
 	if(showpipe)
@@ -85,11 +102,19 @@
 /obj/machinery/atmospherics/components/unary/vent_pump/process_atmos()
 	if(atmos_idle_until > world.time)
 		return
+	atmos_pipe_blind = TRUE
 	if(!is_operational)
 		// Woken by power_change(); no point polling an unpowered vent.
 		atmos_consider_idle()
 		return
 	if(!nodes[1])
+		// До atmosinit() нод нет ни у одной машины, и замапленное on = TRUE нельзя
+		// терять: mid-round шаблон успевает получить фаер SSair между New() и
+		// setup_template_machinery(), потому что маплоадер спит на CHECK_TICK.
+		if(!atmos_initialized)
+			atmos_pipe_blind = FALSE
+			atmos_consider_idle()
+			return
 		on = FALSE
 	if(!on || welded)
 		// Woken by receive_signal()/welder_act().
@@ -112,6 +137,9 @@
 			pressure_delta = min(pressure_delta, (external_pressure_bound - environment_pressure))
 		if(pressure_checks&INT_BOUND)
 			pressure_delta = min(pressure_delta, (air_contents.return_pressure() - internal_pressure_bound))
+			atmos_pipe_blind = FALSE
+		else if(pressure_delta > ATMOS_VENT_PRESSURE_EPSILON)
+			atmos_pipe_blind = FALSE
 
 		// Sub-epsilon imbalances are invisible to players but a transfer would
 		// re-excite the room's turfs every fire, forever.
@@ -130,6 +158,7 @@
 				moles_delta = min(moles_delta, (environment_pressure - external_pressure_bound) * environment.return_volume() / (environment.return_temperature() * R_IDEAL_GAS_EQUATION))
 			if(pressure_checks&INT_BOUND)
 				moles_delta = min(moles_delta, (internal_pressure_bound - air_contents.return_pressure()) * our_multiplier)
+				atmos_pipe_blind = FALSE
 
 			// Same epsilon as above, expressed in moles of environment air.
 			var/epsilon_moles = ATMOS_VENT_PRESSURE_EPSILON * environment.return_volume() / (environment.return_temperature() * R_IDEAL_GAS_EQUATION)
@@ -170,13 +199,25 @@
 		"sigtype" = "status"
 	))
 
-	var/area/A = get_base_area(src)
-	if(!A.air_vent_names[id_tag])
-		name = "\improper [A.name] vent pump #[A.air_vent_names.len + 1]"
-		A.air_vent_names[id_tag] = name
-	A.air_vent_info[id_tag] = signal.data
+	var/area/A = register_in_area()
+	if(A)
+		A.air_vent_info[id_tag] = signal.data
 
 	radio_connection.post_signal(src, signal, radio_filter_out)
+
+/// Прописывает вент в реестре имён базовой области и выдаёт ему автоимя, если своего нет.
+/// Вынесено из broadcast_status(): реестр области обновлять надо и без радиоканала,
+/// иначе вент, у которого зону сменили под ногами, не числится нигде.
+/obj/machinery/atmospherics/components/unary/vent_pump/proc/register_in_area()
+	var/area/base_area = get_base_area(src)
+	if(!base_area)
+		return null
+	if(!base_area.air_vent_names[id_tag])
+		if(name == initial(name)) // своё имя с карты не затираем
+			base_area.air_vent_serial++
+			name = "\improper [base_area.name] vent pump #[base_area.air_vent_serial]"
+		base_area.air_vent_names[id_tag] = name
+	return base_area
 
 
 /obj/machinery/atmospherics/components/unary/vent_pump/atmosinit()

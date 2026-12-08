@@ -164,6 +164,7 @@
  * If visualsOnly is true, you can omit any work that doesn't visually appear on the character sprite
  */
 /datum/outfit/proc/equip(mob/living/carbon/human/H, visualsOnly = FALSE, client/preference_source)
+	H.synth_outfit_equipping = TRUE
 	pre_equip(H, visualsOnly, preference_source)
 
 	//Start with uniform,suit,backpack for additional slots
@@ -265,11 +266,22 @@
 	// BLUEMOON ADD END
 
 	post_equip(H, visualsOnly, preference_source)
+	H.synth_outfit_equipping = FALSE
+	if(isrobotic(H))
+		H.dna.species.migrate_synth_headset_keys(H)
 
 	if(!visualsOnly)
 		apply_fingerprints(H)
 		if(internals_slot)
-			H.internal = H.get_item_by_slot(internals_slot)
+			//в слоте может лежать что угодно (кастомные админские аутфиты задают
+			//internals_slot вручную) - в internal пускаем только баллон, иначе дыхание
+			//каждый тик падает на remove_air_volume()
+			//старый источник тоже сбрасываем: до этой проверки слот перезаписывался безусловно,
+			//и аутфит, снявший с моба баллон, оставлял бы H.internal висеть на удалённом предмете
+			H.internal = null
+			var/obj/item/tank/internals_tank = H.get_item_by_slot(internals_slot)
+			if(istype(internals_tank))
+				H.internal = internals_tank
 			H.update_action_buttons_icon()
 		if(implants)
 			for(var/implant_type in implants)

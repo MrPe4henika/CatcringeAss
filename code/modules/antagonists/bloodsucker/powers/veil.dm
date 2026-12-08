@@ -94,6 +94,10 @@
 	//H.eye_color = random_eye_color()
 	REMOVE_TRAIT(H, TRAIT_DISFIGURED, null) //
 	H.dna.features = random_features(H.dna.species?.id, H.gender)
+	// Маскировка не заменяет конечности и не стирает врождённую анатомию.
+	H.dna.features["innate_features"] = prev_features["innate_features"]
+	if(HAS_TRAIT(H, TRAIT_NAGA_ANATOMY))
+		H.dna.features["taur"] = prev_features["taur"]
 
 	// Apply Appearance
 	H.update_body(TRUE) // Outfit and underwear, also body and privates.
@@ -103,7 +107,7 @@
 
 	// Wait here until we deactivate power or go unconscious
 	var/datum/antagonist/bloodsucker/bloodsuckerdatum = owner.mind.has_antag_datum(ANTAG_DATUM_BLOODSUCKER)
-	while (ContinueActive(owner) && istype(bloodsuckerdatum))//active && owner && owner.stat == CONSCIOUS)
+	while (ContinueActive(owner) && !QDELETED(bloodsuckerdatum))//active && owner && owner.stat == CONSCIOUS)
 		bloodsuckerdatum.AddBloodVolume(-0.2)
 		sleep(10)
 
@@ -141,12 +145,18 @@
 		//H.disabilities = prev_disabilities // Restore HUSK, CLUMSY, etc.
 		if (prev_disfigured)
 			ADD_TRAIT(H, TRAIT_DISFIGURED, "husk") // NOTE: We are ASSUMING husk. // H.status_flags |= DISFIGURED	// Restore "Unknown" disfigurement
+		var/list/current_innate_features = H.dna.features["innate_features"]
+		var/current_taur = H.dna.features["taur"]
 		H.dna.features = prev_features
+		H.dna.features["innate_features"] = current_innate_features
+		if(HAS_TRAIT(H, TRAIT_NAGA_ANATOMY))
+			H.dna.features["taur"] = current_taur
 		// Apply Appearance
 		H.update_body(TRUE) // Outfit and underwear, also body and privates.
 		H.update_hair()
 		H.update_body_parts()	// Body itself, maybe skin color?
-		cast_effect() // POOF
+		if(!deactivating_on_removal)
+			cast_effect() // POOF
 
 	// CAST EFFECT //	// General effect (poof, splat, etc) when you cast. Doesn't happen automatically!
 /datum/action/cooldown/bloodsucker/veil/proc/cast_effect()

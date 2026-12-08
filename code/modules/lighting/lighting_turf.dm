@@ -1,15 +1,15 @@
 /turf
-	var/dynamic_lighting = TRUE
 	luminosity           = 1
+	/// Производное состояние освещения турфа, см. TURF_HAS_OPAQUE_ATOM и
+	/// TURF_LIGHTING_CORNERS_INITIALISED в code/__DEFINES/turf_flags.dm.
+	var/tmp/lighting_flags = NONE
 
-	var/tmp/lighting_corners_initialised = FALSE
 
 	var/tmp/atom/movable/lighting_object/lighting_object // Our lighting object.
 	var/tmp/datum/lighting_corner/lc_topleft
 	var/tmp/datum/lighting_corner/lc_topright
 	var/tmp/datum/lighting_corner/lc_bottomleft
 	var/tmp/datum/lighting_corner/lc_bottomright
-	var/tmp/has_opaque_atom = FALSE // Not to be confused with opacity, this will be TRUE if there's any opaque atom on the tile.
 	var/tmp/shadow_weight_sum = 0 // Accumulated shadow weight from non-opaque atoms with shadow_weight > 0. Clamped to 1.0.
 	var/tmp/cached_lumcount // Cached normalized brightness for get_lumcount() (null = dirty)
 	/// Lumcount от оверлейного света (/datum/component/overlay_lighting), поверх корнер-системы.
@@ -55,11 +55,14 @@
 	if (!IS_DYNAMIC_LIGHTING(our_area) && !light_sources)
 		return
 
-	if (!lighting_corners_initialised)
+	if (!(lighting_flags & TURF_LIGHTING_CORNERS_INITIALISED))
 		generate_missing_corners()
 
 	new /atom/movable/lighting_object(src)
+	activate_lighting_corners()
 
+/// Включает неактивные углы турфа и досчитывает в них уже горящие источники.
+/turf/proc/activate_lighting_corners()
 	var/datum/light_source/S
 	var/i
 #define OPERATE(corner) \
@@ -75,6 +78,36 @@
 	OPERATE(lc_bottomleft)
 	OPERATE(lc_topleft)
 #undef OPERATE
+
+/**
+ * Перелёт шаттла: объект света уходит с этого турфа на new_turf целиком.
+ * Итог тот же, что у lighting_clear_overlay() здесь и lighting_build_overlay() на new_turf,
+ * но без qdel и new объекта на каждый турф шаттла.
+ */
+/turf/proc/carry_lighting_object_to(turf/new_turf)
+	var/atom/movable/lighting_object/carried = lighting_object
+	lighting_object = null
+	luminosity = 1
+	PROC_ON_CORNERS(update_active())
+
+	if(new_turf.lighting_object)
+		qdel(new_turf.lighting_object, force = TRUE)
+	if(!(new_turf.lighting_flags & TURF_LIGHTING_CORNERS_INITIALISED))
+		new_turf.generate_missing_corners()
+	carried.loc = new_turf
+	carried.affected_turf = new_turf
+	new_turf.lighting_object = carried
+	new_turf.luminosity = 0
+	if(GLOB.lighting_defer_active)
+		GLOB.lighting_deferred_starlight += new_turf
+	else
+		for(var/turf/open/space/space_tile in RANGE_TURFS(1, new_turf))
+			space_tile.update_starlight()
+	carried.calculate_area_blend()
+	if(!carried.needs_update)
+		carried.needs_update = TRUE
+		GLOB.lighting_update_objects += carried
+	new_turf.activate_lighting_corners()
 
 // Used to get a scaled lumcount.
 /turf/proc/get_lumcount(var/minlum = 0, var/maxlum = 1)
@@ -106,16 +139,19 @@
 // Can't think of a good name, this proc will recalculate the has_opaque_atom variable.
 // Full contents scan — used when opacity changes (need to check all atoms for remaining opaque ones).
 /turf/proc/recalc_atom_opacity()
-	var/old_opaque = has_opaque_atom
+	var/old_opaque = lighting_flags & TURF_HAS_OPAQUE_ATOM
 	var/old_weight = shadow_weight_sum
-	has_opaque_atom = opacity
 	if(opacity)
+		lighting_flags |= TURF_HAS_OPAQUE_ATOM
 		shadow_weight_sum = 1
 	else
-		shadow_weight_sum = shadow_weight // turf's own weight
-		for(var/atom/A in src.contents)
+		lighting_flags &= ~TURF_HAS_OPAQUE_ATOM
+		// Собственного веса у турфа нет: shadow_weight стоит на движимом, ни один тип турфа его
+		// не задавал, а слот на каждом турфе мира стоил мегабайты.
+		shadow_weight_sum = 0
+		for(var/atom/movable/A in src.contents)
 			if(A.opacity)
-				has_opaque_atom = TRUE
+				lighting_flags |= TURF_HAS_OPAQUE_ATOM
 				shadow_weight_sum = 1
 				break
 			if(A.shadow_weight > 0)
@@ -125,7 +161,7 @@
 	if(GLOB.lighting_defer_active)
 		return
 	// If opacity state changed, update light visibility AND contact shadows
-	if(has_opaque_atom != old_opaque)
+	if((lighting_flags & TURF_HAS_OPAQUE_ATOM) != old_opaque)
 		PROC_ON_CORNERS(recalc_opaque_neighbors())
 	// If only shadow weight changed (no opacity change), still update contact shadows
 	else if(abs(shadow_weight_sum - old_weight) > 0.01)
@@ -134,7 +170,7 @@
 /// Incremental shadow weight adjustment — avoids full contents scan for non-opaque atom enter/exit.
 /// Only valid when the atom is NOT opaque (opaque changes must use recalc_atom_opacity).
 /turf/proc/adjust_shadow_weight(delta)
-	if(has_opaque_atom)
+	if(lighting_flags & TURF_HAS_OPAQUE_ATOM)
 		return // Opaque atom present = weight locked at 1.0, delta irrelevant
 	var/old_weight = shadow_weight_sum
 	shadow_weight_sum = clamp(shadow_weight_sum + delta, 0, 1)
@@ -153,7 +189,7 @@
 		else if(Obj.shadow_weight > 0)
 			adjust_shadow_weight(-Obj.shadow_weight)
 
-/turf/proc/change_area(var/area/old_area, var/area/new_area, skip_blend = FALSE, skip_machinery = FALSE)
+/turf/proc/change_area(var/area/old_area, var/area/new_area, skip_blend = FALSE, skip_machinery = FALSE, skip_lighting = FALSE)
 	// Handing a turf between areas (admin area editing, shuttle creation) never fires area
 	// Entered/Exited for what is standing on it, so machinery would go on listening to the area it
 	// left. Re-point it here - this is the only moment the swap is observable.
@@ -170,11 +206,13 @@
 	if(old_area != new_area && !skip_machinery)
 		for(var/obj/machinery/machine in contents)
 			machine.register_power_change_area(new_area)
+			machine.on_area_swap(old_area, new_area)
 			// Каналы новой области отличаются от старой, а сигнала о смене питания по ней уже не будет -
 			// синхронизируем machine_stat сразу, как это делает on_enter_area().
 			machine.power_change()
 	if(SSlighting.initialized)
-		if (new_area.dynamic_lighting != old_area.dynamic_lighting)
+		// skip_lighting: объект света перенёс сам вызывающий, см. carry_lighting_object_to().
+		if (!skip_lighting && new_area.dynamic_lighting != old_area.dynamic_lighting)
 			if (new_area.dynamic_lighting)
 				lighting_build_overlay()
 			else
@@ -187,6 +225,15 @@
 			   old_area.contact_shadow_multiplier != new_area.contact_shadow_multiplier || \
 			   old_area.ambient_light != new_area.ambient_light)
 				recalc_area_blend_region()
+	update_fullbright_overlay(new_area)
+
+/// Засветка турфа под его этаж: снимается со всех смещений и ставится заново, если зоне turf_area она нужна.
+/turf/proc/update_fullbright_overlay(area/turf_area)
+	for(var/glow in GLOB.fullbright_turf_overlays)
+		if(glow)
+			overlays -= glow
+	if(TURF_NEEDS_OWN_FULLBRIGHT(src, turf_area))
+		overlays += fullbright_turf_overlay(src)
 
 /// Queues blended area profile recalculation on this turf and its cardinal neighbors.
 /// Called when a turf changes area or an area's lighting profile is modified.
@@ -224,7 +271,7 @@
 			GLOB.lighting_update_objects += neighbor.lighting_object
 
 /turf/proc/generate_missing_corners()
-	if (!IS_DYNAMIC_LIGHTING(src) && !light_sources)
+	if (!TURF_IS_DYNAMIC_LIGHTING(src) && !light_sources)
 		return
 	// Corners must never be qdel'd; if a ref is stale, allow recreation (avoids bad state during moves)
 	if(lc_topright && QDELETED(lc_topright))
@@ -235,7 +282,7 @@
 		lc_bottomleft = null
 	if(lc_topleft && QDELETED(lc_topleft))
 		lc_topleft = null
-	lighting_corners_initialised = TRUE
+	lighting_flags |= TURF_LIGHTING_CORNERS_INITIALISED
 	// counterclockwise from 0 to 360.
 	if(!lc_topright)
 		new /datum/lighting_corner(src, NORTHEAST)

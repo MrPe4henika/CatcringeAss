@@ -5,7 +5,7 @@
 	name = "MOD visor module"
 	desc = "Дисплей, установленный в забрало костюма. Говорят, они также позволяют видеть то, что позади вас."
 	module_type = MODULE_TOGGLE
-	complexity = 2
+	complexity = 1
 	active_power_cost = DEFAULT_CHARGE_DRAIN * 0.3
 	incompatible_modules = list(/obj/item/mod/module/visor)
 	cooldown_time = 0.5 SECONDS
@@ -17,6 +17,7 @@
 	var/datum/component/neural_interface/interface
 	var/list/monitors = list()
 	var/interface_source
+	required_modpart_index = MOD_PART_HEAD
 
 /obj/item/mod/module/visor/on_activation()
 	. = ..()
@@ -36,7 +37,6 @@
 	for(var/trait in visor_traits)
 		ADD_TRAIT(mod.wearer, trait, MOD_TRAIT)
 	mod.wearer.update_sight()
-
 
 /obj/item/mod/module/visor/on_deactivation(display_message = TRUE, deleting = FALSE)
 	. = ..()

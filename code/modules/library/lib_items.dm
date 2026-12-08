@@ -16,8 +16,8 @@
 
 /obj/structure/bookcase
 	name = "bookcase"
-	icon = 'icons/obj/library.dmi'
-	icon_state = "bookempty"
+	icon = 'icons/obj/bookcase.dmi'
+	icon_state = "caseempty-0"
 	desc = "A great place for storing knowledge."
 	anchored = FALSE
 	density = TRUE
@@ -25,7 +25,7 @@
 	opacity = FALSE
 	resistance_flags = FLAMMABLE
 	max_integrity = 200
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 50, ACID = 0)
+	armor_type = /datum/armor/wood_and_bamboo
 	var/state = BOOKCASE_UNANCHORED
 	/// When enabled, books_to_load number of random books will be generated for this bookcase when first interacted with.
 	var/load_random_books = FALSE
@@ -38,6 +38,8 @@
 	. = ..()
 	if(!anchored)
 		. += "<span class='notice'>The <i>bolts</i> on the bottom are unsecured.</span>"
+		if(!opacity)
+			. += "<span class='notice'>There's space for a <i>wooden</i> back panel.</span>"
 	else
 		. += "<span class='notice'>It's secured in place with <b>bolts</b>.</span>"
 	switch(state)
@@ -84,6 +86,12 @@
 				if(I.use_tool(src, user, 20, volume=50))
 					to_chat(user, "<span class='notice'>You pry the frame apart.</span>")
 					deconstruct(TRUE)
+			else if(istype(I, /obj/item/stack/sheet/mineral/wood) && !opacity)
+				var/obj/item/stack/sheet/mineral/wood/W = I
+				W.use(1)
+				to_chat(user, "<span class='notice'>You add a back panel.</span>")
+				opacity = TRUE
+				update_icon()
 
 		if(BOOKCASE_ANCHORED)
 			if(istype(I, /obj/item/stack/sheet/mineral/wood))
@@ -155,7 +163,7 @@
 
 /obj/structure/bookcase/deconstruct(disassembled = TRUE)
 	var/atom/Tsec = drop_location()
-	new /obj/item/stack/sheet/mineral/wood(Tsec, 4)
+	new /obj/item/stack/sheet/mineral/wood(Tsec, opacity ? 4 : 3)
 	for(var/obj/item/I in contents)
 		if(!isbook(I))
 			continue
@@ -165,16 +173,26 @@
 
 /obj/structure/bookcase/update_icon_state()
 	if(state == BOOKCASE_UNANCHORED || state == BOOKCASE_ANCHORED)
-		icon_state = "bookempty"
+		icon_state = "caseempty-[opacity]"
+		return
+	icon_state = "case-[opacity]"
+
+/obj/structure/bookcase/update_overlays()
+	. = ..()
+	if(state != BOOKCASE_FINISHED)
 		return
 	var/amount = contents.len
 	if(load_random_books)
 		amount += books_to_load
-	icon_state = "book-[clamp(amount, 0, 5)]"
-
+	if(amount)
+		. += "book-[clamp(amount, 1, 6)]"
 
 /obj/structure/bookcase/manuals/engineering
 	name = "engineering manuals bookcase"
+
+/obj/structure/bookcase/manuals/engineering/opacity
+	opacity = TRUE
+	icon_state = "case-1"
 
 /obj/structure/bookcase/manuals/engineering/Initialize(mapload)
 	. = ..()
@@ -189,6 +207,10 @@
 /obj/structure/bookcase/manuals/research_and_development
 	name = "\improper R&D manuals bookcase"
 
+/obj/structure/bookcase/manuals/research_and_development/opacity
+	opacity = TRUE
+	icon_state = "case-1"
+
 /obj/structure/bookcase/manuals/research_and_development/Initialize(mapload)
 	. = ..()
 	new /obj/item/book/manual/wiki/research_and_development(src)
@@ -196,6 +218,10 @@
 
 /obj/structure/bookcase/manuals/medical
 	name = "medical manuals bookcase"
+
+/obj/structure/bookcase/manuals/medical/opacity
+	opacity = TRUE
+	icon_state = "case-1"
 
 /obj/structure/bookcase/manuals/medical/Initialize(mapload)
 	. = ..()
@@ -231,6 +257,10 @@
 /obj/item/book/attack_self(mob/user)
 	if(!user.can_read(src))
 		return
+	if(dat && (!istype(src, /obj/item/book/manual) || !unique))
+		ui_interact(user)
+		user.visible_message(span_notice("[user] открывает книгу «[html_encode(html_decode(title || name))]» и начинает читать."))
+		return
 	if(dat)
 		var/book_w = 0
 		var/book_h = 0
@@ -249,6 +279,21 @@
 		// SEND_SIGNAL(user, COMSIG_ADD_MOOD_EVENT, "book_nerd", /datum/mood_event/book_nerd)
 	else
 		to_chat(user, "<span class='notice'>This book is completely blank!</span>")
+
+/obj/item/book/ui_interact(mob/user, datum/tgui/ui)
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(ui)
+		ui.send_full_update()
+		return
+	ui = new(user, src, "LibraryBook", html_decode(title || name))
+	ui.open()
+
+/obj/item/book/ui_static_data(mob/user)
+	return list(
+		"title" = html_decode(title || name),
+		"author" = author ? html_decode(author) : null,
+		"content" = dat,
+	)
 
 
 /obj/item/book/attackby(obj/item/I, mob/user, params)
@@ -334,6 +379,9 @@
 					to_chat(user, "<span class='notice'>[I]'s screen flashes: 'Book stored in buffer. Title added to general inventory.'</span>")
 
 	else if(istype(I, /obj/item/kitchen/knife) || I.tool_behaviour == TOOL_WIRECUTTER)
+		if(flags_1 & HOLOGRAM_1)
+			to_chat(user, span_warning("Голографическую книгу нельзя вырезать."))
+			return
 		to_chat(user, "<span class='notice'>You begin to carve out [title]...</span>")
 		if(do_after(user, 30, target = src))
 			to_chat(user, "<span class='notice'>You carve out the pages from [title]! You didn't want to read it anyway.</span>")

@@ -49,13 +49,13 @@
 
 	var/static/list/tool_behaviors = list(
 		TOOL_WELDER = list(
-			SCREENTIP_CONTEXT_LMB = list(INTENT_HELP = "Repair"),
+			SCREENTIP_CONTEXT_LMB = list(INTENT_HELP = "Починить"),
 		),
 		TOOL_WRENCH = list(
-			SCREENTIP_CONTEXT_LMB = list(INTENT_ANY = "Anchor/Unanchor"),
+			SCREENTIP_CONTEXT_LMB = list(INTENT_ANY = "Закрепить/открепить"),
 		),
 		TOOL_WIRECUTTER= list(
-			SCREENTIP_CONTEXT_LMB = list(INTENT_ANY = "Cut"),
+			SCREENTIP_CONTEXT_LMB = list(INTENT_ANY = "Разрезать"),
 		)
 	)
 
@@ -109,8 +109,11 @@
 	. = ..()
 	if(get_dir(loc, target) & dir)
 		var/checking = FLYING | FLOATING
-		return . || mover.throwing || mover.movement_type & checking
+		return . || mover.throwing || mover.movement_type & checking || (mover.pass_flags & PASSJUMP)
 	return TRUE
+
+/obj/structure/railing/CanAStarPass(obj/item/card/id/ID, to_dir, atom/movable/caller)
+	return !density || !(to_dir & dir)
 
 /obj/structure/railing/corner/CanPass()
 	..()
@@ -120,7 +123,7 @@
 	..()
 	if(get_dir(loc, target) & dir)
 		var/checking = PHASING | FLYING | FLOATING
-		return !density || mover.throwing || mover.movement_type & checking || mover.move_force >= MOVE_FORCE_EXTREMELY_STRONG
+		return !density || mover.throwing || mover.movement_type & checking || mover.move_force >= MOVE_FORCE_EXTREMELY_STRONG || (mover.pass_flags & PASSJUMP)
 	return TRUE
 
 /obj/structure/railing/corner/CheckExit()

@@ -24,13 +24,14 @@
 	if(!d_type || !def_zone)
 		return FALSE
 	var/protection = 0
+	var/coverage_flags = zone2body_parts_covered_complicated(def_zone.get_clothing_zone()) | def_zone.body_part
 	var/list/body_parts = list(head, wear_mask, wear_suit, w_uniform, w_underwear, w_socks, w_shirt, back, gloves, wrists, shoes, belt, s_store, glasses, ears, ears_extra, wear_id, wear_neck) //Everything but pockets. Pockets are l_store and r_store. (if pockets were allowed, putting something armored, gloves or hats for example, would double up on the armor) //skyrat edit
 	for(var/bp in body_parts)
 		if(!bp)
 			continue
 		if(istype(bp, /obj/item/clothing))
 			var/obj/item/clothing/C = bp
-			if(C.body_parts_covered & def_zone.body_part && istype(C.armor, /datum/armor))
+			if(C.body_parts_covered & coverage_flags && istype(C.armor, /datum/armor))
 				var/rating = C.armor.getRating(d_type)
 				if(isnum(rating))
 					protection += rating
@@ -43,13 +44,14 @@
 ///Get all the clothing on a specific body part
 /mob/living/carbon/human/proc/clothingonpart(obj/item/bodypart/def_zone)
 	var/list/covering_part = list()
+	var/coverage_flags = zone2body_parts_covered_complicated(def_zone?.get_clothing_zone()) | def_zone?.body_part
 	var/list/body_parts = list(head, wear_mask, wear_suit, w_uniform, back, gloves, shoes, belt, s_store, glasses, ears, wear_id, wear_neck) //Everything but pockets. Pockets are l_store and r_store. (if pockets were allowed, putting something armored, gloves or hats for example, would double up on the armor)
 	for(var/bp in body_parts)
 		if(!bp)
 			continue
 		if(bp && istype(bp , /obj/item/clothing))
 			var/obj/item/clothing/C = bp
-			if(C.body_parts_covered & def_zone.body_part)
+			if(C.body_parts_covered & coverage_flags)
 				covering_part += C
 	return covering_part
 
@@ -59,6 +61,9 @@
 
 
 /mob/living/carbon/human/bullet_act(obj/item/projectile/P, def_zone, piercing_hit = FALSE)
+	// Активный сандевистан с шансом уклоняет от любого проджектайла.
+	if(try_sandevistan_dodge(P))
+		return BULLET_ACT_FORCE_PIERCE
 	if(dna && dna.species)
 		var/spec_return = dna.species.bullet_act(P, src)
 		if(spec_return)
@@ -70,6 +75,17 @@
 			if(!(martial_art_result == BULLET_ACT_HIT))
 				return martial_art_result
 	return ..()
+
+/// Если у человека стоит активный сандевистан, с шансом уклоняется от проджектайла (возвращает TRUE).
+/mob/living/carbon/human/proc/try_sandevistan_dodge(obj/item/projectile/P)
+	var/obj/item/organ/cyberimp/brain/sandevistan/S = getorganslot(ORGAN_SLOT_BRAIN_SANDEVISTAN)
+	if(!istype(S) || !S.active)
+		return FALSE
+	if(!prob(S.projectile_dodge_chance))
+		return FALSE
+	playsound(get_turf(src), pick('sound/weapons/bulletflyby.ogg', 'sound/weapons/bulletflyby2.ogg', 'sound/weapons/bulletflyby3.ogg'), 75, TRUE)
+	balloon_alert_to_viewers("[src] уклоняется от снаряда!", "Вы уклоняетесь от снаряда!")
+	return TRUE
 
 /mob/living/carbon/human/proc/check_martial_melee_block()
 	if(mind)
@@ -126,9 +142,9 @@
 			hulk_verb_continous = "pummels"
 			hulk_verb_simple = "pummel"
 		playsound(loc, user.dna.species.attack_sound, 25, 1, -1)
-		visible_message("<span class='danger'>[user] [hulk_verb_continous] [src]!</span>", \
-						"<span class='userdanger'>[user] [hulk_verb_continous] you!</span>", null, COMBAT_MESSAGE_RANGE, null, user,
-						"<span class='danger'>You [hulk_verb_simple] [src]!</span>")
+		visible_message(span_danger("[user] [hulk_verb_continous] [src]!"), \
+						span_userdanger("[user] [hulk_verb_continous] you!"), null, COMBAT_MESSAGE_RANGE, null, user,
+						span_danger("You [hulk_verb_simple] [src]!"))
 		apply_damage(15, BRUTE, wound_bonus=10)
 		return TRUE
 
@@ -155,16 +171,16 @@
 		var/obj/item/I = get_active_held_item()
 		if(I && dropItemToGround(I))
 			playsound(loc, 'sound/weapons/slash.ogg', 25, 1, -1)
-			visible_message("<span class='danger'>[M] разоружает [src]!</span>", \
-					"<span class='userdanger'>[M] разоружил вас!</span>", null, COMBAT_MESSAGE_RANGE, null, M,
-					"<span class='danger'>Вы разоружили [src]!</span>")
+			visible_message(span_danger("[M] разоружает [src]!"), \
+					span_userdanger("[M] разоружил вас!"), null, COMBAT_MESSAGE_RANGE, null, M,
+					span_danger("Вы разоружили [src]!"))
 		else if(!M.client || prob(5)) // only natural monkeys get to stun reliably, (they only do it occasionaly)
 			playsound(loc, 'sound/weapons/pierce.ogg', 25, 1, -1)
 			DefaultCombatKnockdown(100)
 			log_combat(M, src, "tackled")
-			visible_message("<span class='danger'>[M] повалил [src]!</span>", \
-				"<span class='userdanger'>[M] повалил вас!</span>", null, COMBAT_MESSAGE_RANGE, null, M,
-				"<span class='danger'>Вы повалили [src]!</span>")
+			visible_message(span_danger("[M] повалил [src]!"), \
+				span_userdanger("[M] повалил вас!"), null, COMBAT_MESSAGE_RANGE, null, M,
+				span_danger("Вы повалили [src]!"))
 
 	if(M.limb_destroyer)
 		dismembering_strike(M, affecting.body_zone)
@@ -185,9 +201,9 @@
 		var/damage = prob(90) ? M.meleeSlashHumanPower : 0
 		if(!damage)
 			playsound(loc, 'sound/weapons/slashmiss.ogg', 50, 1, -1)
-			visible_message("<span class='danger'>[M] has lunged at [src]!</span>", \
-				"<span class='userdanger'>[M] has lunged at you!</span>", target = M, \
-				target_message = "<span class='danger'>You have lunged at [src]!</span>")
+			visible_message(span_danger("[M] has lunged at [src]!"), \
+				span_userdanger("[M] has lunged at you!"), target = M, \
+				target_message = span_danger("You have lunged at [src]!"))
 			return FALSE
 		var/obj/item/bodypart/affecting = get_bodypart(ran_zone(M.zone_selected))
 		if(!affecting)
@@ -195,9 +211,9 @@
 		var/armor_block = run_armor_check(affecting, MELEE, null, null,10)
 
 		playsound(loc, 'sound/weapons/slice.ogg', 25, 1, -1)
-		visible_message("<span class='danger'>[M] has slashed at [src]!</span>", \
-			"<span class='userdanger'>[M] has slashed at you!</span>", target = M, \
-			target_message = "<span class='danger'>You have slashed at [src]!</span>")
+		visible_message(span_danger("[M] has slashed at [src]!"), \
+			span_userdanger("[M] has slashed at you!"), target = M, \
+			target_message = span_danger("You have slashed at [src]!"))
 		log_combat(M, src, "attacked")
 		if(!dismembering_strike(M, M.zone_selected)) //Dismemberment successful
 			return TRUE
@@ -207,16 +223,16 @@
 		var/obj/item/I = get_active_held_item()
 		if(I && dropItemToGround(I))
 			playsound(loc, 'sound/weapons/slash.ogg', 25, 1, -1)
-			visible_message("<span class='danger'>[M] has disarmed [src]!</span>", \
-					"<span class='userdanger'>[M] has disarmed you!</span>", target = M, \
-					target_message = "<span class='danger'>You have disarmed [src]!</span>")
+			visible_message(span_danger("[M] has disarmed [src]!"), \
+					span_userdanger("[M] has disarmed you!"), target = M, \
+					target_message = span_danger("You have disarmed [src]!"))
 		else
 			playsound(loc, 'sound/weapons/pierce.ogg', 25, 1, -1)
 			DefaultCombatKnockdown(M.meleeKnockdownPower)
 			log_combat(M, src, "tackled")
-			visible_message("<span class='danger'>[M] has tackled down [src]!</span>", \
-				"<span class='userdanger'>[M] has tackled you down!</span>", target = M, \
-				target_message = "<span class='danger'>You have tackled down [src]!</span>")
+			visible_message(span_danger("[M] has tackled down [src]!"), \
+				span_userdanger("[M] has tackled you down!"), target = M, \
+				target_message = span_danger("You have tackled down [src]!"))
 
 /mob/living/carbon/human/attack_larva(mob/living/carbon/alien/larva/L)
 	. = ..()
@@ -384,6 +400,7 @@
 	. = ..()
 	if(. & EMP_PROTECT_CONTENTS)
 		return
+	dna.species.spec_emp_act(src, severity)
 	var/informed = FALSE
 	if(isrobotic(src))
 		apply_status_effect(/datum/status_effect/robotic_emp, severity / 20)
@@ -392,7 +409,25 @@
 	if(HAS_TRAIT(src, TRAIT_ROBOTIC_ORGANISM))
 		hud_used?.coolant_display.jam(round(severity / 10, 1))	//Messes up the cooling system readout.
 		severity *= 0.5 //Robotpeople take less limb damage, but instead suffer system corruption (see carbon emp_act)
+		severity *= 0.5
 		do_not_stun = TRUE
+		if(synth_radio)
+			synth_radio.start_jamming()
+			to_chat(src, span_danger("ВНИМАНИЕ: радиопомехи! Встроенная радиосистема искажает сигнал."))
+		if(synth_battery)
+			synth_battery.use(synth_battery.charge * 0.4)
+			synth_battery.update_icon()
+			sync_synth_nutrition()
+		else
+			adjust_nutrition(-NUTRITION_LEVEL_FULL * 0.4)
+		refresh_synth_battery_state()
+		start_synth_emp_drain()
+		Stun(4 SECONDS, TRUE, TRUE)
+		emote("robotic_scream")
+		do_sparks(8, TRUE, src)
+		Jitter(200)
+		do_jitter_animation(jitteriness)
+		electrocution_animation(40)
 	for(var/obj/item/bodypart/L in src.bodyparts)
 		if(L.is_robotic_limb())
 			if(!informed)
@@ -406,6 +441,23 @@
 			L.receive_damage(0,severity/10)
 			if(!do_not_stun)	//Tiny bit better than checking for the trait another six times in succession
 				Stun(severity*2)
+
+/mob/living/carbon/human/proc/start_synth_emp_drain()
+	var/total_percent = rand(2, 20)
+	var/ticks = rand(2, 20)
+	synth_emp_drain_tick(total_percent / ticks, ticks)
+
+/mob/living/carbon/human/proc/synth_emp_drain_tick(percent, ticks_left)
+	if(QDELETED(src) || stat == DEAD || ticks_left <= 0)
+		return
+	if(synth_battery)
+		synth_battery.use(synth_battery.charge * percent / 100)
+		synth_battery.update_icon()
+		sync_synth_nutrition()
+	else
+		adjust_nutrition(-NUTRITION_LEVEL_FULL * percent / 100)
+	refresh_synth_battery_state()
+	addtimer(CALLBACK(src, PROC_REF(synth_emp_drain_tick), percent, ticks_left - 1), 1 SECONDS)
 
 /mob/living/carbon/human/acid_act(acidpwr, acid_volume, bodyzone_hit)
 	var/list/damaged = list()
@@ -493,14 +545,15 @@
 				damaged += .
 
 
-	//LEGS & FEET//
+	// Нижняя опора: хвост закрывается одеждой на теле.
 	if(!bodyzone_hit || bodyzone_hit == BODY_ZONE_L_LEG || bodyzone_hit == BODY_ZONE_R_LEG || bodyzone_hit == "feet")
 		var/obj/item/clothing/leg_clothes = null
-		if(w_uniform && ((w_uniform.body_parts_covered & FEET) || (bodyzone_hit != "feet" && (w_uniform.body_parts_covered & LEGS))))
+		var/lower_body_coverage = HAS_TRAIT(src, TRAIT_NAGA_ANATOMY) ? CHEST : (FEET | (bodyzone_hit != "feet" ? LEGS : NONE))
+		if(w_uniform && (w_uniform.body_parts_covered & lower_body_coverage))
 			leg_clothes = w_uniform
-		if(shoes && ((shoes.body_parts_covered & FEET) || (bodyzone_hit != "feet" && (shoes.body_parts_covered & LEGS))))
-			leg_clothes = shoes //shoes (incl. MOD boots) are the outer layer over the uniform's legs
-		if(wear_suit && ((wear_suit.body_parts_covered & FEET) || (bodyzone_hit != "feet" && (wear_suit.body_parts_covered & LEGS))))
+		if(shoes && (shoes.body_parts_covered & lower_body_coverage))
+			leg_clothes = shoes
+		if(wear_suit && (wear_suit.body_parts_covered & lower_body_coverage))
 			leg_clothes = wear_suit
 		if(leg_clothes)
 			if(!(leg_clothes.resistance_flags & UNACIDABLE))
@@ -509,14 +562,14 @@
 				update_inv_w_uniform()
 				update_inv_wear_suit()
 			else
-				to_chat(src, "<span class='notice'>Ваша одежда - [leg_clothes.name] - защищает ваши ноги от кислоты!</span>")
+				to_chat(src, span_notice("Ваша одежда - [leg_clothes.name] - защищает ваш[HAS_TRAIT(src, TRAIT_NAGA_ANATOMY) ? " хвост" : "и ноги"] от кислоты!"))
 		else
 			. = get_bodypart(BODY_ZONE_R_LEG)
 			if(.)
-				damaged += .
+				damaged |= .
 			. = get_bodypart(BODY_ZONE_L_LEG)
 			if(.)
-				damaged += .
+				damaged |= .
 
 
 	//DAMAGE//
@@ -577,6 +630,9 @@
 			to_send += "<span class='notice'><center><b>Вы осматриваете себя</b></span></center><hr>"
 
 			var/list/missing = list(BODY_ZONE_HEAD, BODY_ZONE_CHEST, BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_L_LEG, BODY_ZONE_R_LEG)
+			var/naga_anatomy = HAS_TRAIT(src, TRAIT_NAGA_ANATOMY)
+			if(naga_anatomy)
+				missing -= BODY_ZONE_R_LEG
 			for(var/X in bodyparts)
 				var/obj/item/bodypart/LB = X
 				missing -= LB.body_zone
@@ -628,7 +684,7 @@
 					var/msg
 					switch(W.severity)
 						if(WOUND_SEVERITY_TRIVIAL)
-							msg = "<span class='danger'>Она страдает от [lowertext(W.ru_name_r)].</span>\n"
+							msg = span_danger("Она страдает от [lowertext(W.ru_name_r)].\n")
 						if(WOUND_SEVERITY_MODERATE)
 							msg = "<span class='warning'>Она страдает от [lowertext(W.ru_name_r)]!</span>\n"
 						if(WOUND_SEVERITY_SEVERE)
@@ -647,7 +703,10 @@
 					to_send += "\n\t<a href='?src=[REF(src)];remove_gauze=1;gauze_limb=[REF(LB)]' class='notice'>На вашей [LB.ru_name_v] наложен \a [LB.current_gauze].</a>"
 
 			for(var/t in missing)
-				to_send += "<span class='boldannounce'>Ваша [ru_parse_zone(t)] отсутствует!</span>\n"
+				if(naga_anatomy && t == BODY_ZONE_L_LEG)
+					to_send += span_boldannounce("Ваш опорный хвост оторван!") + "\n"
+				else
+					to_send += span_boldannounce("Ваша [ru_parse_zone(t)] отсутствует!") + "\n"
 
 			if(is_bleeding())
 				var/list/obj/item/bodypart/bleeding_limbs = list()
@@ -657,7 +716,7 @@
 						bleeding_limbs += BP
 
 				var/num_bleeds = LAZYLEN(bleeding_limbs)
-				var/bleed_text = "<span class='danger'>У вас кровотечение в"
+				var/bleed_text = "У вас кровотечение в"
 				switch(num_bleeds)
 					if(1 to 2)
 						bleed_text += " [bleeding_limbs[1].ru_name_v][num_bleeds == 2 ? " and [bleeding_limbs[2].ru_name_v]" : ""]"
@@ -666,56 +725,87 @@
 							var/obj/item/bodypart/BP = bleeding_limbs[i]
 							bleed_text += " [BP.ru_name_v],"
 						bleed_text += " и [bleeding_limbs[num_bleeds].ru_name_v]"
-				bleed_text += "!</span>"
-				to_send += "\n[bleed_text]\n"
+				to_send += span_danger("\n[bleed_text]!\n")
+
+			var/robotic_user = isrobotic(src)
+
 			if(getStaminaLoss())
 				if(getStaminaLoss() > 30)
-					to_send += "<span class='info'>Вы полностью измотаны.</span>\n"
+					if(robotic_user)
+						to_send += span_info("Ресурс ваших сервоприводов исчерпан.\n")
+					else
+						to_send += span_info("Вы полностью измотаны.\n")
 				else
-					to_send += "<span class='info'>Вы чувствуете усталость.</span>\n"
+					if(robotic_user)
+						to_send += span_info("Вы чувствуете истощённость сервоприводных конденсаторов.\n")
+					else
+						to_send += span_info("Вы чувствуете усталость.\n")
 			if(HAS_TRAIT(src, TRAIT_SELF_AWARE))
-				if(toxloss)
-					if(toxloss > 10)
-						to_send += "<span class='danger'>Вам нехорошо.</span>\n"
-					else if(toxloss > 20)
-						to_send += "<span class='danger'>Вам становится очень плохо.</span>\n"
-					else if(toxloss > 40)
-						to_send += "<span class='danger'>Вы ощущаете тошноту!</span>\n"
-				if(oxyloss)
-					if(oxyloss > 10)
-						to_send += "<span class='danger'>У вас кружится голова.</span>\n"
-					else if(oxyloss > 20)
-						to_send += "<span class='danger'>У вас темнеет в глазах.</span>\n"
-					else if(oxyloss > 30)
-						to_send += "<span class='danger'>Вы задыхаетесь!</span>\n"
+				if(!robotic_user)
+					switch(toxloss)
+						if(10 to 19.99)
+							to_send += span_danger("Вы ощущаете тошноту.\n")
+						if(20 to 39.99)
+							to_send += span_danger("Вам становится очень плохо.\n")
+						if(40 to INFINITY)
+							to_send += span_danger("Вас складывает пополам и выворачивает наружу!\n")
+					switch(oxyloss)
+						if(10 to 19.99)
+							to_send += span_danger("У вас кружится голова.\n")
+						if(20 to 29.99)
+							to_send += span_danger("У вас темнеет в глазах.\n")
+						if(30 to INFINITY)
+							to_send += span_danger("Вы задыхаетесь!\n")
+				else
+					switch(toxloss)
+						if(10 to 19.99)
+							to_send += span_danger("Обнаружена коррозия контактов.\n")
+						if(20 to 39.99)
+							to_send += span_danger("Коррозия затронула глубины корпуса!\n")
+						if(40 to INFINITY)
+							to_send += span_danger("ВНИМАНИЕ: коррозия поразила позитронный мозг!\n")
 
-			switch(nutrition)
-				if(NUTRITION_LEVEL_FULL to INFINITY)
-					to_send += "<span class='info'>Вы объелись!</span>\n"
-				if(NUTRITION_LEVEL_WELL_FED to NUTRITION_LEVEL_FULL)
-					to_send += "<span class='info'>Вы сыты!</span>\n"
-				if(NUTRITION_LEVEL_FED to NUTRITION_LEVEL_WELL_FED)
-					to_send += "<span class='info'>Вы не голодны.</span>\n"
-				if(NUTRITION_LEVEL_HUNGRY to NUTRITION_LEVEL_FED)
-					to_send += "<span class='info'>Вам бы перекусить.</span>\n"
-				if(NUTRITION_LEVEL_STARVING to NUTRITION_LEVEL_HUNGRY)
-					to_send += "<span class='info'>У вас ощутимый голод.</span>\n"
-				if(0 to NUTRITION_LEVEL_STARVING)
-					to_send += "<span class='danger'>Вы голодаете!</span>\n"
-
-			switch(thirst)
-				if(THIRST_LEVEL_FULL to INFINITY)
-					to_send += "<span class='info'>Вы переполнены водой!</span>\n"
-				if(THIRST_LEVEL_QUENCHED to THIRST_LEVEL_FULL)
-					to_send += "<span class='info'>Вы напились.</span>\n"
-				if(THIRST_LEVEL_BIT_THIRSTY to THIRST_LEVEL_QUENCHED)
-					to_send += "<span class='info'>Вы не испытываете жажду.</span>\n"
-				if(THIRST_LEVEL_THIRSTY to THIRST_LEVEL_BIT_THIRSTY)
-					to_send += "<span class='info'>Вам не помешало бы промочить горло.</span>\n"
-				if(THIRST_LEVEL_PARCHED to THIRST_LEVEL_THIRSTY)
-					to_send += "<span class='danger'>Вы ощущаете жажду!</span>\n"
-				if(0 to THIRST_LEVEL_PARCHED)
-					to_send += "<span class='danger'>У вас обезвоживание!</span>\n"
+			if(!robotic_user)
+				switch(nutrition)
+					if(NUTRITION_LEVEL_FULL to INFINITY)
+						to_send += span_info("Вы объелись!\n")
+					if(NUTRITION_LEVEL_WELL_FED to NUTRITION_LEVEL_FULL)
+						to_send += span_info("Вы сыты!\n")
+					if(NUTRITION_LEVEL_FED to NUTRITION_LEVEL_WELL_FED)
+						to_send += span_info("Вы не голодны.\n")
+					if(NUTRITION_LEVEL_HUNGRY to NUTRITION_LEVEL_FED)
+						to_send += span_info("Вам бы перекусить.\n")
+					if(NUTRITION_LEVEL_STARVING to NUTRITION_LEVEL_HUNGRY)
+						to_send += span_info("У вас ощутимый голод.\n")
+					if(0 to NUTRITION_LEVEL_STARVING)
+						to_send += span_danger("Вы голодаете!\n")
+				switch(thirst)
+					if(THIRST_LEVEL_FULL to INFINITY)
+						to_send += span_info("Вы переполнены водой!\n")
+					if(THIRST_LEVEL_QUENCHED to THIRST_LEVEL_FULL)
+						to_send += span_info("Вы напились.\n")
+					if(THIRST_LEVEL_BIT_THIRSTY to THIRST_LEVEL_QUENCHED)
+						to_send += span_info("Вы не испытываете жажду.\n")
+					if(THIRST_LEVEL_THIRSTY to THIRST_LEVEL_BIT_THIRSTY)
+						to_send += span_info("Вам не помешало бы промочить горло.\n")
+					if(THIRST_LEVEL_PARCHED to THIRST_LEVEL_THIRSTY)
+						to_send += span_danger("Вы ощущаете жажду!\n")
+					if(0 to THIRST_LEVEL_PARCHED)
+						to_send += span_danger("У вас обезвоживание!\n")
+			else
+				switch(nutrition)
+					if(NUTRITION_LEVEL_FULL to INFINITY)
+						to_send += span_info("Батарея переполнена энергией!\n")
+					if(NUTRITION_LEVEL_WELL_FED to NUTRITION_LEVEL_FULL)
+						to_send += span_info("Батарея полностью заряжена!\n")
+					if(NUTRITION_LEVEL_FED to NUTRITION_LEVEL_WELL_FED)
+						to_send += span_info("Статус заряда: средний.\n")
+					if(NUTRITION_LEVEL_HUNGRY to NUTRITION_LEVEL_FED)
+						to_send += span_info("Рекомендуется зарядить батарею.\n")
+					if(NUTRITION_LEVEL_STARVING to NUTRITION_LEVEL_HUNGRY)
+						to_send += span_info("Статус заряда: низкий.\n")
+					if(0 to NUTRITION_LEVEL_STARVING)
+						to_send += span_danger("ВНИМАНИЕ: критически мало заряда!\n")
 
 			//TODO: Convert these messages into vague messages, thereby encouraging actual dignosis.
 			//Compiles then shows the list of damaged organs and broken organs
@@ -759,10 +849,10 @@
 						//damaged_plural = TRUE
 				for(var/D in damaged)
 					damaged_message += D
-				to_send += "\n<span class='info'>Ваш орган - [damaged_message] - повреждён.</span>"
+				to_send += span_info("<div style='margin-top:6px'>Ваш орган - [damaged_message] - повреждён.</div>")
 
 			if(roundstart_quirks.len)
-				to_send += "\n<span class='notice'>У вас есть следующие особенности: [get_trait_string()].</span>"
+				to_send += span_notice("<div style='margin-top:6px'>У вас есть следующие особенности: [get_trait_string()].</div>")
 			//SPLURT edit
 			for(var/obj/item/organ/genital/G in internal_organs)
 				if(CHECK_BITFIELD(G.genital_flags, GENITAL_IMPOTENT))
@@ -812,6 +902,9 @@
 	var/output = "<span class='notice'>Вы осматриваете себя на предмет повреждений.</span><hr>"
 
 	var/list/missing = list(BODY_ZONE_HEAD, BODY_ZONE_CHEST, BODY_ZONE_L_ARM, BODY_ZONE_R_ARM, BODY_ZONE_L_LEG, BODY_ZONE_R_LEG)
+	var/naga_anatomy = HAS_TRAIT(src, TRAIT_NAGA_ANATOMY)
+	if(naga_anatomy)
+		missing -= BODY_ZONE_R_LEG
 
 	for(var/X in bodyparts)
 		var/obj/item/bodypart/LB = X
@@ -872,7 +965,7 @@
 			var/msg
 			switch(W.severity)
 				if(WOUND_SEVERITY_TRIVIAL)
-					msg = "\t <span class='danger'>Ваша [LB.ru_name] страдает от [lowertext(W.ru_name_r)].</span>"
+					msg = span_danger("\t Ваша [LB.ru_name] страдает от [lowertext(W.ru_name_r)].")
 				if(WOUND_SEVERITY_MODERATE)
 					msg = "\t <span class='warning'>Ваша [LB.ru_name] страдает от [lowertext(W.ru_name_r)]!</span>"
 				if(WOUND_SEVERITY_SEVERE)
@@ -889,6 +982,11 @@
 
 		if(LB.current_gauze)
 			output += "\n\t <a href='?src=[REF(src)];remove_gauze=1;gauze_limb=[REF(LB)]' class='notice'>На вашей [LB.ru_name_v] наложен \a [LB.current_gauze].</a>"
+	for(var/zone in missing)
+		if(naga_anatomy && zone == BODY_ZONE_L_LEG)
+			output += "\n" + span_boldannounce("Ваш опорный хвост оторван!")
+		else
+			output += "\n" + span_boldannounce("Ваша [ru_parse_zone(zone)] отсутствует!")
 	to_chat(src, examine_block(output))
 
 /mob/living/carbon/human/damage_clothes(damage_amount, damage_type = BRUTE, damage_flag = 0, def_zone)
@@ -935,14 +1033,15 @@
 		if(arm_clothes)
 			torn_items |= arm_clothes
 
-	//LEGS & FEET//
+	// Нижняя опора: используем ту же область одежды, что и при расчёте брони.
 	if(!def_zone || def_zone == BODY_ZONE_L_LEG || def_zone == BODY_ZONE_R_LEG)
 		var/obj/item/clothing/leg_clothes = null
-		if(w_uniform && ((w_uniform.body_parts_covered & FEET) || (w_uniform.body_parts_covered & LEGS)))
+		var/lower_body_coverage = HAS_TRAIT(src, TRAIT_NAGA_ANATOMY) ? CHEST : (FEET | LEGS)
+		if(w_uniform && (w_uniform.body_parts_covered & lower_body_coverage))
 			leg_clothes = w_uniform
-		if(shoes && ((shoes.body_parts_covered & FEET) || (shoes.body_parts_covered & LEGS)))
-			leg_clothes = shoes //shoes (incl. MOD boots) are the outer layer over the uniform's legs
-		if(wear_suit && ((wear_suit.body_parts_covered & FEET) || (wear_suit.body_parts_covered & LEGS)))
+		if(shoes && (shoes.body_parts_covered & lower_body_coverage))
+			leg_clothes = shoes
+		if(wear_suit && (wear_suit.body_parts_covered & lower_body_coverage))
 			leg_clothes = wear_suit
 		if(leg_clothes)
 			torn_items |= leg_clothes

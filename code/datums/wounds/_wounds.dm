@@ -51,6 +51,8 @@
 	var/list/treatable_by_grabbed
 	/// Tools with the specified tool flag will also be able to try directly treating this wound
 	var/treatable_tool
+	/// Дополнительные инструменты (помимо treatable_tool), которыми можно лечить эту рану. BLUEMOON ADD - зажимание сосудов гемостатом
+	var/list/also_treatable_tools
 	/// How long it will take to treat this wound with a standard effective tool, assuming it doesn't need surgery
 	var/base_treat_time = 5 SECONDS
 
@@ -95,6 +97,8 @@
 
 	var/ru_name = ""
 	var/ru_name_r = ""
+	// Название иконки Font Awesome для медицинских отчётов.
+	var/scanner_icon
 
 /datum/wound/Destroy()
 	// A carbon destroys its wounds after the parent mob Destroy() has already
@@ -172,7 +176,7 @@
 		var/vis_dist = COMBAT_MESSAGE_RANGE
 
 		if(severity != WOUND_SEVERITY_MODERATE)
-			msg = "<b>[msg]</b>"
+			msg = "<span class='danger big'><b>[limb.ru_name_capital] персонажа [victim] [occur_text]!</b></span>"
 			vis_dist = DEFAULT_MESSAGE_RANGE
 
 		victim.visible_message(msg, "<span class='userdanger'>Моя [limb.ru_name] [occur_text]!</span>", vision_distance = vis_dist)
@@ -277,13 +281,13 @@
   */
 /datum/wound/proc/try_treating(obj/item/I, mob/user)
 	// first we weed out if we're not dealing with our wound's bodypart, or if it might be an attack
-	if(!I || limb.body_zone != user.zone_selected || (I.force && user.a_intent != INTENT_HELP))
+	if(!I || victim.get_bodypart(user.zone_selected) != limb || (I.force && user.a_intent != INTENT_HELP))
 		return FALSE
 
 	var/allowed = FALSE
 
 	// check if we have a valid treatable tool (or, if cauteries are allowed, if we have something hot)
-	if((I.tool_behaviour == treatable_tool) || (treatable_tool == TOOL_CAUTERY && I.get_temperature()))
+	if((I.tool_behaviour == treatable_tool) || (I.tool_behaviour in also_treatable_tools) || (treatable_tool == TOOL_CAUTERY && I.get_temperature()))
 		allowed = TRUE
 	// failing that, see if we're aggro grabbing them and if we have an item that works for aggro grabs only
 	else if(user.pulling == victim && user.grab_state >= GRAB_AGGRESSIVE && check_grab_treatments(I, user))
@@ -343,8 +347,8 @@
 		return TRUE // Нет толстой брони
 
 	if(bypass_armor)
-		// Скафандры блокируют лечение
-		if(istype(covering, /obj/item/clothing/suit/space))
+		// Скафандры блокируют лечение, кроме брони ниндзи
+		if(istype(covering, /obj/item/clothing/suit/space) && !istype(covering, /obj/item/clothing/suit/space/space_ninja))
 			to_chat(user, span_warning("Скафандр на [limb.ru_name_v] [victim] мешает лечению!"))
 			return FALSE
 		return TRUE // Обычная броня — продвинутый предмет проходит
@@ -400,15 +404,27 @@
 	return
 
 /**
+ * BLUEMOON ADD - глушит ли свежая повязка истечение крови из этой раны.
+ *
+ * Бинт не лечит рану, а останавливает кровопотерю: пока на конечности есть
+ * впитывающая повязка с ресурсом, рана не вычитает кровь у жертвы (см.
+ * /obj/item/bodypart/get_bleed_rate), но сама никуда не девается. Когда ресурс
+ * кончается или бинт снимают - кровотечение возобновляется во всей красе.
+ */
+/datum/wound/proc/is_bleed_suppressed()
+	return FALSE
+
+/**
   * get_examine_description() is used in carbon/examine and human/examine to show the status of this wound. Useful if you need to show some status like the wound being splinted or bandaged.
   *
   * Return the full string line you want to show, note that we're already dealing with the 'warning' span at this point, and that \n is already appended for you in the place this is called from
   *
   * Arguments:
   * * mob/user: The user examining the wound's owner, if that matters
+  * * anonymous: Use masculine pronouns without revealing the owner's gender.
   */
-/datum/wound/proc/get_examine_description(mob/user)
-	. = "[victim.ru_ego(TRUE)] [limb.ru_name] [examine_desc]"
+/datum/wound/proc/get_examine_description(mob/user, anonymous = FALSE)
+	. = "[anonymous ? "Его" : victim.ru_ego(TRUE)] [limb.ru_name] [examine_desc]"
 	. = severity <= WOUND_SEVERITY_MODERATE ? "[.]." : "<B>[.]!</B>"
 
 /datum/wound/proc/get_scanner_description(mob/user)

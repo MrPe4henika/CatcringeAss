@@ -13,6 +13,8 @@
 #define CHANNEL_JUSTICAR_ARK 1021
 #define CHANNEL_HEARTBEAT 1020 //sound channel for heartbeats
 #define CHANNEL_AMBIENCE 1019
+/// Второй канал для кроссфейда
+#define CHANNEL_AMBIENCE_ALT 993
 #define CHANNEL_BUZZ 1018
 #define CHANNEL_BICYCLE 1017
 //CIT CHANNELS - TRY NOT TO REGRESS
@@ -22,9 +24,10 @@
 //Reactor Channel
 #define CHANNEL_REACTOR_ALERT 1013 // Is that radiation I hear? (ported from hyper)
 #define CHANNEL_JUKEBOX 1012
-#define CHANNEL_JUKEBOX_START 993
+#define CHANNEL_JUKEBOX_START 994
 // Tetris arcade music для работы лимита канала.
 #define CHANNEL_TETRIS_MUSIC 992
+#define CHANNEL_ELEVATOR 991
 
 //THIS SHOULD ALWAYS BE THE LOWEST ONE!
 //KEEP IT UPDATED
@@ -52,6 +55,15 @@
 #define SOUND_DEFAULT_DISTANCE_MULTIPLIER 2.5
 /// Default range at which sound distance multiplier applies
 #define SOUND_DEFAULT_MULTIPLIER_EFFECT_RANGE 7
+
+#define JUKEBOX_MAX_VOLUME 100
+#define JUKEBOX_MAX_VOLUME_EMAGGED 1000
+/// Громкость джукбокса делится на это число и уходит в SSjukeboxes как falloff
+#define JUKEBOX_VOLUME_TO_FALLOFF 35
+
+/// Треки, залитые в личные шкатулки. Живут один раунд: /world/New() сносит каталог целиком.
+#define PERSONAL_MUSIC_BOX_UPLOAD_DIR "data/personal_music_box/"
+#define PERSONAL_MUSIC_BOX_MAX_FILE_SIZE (6 * 1024 * 1024)
 
 
 #define SOUND_MINIMUM_PRESSURE 10
@@ -108,6 +120,16 @@
 									'sound/ambience/ambiatmos.ogg', 'sound/ambience/ambiatmos2.ogg', 'sound/ambience/ambiodd.ogg')
 
 #define REEBE list('sound/ambience/ambireebe1.ogg', 'sound/ambience/ambireebe2.ogg', 'sound/ambience/ambireebe3.ogg')
+
+#define BEACH list('sound/ambience/shore.ogg', 'sound/ambience/seag1.ogg', 'sound/ambience/seag2.ogg')
+
+#define ICEMOON list('sound/ambience/icemoon/ambiicetheme.ogg', 'sound/ambience/icemoon/ambiicemelody1.ogg', \
+										'sound/ambience/icemoon/ambiicemelody2.ogg', 'sound/ambience/icemoon/ambiicemelody3.ogg', \
+										'sound/ambience/icemoon/ambiicemelody4.ogg', 'sound/ambience/icemoon/ambiicesting1.ogg', \
+										'sound/ambience/icemoon/ambiicesting2.ogg', 'sound/ambience/icemoon/ambiicesting3.ogg', \
+										'sound/ambience/icemoon/ambiicesting4.ogg', 'sound/ambience/icemoon/ambiicesting5.ogg')
+
+#define VAPOR_AMBIENCE list('sound/ambience/ambivapor1.ogg')
 
 #define SHUTTLE list('modular_bluemoon/kovac_shitcode/sound/ambience/enc/alarm_radio.ogg', 'modular_bluemoon/kovac_shitcode/sound/ambience/enc/alarm_small_09.ogg', 'modular_bluemoon/kovac_shitcode/sound/ambience/enc/engine_ignit_int.ogg',\
 							'modular_bluemoon/kovac_shitcode/sound/ambience/enc/env_ship_down.ogg', 'modular_bluemoon/kovac_shitcode/sound/ambience/enc/gear_loop.ogg', 'modular_bluemoon/kovac_shitcode/sound/ambience/enc/gear_start.ogg',\
@@ -468,7 +490,7 @@ GLOBAL_LIST_INIT(otherworld_sounds, list(
 		'modular_bluemoon/sound/effects/re-zero.ogg',
 		'modular_bluemoon/sound/effects/robot_bump.ogg',
 		'modular_bluemoon/sound/effects/robot_sit.ogg',
-		'modular_bluemoon/sound/effects/snap.ogg',
+		'sound/effects/snap.ogg',
 		'modular_bluemoon/sound/effects/soft_ping.ogg',
 		'modular_bluemoon/sound/effects/spook.ogg',
 		'modular_bluemoon/sound/effects/squishy.ogg',
@@ -583,9 +605,9 @@ GLOBAL_LIST_INIT(otherworld_sounds, list(
 		'modular_bluemoon/sound/emotes/laugh_male_7.ogg',
 		'modular_bluemoon/sound/emotes/malf.ogg',
 		'modular_bluemoon/sound/emotes/mar.ogg',
-		'modular_bluemoon/sound/emotes/meow4.ogg',
-		'modular_bluemoon/sound/emotes/meow5.ogg',
-		'modular_bluemoon/sound/emotes/meow6.ogg',
+		'sound/mobs/non-humanoids/cat/cat_meow1.ogg',
+		'sound/mobs/non-humanoids/cat/cat_meow2.ogg',
+		'sound/mobs/non-humanoids/cat/cat_meow3.ogg',
 		'modular_bluemoon/sound/emotes/meow7_1.ogg',
 		'modular_bluemoon/sound/emotes/meow7_2.ogg',
 		'modular_bluemoon/sound/emotes/meow7_3.ogg',
@@ -731,7 +753,7 @@ GLOBAL_LIST_INIT(otherworld_sounds, list(
 		'modular_bluemoon/sound/plush/tiamat_meow1.ogg',
 		'modular_bluemoon/sound/plush/tiamat_meow2.ogg',
 		'modular_bluemoon/sound/plush/tiamat_meow3.ogg',
-		'modular_bluemoon/sound/plush/tiamat_mrrp1.ogg',
+		'modular_splurt/sound/voice/catpeople/cat_mrrp1.ogg',
 		'modular_bluemoon/sound/plush/tiamat_mrrp2.ogg',
 		'modular_bluemoon/sound/plush/vinc_bleh.ogg',
 		'modular_bluemoon/sound/plush/vinc_fahhh.ogg',
@@ -749,53 +771,53 @@ GLOBAL_LIST_INIT(otherworld_sounds, list(
 		'modular_bluemoon/sound/voice/death_gasps/richstalker.ogg',
 		'modular_bluemoon/sound/voice/death_gasps/stalkerzombie.ogg',
 		'modular_bluemoon/sound/voice/death_gasps/susie.ogg',
-		// modular_bluemoon: voice/vox_sounds_alliance (*.wav)
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_anticitizenreport_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_anticivil1_5_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_anticivilevidence_3_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_capitalmalcompliance_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_ceaseevasionlevelfive_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_citizenshiprevoked_6_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_confirmcivilstatus_1_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_evasionbehavior_2_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_innactionisconspiracy_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_localunrest_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_protectionresponse_1_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_protectionresponse_4_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_protectionresponse_5_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_rationunitsdeduct_3_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_sociolevel1_4_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_trainstation_assemble_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_trainstation_assumepositions_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_trainstation_cooperation_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_trainstation_inform_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_trainstation_offworldrelocation_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_unrestprocedure1_spkr.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_10sectosingularity.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_15sectosingularity.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_1minutetosingularity.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_2minutestosingularity.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_30sectosingularity.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_3minutestosingularity.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_45sectosingularity.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_confiscating.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_confiscationfailure.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_deploy.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_transportsequence.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_airwatchdispatched.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_contactlostlandsea.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_containexogens.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_deployinb4.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_deservicepoliticalconscripts.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_detectionsystemsout.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_dropforcesixandeight.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_exogenbreach.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_freemanlocated.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_interfacebypass.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_missionfailurereminder.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_nonstandardexogen.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_perimeterrestrictors.wav',
-		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_restrictorsdisengaged.wav',
+		// modular_bluemoon: voice/vox_sounds_alliance (*.ogg)
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_anticitizenreport_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_anticivil1_5_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_anticivilevidence_3_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_capitalmalcompliance_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_ceaseevasionlevelfive_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_citizenshiprevoked_6_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_confirmcivilstatus_1_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_evasionbehavior_2_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_innactionisconspiracy_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_localunrest_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_protectionresponse_1_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_protectionresponse_4_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_protectionresponse_5_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_rationunitsdeduct_3_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_sociolevel1_4_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_trainstation_assemble_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_trainstation_assumepositions_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_trainstation_cooperation_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_trainstation_inform_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_trainstation_offworldrelocation_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/f_unrestprocedure1_spkr.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_10sectosingularity.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_15sectosingularity.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_1minutetosingularity.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_2minutestosingularity.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_30sectosingularity.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_3minutestosingularity.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_45sectosingularity.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_confiscating.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_confiscationfailure.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_deploy.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fcitadel_transportsequence.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_airwatchdispatched.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_contactlostlandsea.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_containexogens.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_deployinb4.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_deservicepoliticalconscripts.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_detectionsystemsout.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_dropforcesixandeight.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_exogenbreach.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_freemanlocated.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_interfacebypass.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_missionfailurereminder.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_nonstandardexogen.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_perimeterrestrictors.ogg',
+		'modular_bluemoon/sound/voice/vox_sounds_alliance/fprison_restrictorsdisengaged.ogg',
 	))
 
 /**
@@ -860,3 +882,10 @@ GLOBAL_LIST_EMPTY(sfx_datum_by_key)
 #define SFX_BANDAGE_END "bandage_end"
 #define SFX_REMOTE_MODE_SWITCH "remote_mode_switch"
 #define SFX_REMOTE_ACTION "remote_action"
+#define SFX_WRITING_PEN "writing_pen"
+
+/// Сколько разных пар (envdry, envwet) держит кэш эха sound_echo_for(). Пар в коде
+/// несколько: дефолтная, redirect и opt-in reverb. Запас - на звук с ручным ревербом;
+/// всё сверх запаса строится как раньше, и это оставляет кэш ограниченным при любом
+/// вызывающем.
+#define SOUND_ECHO_CACHE_MAX 16

@@ -2,7 +2,7 @@
 /// See [limbgrower_designs.dm] for everything we can make.
 /obj/machinery/limbgrower
 	name = "limb grower"
-	desc = "It grows new limbs using Synthflesh."
+	desc = "Биорепликатор, способный выращивать органы и конечности, используя синтплоть в качестве сырья."
 	icon = 'icons/obj/machines/limbgrower.dmi'
 	icon_state = "limbgrower_idleoff"
 	density = TRUE
@@ -274,6 +274,13 @@
 	var/obj/item/bodypart/limb
 	var/datum/species/selected = GLOB.species_datums[selected_category]
 	limb = new built_typepath(loc)
+	// У опорного хвоста собственный спрайт; заменять его настройками обычной ноги не нужно.
+	if(istype(limb, /obj/item/bodypart/l_leg/naga_tail))
+		var/obj/item/bodypart/l_leg/naga_tail/tail = limb
+		// Без донора оба цветовых канала стандартной наги окрашиваются в белый.
+		tail.tail_item_color = rgb_construct_color_matrix(1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0)
+		limb.update_icon_dropped()
+		return
 	limb.base_bp_icon = selected.icon_limbs || DEFAULT_BODYPART_ICON_ORGANIC
 	limb.species_id = selected.limbs_id
 	limb.color_src = (MUTCOLORS in selected.species_traits ? MUTCOLORS : (selected.use_skintones ? SKINTONE : FALSE))
@@ -308,6 +315,14 @@
 					penis.shape = features["cock_shape"]
 					penis.length = features["cock_length"]
 					penis.diameter_ratio = features["cock_diameter_ratio"]
+					penis.dynamic_size = !!features["cock_dynamic_size"]
+					penis.get_sprite_size_features(features)
+					if(penis.dynamic_size)
+						penis.flaccid_length = features["cock_flaccid_length"]
+						penis.flaccid_width = features["cock_flaccid_width"]
+						penis.erect_length = features["cock_erect_length"]
+						penis.erect_width = features["cock_erect_width"]
+						penis.length = penis.flaccid_length
 					penis.color = sanitize_hexcolor(features["cock_color"], 6, TRUE)
 					penis.update()
 			if(/obj/item/organ/genital/testicles)
@@ -318,6 +333,10 @@
 					balls.size = features["balls_size"]
 					balls.fluid_rate = features["balls_cum_rate"]
 					balls.fluid_mult = features["balls_cum_mult"]
+					if(features["balls_cum_max"])
+						balls.fluid_max_volume = features["balls_cum_max"]
+					else if(balls.size)
+						balls.fluid_max_volume = initial(balls.fluid_max_volume) * balls.size
 					balls.fluid_efficiency = features["balls_efficiency"]
 					balls.update()
 			if(/obj/item/organ/genital/vagina)
@@ -414,13 +433,14 @@
 /obj/machinery/limbgrower/examine(mob/user)
 	. = ..()
 	if(!panel_open)
-		. += "<span class='notice'>При открытой панели техобслуживания, машину можно было бы повернуть <b>гаечным ключом</b>.</span>"
+		. += span_notice("При открытой панели техобслуживания, машину можно было бы повернуть <b>гаечным ключом</b>.")
 	else
-		. += "<span class='notice'>Панель техобслуживания открыта.</span>"
-	if(in_range(user, src) || isobserver(user))
-		. += "<span class='notice'>Статус-дисплей сообщает: \n\
-		- Хранится до <b>[reagents.maximum_volume]u</b> реагентов.\n\
-		- Затраты реагентов: <b>[production_coefficient * 100]%</b>.</span>"
+		. += span_notice("Панель техобслуживания открыта.")
+
+/obj/machinery/limbgrower/examine_display_content(mob/user)
+	. += "\
+	– Хранится до <b>[reagents.maximum_volume]u</b> реагентов.\n\
+	– Затраты реагентов: <b>[production_coefficient * 100]%</b>."
 
 /*
  * Checks our reagent list to see if a design can be built.

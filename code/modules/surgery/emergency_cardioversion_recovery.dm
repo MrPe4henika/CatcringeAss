@@ -14,7 +14,7 @@
 	. = ..()
 	if(!.)
 		return .
-	if(patient.stat != DEAD)
+	if(patient.stat != DEAD || !patient.can_be_medically_revived())
 		. = FALSE
 
 /datum/surgery_step/ventricular_electrotherapy
@@ -58,10 +58,10 @@
 		"")
 	H.adjustBruteLoss(10)
 	var/obj/item/organ/heart = H.getorgan(/obj/item/organ/heart)
-	if(heart.organ_flags & ORGAN_FAILING)
+	if(heart?.organ_flags & ORGAN_FAILING)
 		H.adjustOrganLoss(ORGAN_SLOT_HEART, -15)
 	var/obj/item/organ/brain/BR = H.getorgan(/obj/item/organ/brain)
-	if(BR.organ_flags & ORGAN_FAILING)
+	if(BR?.organ_flags & ORGAN_FAILING)
 		H.adjustOrganLoss(ORGAN_SLOT_BRAIN, -5)
 	H.electrocute_act(0, (tool), 1, SHOCK_ILLUSION)
 	//If we're using a defib, let the defib handle the revive.
@@ -96,16 +96,14 @@
 	var/failed
 	var/tdelta = round(world.time - H.timeofdeath)
 
-	if (H.suiciding || (HAS_TRAIT(H, TRAIT_NOCLONE)))
-		failed = "<span class='warning'>The heart is zapped by the [tool], but nothing happens. You feel like the spark of life has fully left [H].</span>"
-	else if (H.hellbound)
-		failed = "<span class='warning'>The heart is zapped by the [tool], but nothing happens. You notice a small tatoo with the words \"Property of Satan\" branded just above the right ventricle.</span>"
+	if(!H.can_be_medically_revived())
+		failed = span_warning("Разряд не помогает: сознание пациента недоступно или его возвращение невозможно. Медицинская реанимация недоступна.")
 	else if(tdelta > (DEFIB_TIME_LIMIT * 10))
 		failed = "<span class='warning'>The heart is zapped by the [tool], but nothing happens. It appears their body decomposed beyond repair.</span>"
 	else if(total_burn >= 180 || total_brute >= 180)
 		failed = "<span class='warning'>The [tool] zaps the heart, inducing a sudden contraction, but it appears [H]'s body is too damaged to revive presently.</span>"
-	else if(H.get_ghost())
-		failed = "<span class='warning'>The [tool] zaps the heart, inducing several contractions before dying down, but there's no spark of life in [H]'s eyes. It may be worth it to try again, however.</span>"
+	else if(!H.client && !H.is_antag_training_patient())
+		failed = span_warning("Разряд вызывает лишь краткие сокращения сердца. Повторите попытку после возвращения сознания пациента в тело.")
 	else
 		var/obj/item/organ/brain/BR = H.getorgan(/obj/item/organ/brain)
 		if(BR)
@@ -119,6 +117,7 @@
 		to_chat(user, failed)
 		playsound(src, 'sound/machines/defib_failed.ogg', 50, 0)
 	else
+		var/breathless = HAS_TRAIT(H, TRAIT_NOBREATH)
 		//If the body has been fixed so that they would not be in crit when defibbed, give them oxyloss to put them back into crit
 		if (H.health > HALFWAYCRITDEATH)
 			H.adjustOxyLoss(H.health - HALFWAYCRITDEATH, 0)
@@ -130,10 +129,17 @@
 			H.adjustFireLoss((mobhealth - HALFWAYCRITDEATH) * (total_burn / overall_damage), 0)
 			H.adjustBruteLoss((mobhealth - HALFWAYCRITDEATH) * (total_brute / overall_damage), 0)
 		H.updatehealth() // Previous "adjust" procs don't update health, so we do it manually.
-		H.visible_message("<span class='notice'>The [tool] zaps the heart, inducing several contractions before speeding up into a regular rhythm, [H]'s eyes snapping open with a loud gasp!</span>")
+		H.visible_message(span_notice("[tool] проводит разряд по сердцу, вызывая сокращения, после которых сердечный ритм выравнивается и [H] распахивает глаза[breathless ? ", сильно дёргаясь телом" : " с громким вдохом"]!"))
 		playsound(src, 'sound/machines/defib_success.ogg', 50, 0)
 		H.set_heartattack(FALSE)
-		H.revive()
-		H.emote("gasp")
+		H.revive(post_revive_effects = TRUE, medical_revive = TRUE)
+		H.mind?.revival_handle_memory("ghetto defibrillation")
+		if(breathless)
+			H.emote("twitch")
+			if(H.health > HALFWAYCRITDEATH)
+				H.adjustStaminaLoss(max(STAMINA_CRIT - H.getStaminaLoss(), 0), 0) // Только после ревайва и только живой моб адекватно получит эту замену софткрита от окcи урона
+			H.AdjustConfused(rand(10, 15) SECONDS, 0, 15 SECONDS)
+		else
+			H.emote("gasp")
 		H.Jitter(100)
 		SEND_SIGNAL(H, COMSIG_LIVING_MINOR_SHOCK)

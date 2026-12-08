@@ -23,7 +23,10 @@ Nothing else in the console has ID requirements.
 	icon_screen = "rdcomp"
 	icon_keyboard = "rd_key"
 	circuit = /obj/item/circuitboard/computer/rdconsole
-	var/datum/techweb/stored_research					//Reference to global science techweb.
+	var/datum/techweb/stored_research					//Reference to the research database.
+	//BLUEMOON ADD: сеть исследований консоли
+	var/network_id = RND_NETWORK_AUTO			//AUTO: станция — science_tech, иначе — сеть сервера рядом, без него стартует без сети (подключается мультитулом)
+	var/techweb_type = /datum/techweb/isolated	//Тип техвеба нестанционной сети (фракционные подтипы)
 	var/obj/item/disk/tech_disk/t_disk	//Stores the technology disk.
 	var/obj/item/disk/design_disk/d_disk	//Stores the design disk.
 
@@ -97,15 +100,37 @@ Nothing else in the console has ID requirements.
 				linked_imprinter = D
 				D.linked_console = src
 
-/obj/machinery/computer/rdconsole/Initialize()
+/obj/machinery/computer/rdconsole/Initialize(mapload)
 	. = ..()
-	stored_research = SSresearch.science_tech
-	stored_research.consoles_accessing[src] = TRUE
 	SyncRDevices()
+
+/obj/machinery/computer/rdconsole/LateInitialize()
+	. = ..()
+	AddComponent(/datum/component/techweb_holder)
+	RegisterSignal(src, COMSIG_ATOM_TECHWEB_CHANGED, PROC_REF(on_techweb_changed))
+	if(network_id == RND_NETWORK_AUTO)	//станция — в глобальную сеть науки, иначе — в сеть сервера рядом, без него без сети (подключается мультитулом)
+		var/datum/techweb/auto_web = is_station_level(z) ? SSresearch.science_tech : find_nearest_rnd_techweb(src, RND_AUTO_LINK_RANGE)
+		if(auto_web)
+			SEND_SIGNAL(src, COMSIG_ATOM_SET_TECHWEB, auto_web)
+	else if(network_id)	//BLUEMOON CHANGE: консоль подключается к своей сети через реестр; без ID — изолированная
+		SEND_SIGNAL(src, COMSIG_ATOM_SET_TECHWEB, SSresearch.get_rnd_network_for(src, network_id, techweb_type))
+		stored_research.consoles_accessing[src] = TRUE
+
+/obj/machinery/computer/rdconsole/examine(mob/user)
+	. = ..()
+	if(stored_research)
+		. += span_notice("Подключена к исследовательской сети <b>[stored_research.organization]</b>.")
+	else
+		. += span_warning("Не подключена к исследовательской сети. Скопируйте сеть с РнД-сервера мультитулом с пустым буфером и кликните им по консоли.")
 
 /obj/machinery/computer/rdconsole/Destroy()
 	if(stored_research)
 		stored_research.consoles_accessing -= src
+	//BLUEMOON ADD: снимаем обратную ссылку у экспериментаторов, привязанных к консоли; очистку linked_console при Destroy самих устройств сохраняет /obj/machinery/rnd/Destroy()
+	for(var/obj/machinery/rnd/experimentor/experimentor in GLOB.machines)
+		if(experimentor.linked_console == src)
+			experimentor.linked_console = null
+	//BLUEMOON ADD END
 	if(linked_destroy)
 		linked_destroy.linked_console = null
 		linked_destroy = null
@@ -149,7 +174,22 @@ Nothing else in the console has ID requirements.
 	else if(!(linked_destroy && linked_destroy.busy) && !(linked_lathe && linked_lathe.busy) && !(linked_imprinter && linked_imprinter.busy))
 		. = ..()
 
+/obj/machinery/computer/rdconsole/examine(mob/user)
+	. = ..()
+	if(stored_research?.pays_research_bounty)
+		. += span_notice("Nanotrasen оплачивает бюджету науки каждое исследование с этой консоли: [econ_shown_work_price(WORK_SCI_NODE)] кр. за [ECON_NODE_POINTS_UNIT] очков стоимости узла.")
+		var/list/rising = list()
+		var/list/shares = SSmarket?.work_stocks[WORK_SCI_NODE]
+		for(var/ticker in shares)
+			if(shares[ticker] > 0)
+				rising += ticker
+		if(length(rising))
+			. += span_notice("Оплаченные исследования поднимают на бирже акции [jointext(rising, ", ")].")
+
 /obj/machinery/computer/rdconsole/proc/research_node(id, mob/user)
+	if(!stored_research)	//BLUEMOON ADD: консоль без подключённой сети
+		say("База данных исследований не подключена! Подключите консоль мультитулом от РнД-сервера.")
+		return FALSE
 	if(!stored_research.available_nodes[id] || stored_research.researched_nodes[id])
 		say("Node unlock failed: Either already researched or not available!")
 		return FALSE
@@ -162,8 +202,11 @@ Nothing else in the console has ID requirements.
 		investigate_log("[key_name(user)] researched [id]([json_encode(price)]) on techweb id [stored_research.id].", INVESTIGATE_RESEARCH)
 		if(stored_research == SSresearch.science_tech)
 			SSblackbox.record_feedback("associative", "science_techweb_unlock", 1, list("id" = "[id]", "name" = TN.display_name, "price" = "[json_encode(price)]", "time" = SQLtime()))
+		var/node_points = econ_node_points(TN, stored_research)
 		if(stored_research.research_node_id(id))
-			SSresearch.on_node_researched(id)	// Отправка id на упаковку
+			SSresearch.on_node_researched(id, stored_research)	// Отправка id на упаковку
+			if(stored_research.pays_research_bounty)
+				SSeconomy.record_work(ACCOUNT_SCI, WORK_SCI_NODE, node_points / ECON_NODE_POINTS_UNIT, user, memo = "Исследование: [TN.display_name]")
 			SEND_GLOBAL_SIGNAL(COMSIG_GLOB_RESEARCH_NODE_UNLOCKED, id)	// Запрос синхронизации печатной машинерии с облаком
 			say("Successfully researched [TN.display_name].")
 			var/logname = "Unknown"
@@ -213,10 +256,23 @@ Nothing else in the console has ID requirements.
 	locked = FALSE
 	return TRUE
 
-/obj/machinery/computer/rdconsole/multitool_act(mob/user, obj/item/multitool/I)
-	var/lathe = linked_lathe && linked_lathe.multitool_act(user, I)
-	var/print = linked_imprinter && linked_imprinter.multitool_act(user, I)
-	return lathe || print
+/obj/machinery/computer/rdconsole/proc/on_techweb_changed(datum/source, datum/techweb/new_web)
+	SIGNAL_HANDLER
+
+	if(stored_research)
+		stored_research.consoles_accessing -= src
+	stored_research = new_web
+	stored_research.consoles_accessing[src] = TRUE
+
+	if(linked_lathe)
+		SEND_SIGNAL(linked_lathe, COMSIG_ATOM_SET_TECHWEB, stored_research)
+	if(linked_imprinter)
+		SEND_SIGNAL(linked_imprinter, COMSIG_ATOM_SET_TECHWEB, stored_research)
+
+/obj/machinery/computer/rdconsole/multitool_act(mob/living/user, obj/item/multitool/I)
+	if(!stored_research)
+		to_chat(user, span_notice("Консоль не подключена ни к одной исследовательской сети."))
+	return TRUE
 
 /obj/machinery/computer/rdconsole/ui_interact(mob/user, datum/tgui/ui = null)
 	ui = SStgui.try_update_ui(user, src, ui)
@@ -235,10 +291,10 @@ Nothing else in the console has ID requirements.
 	. = list(
 		"nodes" = list(),
 		"experiments" = list(),
-		"researched_designs" = stored_research.researched_designs,
-		"points" = stored_research.research_points,
-		"points_last_tick" = stored_research.last_bitcoins,
-		"web_org" = stored_research.organization,
+		"researched_designs" = list(),
+		"points" = list(),
+		"points_last_tick" = list(),
+		"web_org" = "—",
 		"sec_protocols" = !(obj_flags & EMAGGED),
 		"t_disk" = null,
 		"d_disk" = null,
@@ -250,6 +306,12 @@ Nothing else in the console has ID requirements.
 		"analyzeritem" = null,
 		"compact" = compact
 	)
+	//BLUEMOON CHANGE: вместо раннего возврата — сериализация без сети идёт с полями по умолчанию
+	if(stored_research)	//консоль без подключённой сети исследований
+		.["researched_designs"] = stored_research.researched_designs
+		.["points"] = stored_research.research_points
+		.["points_last_tick"] = stored_research.last_bitcoins
+		.["web_org"] = stored_research.organization
 
 	if (t_disk)
 		.["t_disk"] = list (
@@ -300,21 +362,24 @@ Nothing else in the console has ID requirements.
 
 
 	// Serialize all nodes to display
-	for(var/v in stored_research.tiers)
-		var/datum/techweb_node/n = SSresearch.techweb_node_by_id(v)
+	//BLUEMOON CHANGE: узлы показываются только при подключённой базе исследований
+	if(stored_research)
+		for(var/v in stored_research.tiers)
+			var/datum/techweb_node/n = SSresearch.techweb_node_by_id(v)
 
-		// Ensure node is supposed to be visible
-		if (stored_research.hidden_nodes[v])
-			continue
+			// Ensure node is supposed to be visible
+			if (stored_research.hidden_nodes[v])
+				continue
 
-		var/costs = n.get_price(stored_research)
+			var/costs = n.get_price(stored_research)
 
-		.["nodes"] += list(list(
-			"id" = n.id,
-			"can_unlock" = stored_research.can_afford(costs),
-			"costs" = costs,
-			"tier" = stored_research.tiers[n.id]
-		))
+			.["nodes"] += list(list(
+				"id" = n.id,
+				"can_unlock" = stored_research.can_afford(costs),
+				"costs" = costs,
+				"tier" = stored_research.tiers[n.id]
+			))
+	//BLUEMOON CHANGE END
 
 /obj/machinery/computer/rdconsole/proc/compress_id(id)
 	if (!id_cache[id])
@@ -389,6 +454,11 @@ Nothing else in the console has ID requirements.
 		say("Console is locked, cannot perform further actions.")
 		return TRUE
 
+	//BLUEMOON ADD: действия, требующие подключённой базы исследований
+	if(!stored_research && (action in list("researchNode", "uploadDesignSlot", "uploadDisk", "loadTech")))
+		say("База данных исследований не подключена! Подключите консоль мультитулом от РнД-сервера.")
+		return TRUE
+
 	switch (action)
 		if ("toggleLock")
 			if(obj_flags & EMAGGED)
@@ -409,7 +479,7 @@ Nothing else in the console has ID requirements.
 		if ("researchNode")
 			if(!research_control)
 				return TRUE
-			if(!SSresearch.science_tech.available_nodes[params["node_id"]])
+			if(!stored_research.available_nodes[params["node_id"]])
 				return TRUE
 			research_node(params["node_id"], usr)
 			return TRUE
@@ -557,6 +627,18 @@ Nothing else in the console has ID requirements.
 
 /obj/machinery/computer/rdconsole/experiment
 	name = "E.X.P.E.R.I-MENTOR R&D Console"
+
+/obj/machinery/computer/rdconsole/syndicate
+	network_id = RND_NETWORK_SYNDICATE
+	techweb_type = /datum/techweb/syndicate_isolated
+
+/obj/machinery/computer/rdconsole/tarkoff
+	network_id = RND_NETWORK_TARKON
+	techweb_type = /datum/techweb/tarkoff
+
+/obj/machinery/computer/rdconsole/inteq
+	network_id = RND_NETWORK_INTEQ
+	techweb_type = /datum/techweb/inteq
 
 #undef RND_TECH_DISK
 #undef RND_DESIGN_DISK

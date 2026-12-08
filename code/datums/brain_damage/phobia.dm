@@ -1,9 +1,9 @@
 /datum/brain_trauma/mild/phobia
 	name = "Phobia"
-	desc = "Patient is unreasonably afraid of something."
-	scan_desc = "phobia"
-	gain_text = "<span class='warning'>You start finding default values very unnerving...</span>"
-	lose_text = "<span class='notice'>You no longer feel afraid of default values.</span>"
+	desc = "Пациент испытывает иррациональный страх перед чем-то."
+	scan_desc = "фобия"
+	gain_text = "<span class='warning'>Вас начинают необъяснимо тревожить значения по умолчанию...</span>"
+	lose_text = "<span class='notice'>Вы больше не боитесь значений по умолчанию.</span>"
 	var/phobia_type
 	var/next_check = 0
 	var/next_scare = 0
@@ -13,6 +13,30 @@
 	var/list/trigger_objs //also checked in mob equipment
 	var/list/trigger_turfs
 	var/list/trigger_species
+	var/static/list/phobia_display_names = list(
+		"spiders" = "пауков",
+		"space" = "космоса",
+		"security" = "службы безопасности",
+		"clowns" = "клоунов",
+		"greytide" = "грейтайда",
+		"lizards" = "ящеров",
+		"skeletons" = "скелетов",
+		"snakes" = "змей",
+		"robots" = "роботов",
+		"doctors" = "врачей",
+		"authority" = "властей",
+		"the supernatural" = "сверхъестественного",
+		"aliens" = "инопланетян",
+		"strangers" = "незнакомцев",
+		"birds" = "птиц",
+		"falling" = "падения",
+		"anime" = "аниме",
+		"mimes" = "мимов",
+		"cats" = "котов",
+		"syndicate" = "Синдиката",
+		"eye" = "глаз",
+		"conspiracies" = "заговоров",
+	)
 
 /datum/brain_trauma/mild/phobia/New(new_phobia_type)
 	if(new_phobia_type)
@@ -21,9 +45,10 @@
 	if(!phobia_type)
 		phobia_type = pick(SStraumas.phobia_types)
 
-	gain_text = "<span class='warning'>You start finding [phobia_type] very unnerving...</span>"
-	lose_text = "<span class='notice'>You no longer feel afraid of [phobia_type].</span>"
-	scan_desc += " of [phobia_type]"
+	var/phobia_display = phobia_display_names[phobia_type] || phobia_type
+	gain_text = "<span class='warning'>Вы начинаете испытывать тревогу из-за [phobia_display]...</span>"
+	lose_text = "<span class='notice'>Вы больше не боитесь [phobia_display].</span>"
+	scan_desc += " ([phobia_display])"
 	trigger_words = SStraumas.phobia_words[phobia_type]
 	trigger_mobs = SStraumas.phobia_mobs[phobia_type]
 	trigger_objs = SStraumas.phobia_objs[phobia_type]
@@ -79,49 +104,48 @@
 						return
 
 /datum/brain_trauma/mild/phobia/handle_hearing(datum/source, list/hearing_args)
+	var/mainsource = mark_heard_text(hearing_args)
+	if(mainsource)
+		addtimer(CALLBACK(src, PROC_REF(freak_out), null, mainsource), 10) //to react AFTER the chat message
+
+/// Подсвечивает слова фобии и возвращает последнее найденное.
+/datum/brain_trauma/mild/phobia/mark_heard_text(list/hearing_args)
 	if(!owner.can_hear() || world.time < next_scare) //words can't trigger you if you can't hear them *taps head*
 		return
 	if(HAS_TRAIT(owner, TRAIT_FEARLESS))
 		return
-
-	var/matches = FALSE
-	var/mainsource
 	for(var/word in trigger_words)
-		var/regex/reg = regex("(\\b|\\A)[REGEX_QUOTE(word)]'?s*(\\b|\\Z)", "ig")
+		var/regex/reg = whole_word_regex("[REGEX_QUOTE(word)]'?s*", "ig")
 
 		if(findtext(hearing_args[HEARING_RAW_MESSAGE], reg))
 			hearing_args[HEARING_RAW_MESSAGE] = reg.Replace(hearing_args[HEARING_RAW_MESSAGE], "<span class='phobia'>$0</span>")
-			matches = TRUE
-			mainsource = word
-
-	if(matches)
-		addtimer(CALLBACK(src, PROC_REF(freak_out), null, mainsource), 10) //to react AFTER the chat message
+			. = word
 
 /datum/brain_trauma/mild/phobia/handle_speech(datum/source, list/speech_args)
 	if(HAS_TRAIT(owner, TRAIT_FEARLESS))
 		return
 	for(var/word in trigger_words)
-		var/regex/reg = regex("(\\b|\\A)[REGEX_QUOTE(word)]'?s*(\\b|\\Z)", "i")
+		var/regex/reg = whole_word_regex("[REGEX_QUOTE(word)]'?s*", "i")
 
 		if(findtext(speech_args[SPEECH_MESSAGE], reg))
-			to_chat(owner, "<span class='warning'>You can't bring yourself to say the word \"<span class='phobia'>[word]</span>\"!</span>")
+			to_chat(owner, "<span class='warning'>Вы не можете заставить себя произнести слово \"<span class='phobia'>[word]</span>\"!</span>")
 			speech_args[SPEECH_MESSAGE] = ""
 
 /datum/brain_trauma/mild/phobia/proc/freak_out(atom/reason, trigger_word)
 	next_scare = world.time + 120
 	if(owner.stat == DEAD)
 		return
-	var/message = pick("spooks you to the bone", "shakes you up", "terrifies you", "sends you into a panic", "sends chills down your spine")
+	var/message = pick("пробирает до костей", "сильно вас трясёт", "ужасает вас", "ввергает вас в панику", "пускает мурашки по спине")
 	if(reason)
-		to_chat(owner, "<span class='userdanger'>Seeing [reason] [message]!</span>")
+		to_chat(owner, "<span class='userdanger'>Увидев [reason], вы чувствуете, как это [message]!</span>")
 	else if(trigger_word)
-		to_chat(owner, "<span class='userdanger'>Hearing \"[trigger_word]\" [message]!</span>")
+		to_chat(owner, "<span class='userdanger'>Услышав \"[trigger_word]\", вы чувствуете, как это [message]!</span>")
 	else
-		to_chat(owner, "<span class='userdanger'>Something [message]!</span>")
+		to_chat(owner, "<span class='userdanger'>Что-то [message]!</span>")
 	var/reaction = rand(1,5)
 	switch(reaction)
 		if(1)
-			to_chat(owner, "<span class='warning'>You are paralyzed with fear!</span>")
+			to_chat(owner, "<span class='warning'>Вы парализованы страхом!</span>")
 			owner.Stun(70)
 			owner.Jitter(8)
 		if(2)
@@ -137,7 +161,7 @@
 			if(reason)
 				owner.pointed(reason)
 		if(4)
-			to_chat(owner, "<span class='warning'>You shut your eyes in terror!</span>")
+			to_chat(owner, "<span class='warning'>Вы в ужасе зажмуриваете глаза!</span>")
 			owner.Jitter(5)
 			owner.blind_eyes(10)
 		if(5)

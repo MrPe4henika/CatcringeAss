@@ -65,7 +65,7 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 	var/use_skintones = FALSE
 	///If your race bleeds something other than bog standard blood, change this to reagent id. For example, ethereals bleed liquid electricity.
 	var/exotic_blood = ""
-	///If your race uses a non standard bloodtype (A+, O-, AB-, etc). For example, lizards have L type blood.
+	/// Fixed blood type for species that do not use the regular ABO groups.
 	var/exotic_bloodtype = ""
 	/// Assume human as the default blood colour, override this default by species subtypes
 	var/exotic_blood_color = BLOOD_COLOR_HUMAN
@@ -89,7 +89,7 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 	var/blacklisted = 0 //Flag to exclude from green slime core species.
 	var/dangerous_existence //A flag for transformation spells that tells them "hey if you turn a person into one of these without preperation, they'll probably die!"
 	///Affects the speech message, for example: Motharula flutters, "My speech message is flutters!"
-	var/say_mod = "says"
+	var/say_mod = "говорит"
 	/// What languages this species can understand and say.
 	/// Use a [language holder datum][/datum/language_holder] typepath in this var.
 	/// Should never be null.
@@ -295,6 +295,33 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 	return FALSE
 
 /**
+ * Короткое описание вида для панели профиля персонажа.
+ * Возвращает список абзацев или null, если у вида нет описания.
+ */
+/datum/species/proc/get_species_description()
+	return null
+
+/**
+ * Полный лор вида для панели профиля персонажа.
+ * Возвращает список абзацев или null, если у вида нет лора.
+ */
+/datum/species/proc/get_species_lore()
+	return null
+
+/// Склеивает описание и лор вида в один текст для панели профиля.
+/datum/species/proc/get_species_lore_text()
+	var/list/parts = list()
+	var/list/description = get_species_description()
+	var/list/lore = get_species_lore()
+	if(description)
+		parts += description
+	if(lore)
+		parts += lore
+	if(!length(parts))
+		return ""
+	return jointext(parts, "\n\n")
+
+/**
  * Generates a random name for a carbon.
  *
  * This generates a random unique name based on a human's species and gender.
@@ -466,6 +493,12 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 		var/obj/item/organ/I = new path()
 		I.Insert(C)
 
+/// Only species with regular blood can use a blood group chosen in character setup.
+/datum/species/proc/can_choose_blood_type()
+	return !exotic_bloodtype && (!exotic_blood || exotic_blood == /datum/reagent/blood) \
+		&& !(NOBLOOD in species_traits) && !(TRAIT_NOBLOOD in inherent_traits) && !(TRAIT_NOCLONE in inherent_traits) \
+		&& !(inherent_biotypes & MOB_ROBOTIC) && !(TRAIT_ROBOTIC_ORGANISM in inherent_traits)
+
 /**
  * Proc called when a carbon becomes this species.
  *
@@ -483,8 +516,6 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 		var/obj/item/thing = C.get_item_by_slot(slot_id)
 		if(thing && (!thing.species_exception || !is_type_in_list(src,thing.species_exception)))
 			C.dropItemToGround(thing)
-	if(C.hud_used)
-		C.hud_used.update_locked_slots()
 
 	// this needs to be FIRST because qdel calls update_body which checks if we have DIGITIGRADE legs or not and if not then removes DIGITIGRADE from species_traits
 	if(C.dna.species.mutant_bodyparts["legs"] && (C.dna.features["legs"] == "Digitigrade" || C.dna.features["legs"] == "Avian"))
@@ -516,6 +547,12 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 
 	for(var/X in inherent_traits)
 		ADD_TRAIT(C, X, SPECIES_TRAIT)
+
+	if(C.hud_used)
+		if(ishuman(C))
+			var/mob/living/carbon/human/H = C
+			H.update_robotic_screenhud()
+		C.hud_used.update_locked_slots()
 
 	//lets remove those conflicting quirks
 	remove_blacklisted_quirks(C)
@@ -633,9 +670,6 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 		for(var/obj/item/bodypart/B in C.bodyparts)
 			B.change_bodypart_status(initial(B.status), FALSE, TRUE)
 
-	if((TRAIT_ROBOTIC_ORGANISM in inherent_traits) && C.hud_used)
-		C.hud_used.coolant_display.clear()
-
 	SEND_SIGNAL(C, COMSIG_SPECIES_LOSS, src)
 
 // shamelessly inspired by antag_datum.remove_blacklisted_quirks()
@@ -675,8 +709,23 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 			L.add_quirk(q)
 
 
+/// Потолок кэша склеенных иконок градиента волос. Ключ - стиль градиента и стиль волос,
+/// то есть множество замкнутое и небольшое; потолок стоит на случай кастомных стилей.
+#define HAIR_GRADIENT_ICON_CACHE_MAX 512
+/// Сколько записей снимается с головы кэша при переполнении - четверть потолка.
+#define HAIR_GRADIENT_ICON_CACHE_EVICT 128
+
 /datum/species/proc/handle_hair(mob/living/carbon/human/H, forced_colour)
 	H.remove_overlay(HAIR_LAYER)
+	var/list/standing = get_hair_overlays(H, forced_colour)
+	if(!standing)
+		return
+	if(length(standing))
+		H.overlays_standing[HAIR_LAYER] = standing
+	H.apply_overlay(HAIR_LAYER)
+
+/// The editor requests the selected, unpainted layers from the same renderer used in the world.
+/datum/species/proc/get_hair_overlays(mob/living/carbon/human/H, forced_colour, list/editable, facial = FALSE)
 	var/obj/item/bodypart/head/HD = H.get_bodypart(BODY_ZONE_HEAD)
 	if(!HD) //Decapitated
 		return
@@ -750,6 +799,13 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 				facial_overlay.pixel_x += H.dna.species.offset_features[OFFSET_FHAIR][1]
 				facial_overlay.pixel_y += H.dna.species.offset_features[OFFSET_FHAIR][2]
 
+			if(!forced_colour && fhair_file == S.icon)
+				if(editable && facial)
+					editable += facial_overlay
+				else
+					var/list/paint = hair_paint_get(H, TRUE)
+					if(paint && !appearance_paint_banned(resolve_mob_ban_ckey(H)))
+						appearance_paint_apply(facial_overlay, paint)
 			standing += facial_overlay
 
 	if(H.head)
@@ -816,12 +872,35 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 						// Битый преф (стиль, которого больше нет в списке) без гарда
 						// роняет весь handle_hair на каждом апдейте иконки моба.
 						if(gradient)
-							var/icon/temp = icon(gradient.icon, gradient.icon_state)
-							var/icon/temp_hair = icon(hair_file, hair_state)
-							temp.Blend(temp_hair, ICON_ADD)
+							// Кэш обязателен. handle_hair зовётся на каждой перерисовке моба -
+							// переодевание, шлем МОДа, расчленёнка, regenerate_icons, - и без него
+							// каждый такой вызов строил ДВЕ рантайм-иконки и склеивал третью. Иконка,
+							// попавшая в appearance, уезжает отдельным ресурсом каждому видящему
+							// клиенту и живёт у него до конца сессии; fcopy_rsc делает из неё
+							// неизменяемый слепок, который переиспользуется, а не рассылается заново.
+							// Цвет в ключ НЕ входит: он накладывается оверлеем, а не в иконку.
+							// Образец рядом - /obj/item/clothing/update_overlays().
+							var/static/list/hair_gradient_icons = list()
+							var/gradient_key = "[gradient.icon]-[gradient.icon_state]-[hair_file]-[hair_state]"
+							var/icon/temp = hair_gradient_icons[gradient_key]
+							if(!temp)
+								// Под стражем: промах кэша строит ДВЕ рантайм-иконки и склеивает их,
+								// а отказ /icon/New() обрывает handle_hair молча - и вместе с ним всю
+								// перерисовку моба. Пустышка в кэш НЕ пишется: отказ аллокации - это
+								// состояние минуты, а запомненная пустышка оставила бы носителя без
+								// градиента до конца раунда.
+								try
+									var/icon/blended = icon(gradient.icon, gradient.icon_state)
+									blended.Blend(icon(hair_file, hair_state), ICON_ADD)
+									temp = fcopy_rsc(blended)
+									hair_gradient_icons[gradient_key] = temp
+									if(length(hair_gradient_icons) > HAIR_GRADIENT_ICON_CACHE_MAX)
+										hair_gradient_icons.Cut(1, HAIR_GRADIENT_ICON_CACHE_EVICT + 1)
+								catch(var/exception/icon_error)
+									temp = note_icon_alloc_failure("градиент волос [gradient.icon_state] поверх [hair_state]", icon_error)
 							gradient_overlay.icon = temp
 							gradient_overlay.color = "#" + grad_color
-						else
+						else if(!editable)
 							grad_style = null
 							H.grad_style = null
 
@@ -834,14 +913,21 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 					hair_overlay.pixel_x += H.dna.species.offset_features[OFFSET_HAIR][1]
 					hair_overlay.pixel_y += H.dna.species.offset_features[OFFSET_HAIR][2]
 
+				if(!forced_colour && hair_file == S.icon)
+					if(editable && !facial)
+						editable += hair_overlay
+						if(gradient_overlay.icon)
+							editable += gradient_overlay
+					else
+						var/list/paint = hair_paint_get(H, FALSE)
+						if(paint && !appearance_paint_banned(resolve_mob_ban_ckey(H)))
+							appearance_paint_apply(hair_overlay, paint)
+							appearance_paint_apply(gradient_overlay, paint, add_pixels = FALSE)
+
 		if(hair_overlay.icon)
 			standing += hair_overlay
 			standing += gradient_overlay
-
-	if(standing.len)
-		H.overlays_standing[HAIR_LAYER] = standing
-
-	H.apply_overlay(HAIR_LAYER)
+	return standing
 
 /datum/species/proc/handle_body(mob/living/carbon/human/H, block_recursive_calls = FALSE)
 	H.remove_overlay(BODY_LAYER)
@@ -895,61 +981,14 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 					right_eye.pixel_y += offset_features[OFFSET_EYES][2]
 				standing += left_eye
 				standing += right_eye
-				// Свечение глаз
-				if(has_emissive_part(H.dna.features, "eyes"))
-					standing += emissive_copy(left_eye)
-					standing += emissive_copy(right_eye)
+				// Свечение глаз — pixel-accurate glow copying the eye's exact icon/state/pixels
+				// via emissive_copy (BlueMoon white emissive convention against the lighting mask)
+				if(has_emissive_part(H.dna?.features, "eyes"))
+					standing += emissive_copy(left_eye, offset_spokesman = H)
+					standing += emissive_copy(right_eye, offset_spokesman = H)
 
-	/* skyrat edit
-	//Underwear, Undershirts & Socks
-	if(!(NO_UNDERWEAR in species_traits))
-		var/datum/sprite_accessory/taur/TA
-		if(mutant_bodyparts["taur"] && H.dna.features["taur"])
-			TA = GLOB.taur_list[H.dna.features["taur"]]
-		if(!(TA?.hide_legs) && H.socks && !H.hidden_socks && H.get_num_legs(FALSE) >= 2)
-			if(H.saved_socks)
-				H.socks = H.saved_socks
-				H.saved_socks = ""
-			var/datum/sprite_accessory/underwear/socks/S = GLOB.socks_list[H.socks]
-			if(S)
-				var/digilegs = ((DIGITIGRADE in species_traits) && S.has_digitigrade) ? "_d" : ""
-				var/mutable_appearance/MA = mutable_appearance(S.icon, "[S.icon_state][digilegs]", -BODY_LAYER)
-				if(S.has_color)
-					MA.color = "#[H.socks_color]"
-				standing += MA
-
-		if(H.underwear && !H.hidden_underwear)
-			if(H.saved_underwear)
-				H.underwear = H.saved_underwear
-				H.saved_underwear = ""
-			var/datum/sprite_accessory/underwear/bottom/B = GLOB.underwear_list[H.underwear]
-			if(B)
-				var/digilegs = ((DIGITIGRADE in species_traits) && B.has_digitigrade) ? "_d" : ""
-				var/mutable_appearance/MA = mutable_appearance(B.icon, "[B.icon_state][digilegs]", -BODY_LAYER)
-				if(B.has_color)
-					MA.color = "#[H.undie_color]"
-				standing += MA
-
-		if(H.undershirt && !H.hidden_undershirt)
-			if(H.saved_undershirt)
-				H.undershirt = H.saved_undershirt
-				H.saved_undershirt = ""
-			var/datum/sprite_accessory/underwear/top/T = GLOB.undershirt_list[H.undershirt]
-			if(T)
-				var/state = "[T.icon_state][((DIGITIGRADE in species_traits) && T.has_digitigrade) ? "_d" : ""]"
-				var/mutable_appearance/MA
-				if(H.dna.species.sexes && H.dna.features["body_model"] == FEMALE)
-					MA = wear_alpha_masked_version(state, T.icon, BODY_LAYER, FEMALE_UNIFORM_TOP)
-				else
-					MA = mutable_appearance(T.icon, state, -BODY_LAYER)
-				if(T.has_color)
-					MA.color = "#[H.shirt_color]"
-				standing += MA
-	*/
-
-	//Hyper nail paint
-	if(H.nail_style)
-		var/mutable_appearance/nail_overlay = mutable_appearance('modular_splurt/icons/mobs/nails.dmi', "nails", -HANDS_PART_LAYER)
+	if(H.nail_style && H.get_num_arms(FALSE))
+		var/mutable_appearance/nail_overlay = mutable_appearance('modular_splurt/icons/mobs/nails.dmi', "nails", -NAIL_POLISH_LAYER)
 		nail_overlay.color = H.nail_color
 		standing += nail_overlay
 
@@ -959,35 +998,16 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 	H.apply_overlay(BODY_LAYER)
 	handle_mutant_bodyparts(H, null, block_recursive_calls)
 
-/datum/species/proc/handle_mutant_bodyparts(mob/living/carbon/human/H, forced_colour, block_recursive_calls = FALSE)
+// MARK: handle_mutant_bodyparts
+/datum/species/proc/handle_mutant_bodyparts(mob/living/carbon/human/H, forced_colour, block_recursive_calls = FALSE, edit_part, list/editable)
 	var/list/bodyparts_to_add = mutant_bodyparts.Copy()
-
-	H.remove_overlay(BODY_BEHIND_LAYER)
-	H.remove_overlay(BODY_ADJ_LAYER)
-	H.remove_overlay(BODY_ADJ_UPPER_LAYER)
-	H.remove_overlay(BODY_FRONT_LAYER)
-	H.remove_overlay(HORNS_LAYER)
-
+	H.cleanup_overlays()
 	if(!length(mutant_bodyparts))
 		return
-
-	var/tauric = mutant_bodyparts["taur"] && H.dna.features["taur"] && H.dna.features["taur"] != "None"
-
-	// stuff for adding/removing the coiling ability if you have a taur part
-	// if another action is ever based on mutant parts we should probably make a system for it so it's all done in one proc with less overhead
-	var/datum/action/found_action
-
-	for(var/datum/action/A in H.actions)
-		if(A.type == /datum/action/innate/ability/coiling)
-			found_action = A
-
-	if(found_action && (!tauric || (H.dna.features["taur"] != "Naga" && H.dna.features["taur"] != "Naga (coiled)")))
-		found_action.Remove(H)
-
-	if(!found_action && tauric && (H.dna.features["taur"] == "Naga" || H.dna.features["taur"] == "Naga (coiled)"))
-		found_action = new /datum/action/innate/ability/coiling()
-		found_action.Grant(H)
-
+	//Тавры и наги
+	var/tauric = H.have_tauric_body()
+	var/datum/action/found_action = search_coiling_action(H)
+	grant_of_remove_coiling_action(H, found_action, tauric)
 
 	for(var/mutant_part in mutant_bodyparts)
 		var/reference_list = GLOB.mutant_reference_list[mutant_part]
@@ -998,47 +1018,11 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 				S = reference_list[H.dna.features[transformed_part]]
 			else
 				S = reference_list[H.dna.features[mutant_part]]
-			if(!S || S.is_not_visible(H, tauric))
+			if(!S || S.is_not_visible(H, tauric) && !((S.mutant_part_string || transformed_part || mutant_part) in H.layers_for_apply_effect))
 				bodyparts_to_add -= mutant_part
 
-	//Digitigrade legs are stuck in the phantom zone between true limbs and mutant bodyparts. Mainly it just needs more agressive updating than most limbs.
-	var/update_needed = FALSE
-	var/not_digitigrade = TRUE
-	for(var/X in H.bodyparts)
-		var/obj/item/bodypart/O = X
-		if(!O.use_digitigrade)
-			continue
-		not_digitigrade = FALSE
-		if(!(DIGITIGRADE in species_traits)) //Someone cut off a digitigrade leg and tacked it on
-			species_traits += DIGITIGRADE
-		var/should_be_squished = FALSE
-		if(H.wear_suit)
-			if(!(H.wear_suit.mutantrace_variation & STYLE_DIGITIGRADE) || (tauric && (H.wear_suit.mutantrace_variation & STYLE_ALL_TAURIC))) //digitigrade/taur suits
-				should_be_squished = TRUE
-		if(H.w_uniform && !H.wear_suit)
-			if(!(H.w_uniform.mutantrace_variation & STYLE_DIGITIGRADE))
-				should_be_squished = TRUE
-		//skyrat edit
-		if(H.w_underwear && !H.wear_suit && !H.w_uniform)
-			if(!(H.w_underwear.mutantrace_variation & STYLE_DIGITIGRADE))
-				should_be_squished = TRUE
-		if(H.w_socks && !H.wear_suit && !H.w_uniform)
-			if(!(H.w_socks.mutantrace_variation & STYLE_DIGITIGRADE))
-				should_be_squished = TRUE
-		if(H.w_shirt && !H.wear_suit && !H.w_uniform)
-			if(!(H.w_shirt.mutantrace_variation & STYLE_DIGITIGRADE))
-				should_be_squished = TRUE
-		//
-		if(O.use_digitigrade == FULL_DIGITIGRADE && should_be_squished)
-			O.use_digitigrade = SQUISHED_DIGITIGRADE
-			update_needed = TRUE
-		else if(O.use_digitigrade == SQUISHED_DIGITIGRADE && !should_be_squished)
-			O.use_digitigrade = FULL_DIGITIGRADE
-			update_needed = TRUE
-	if(update_needed)
+	if(handle_digitigrade(H.bodyparts, H, tauric)) //Если хоть один бодипарт будет digi, то true. Если ни один - false
 		H.update_body_parts()
-	if(not_digitigrade && (DIGITIGRADE in species_traits)) //Curse is lifted
-		species_traits -= DIGITIGRADE
 
 	if(!bodyparts_to_add)
 		return
@@ -1061,8 +1045,7 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 
 			for(var/L in S.relevant_layers)
 				LAZYADD(relevant_layers["[L]"], S)
-			if(!S.mutant_part_string)
-				dna_feature_as_text_string[S] = bodypart
+			dna_feature_as_text_string[S] = bodypart
 
 	var/static/list/layer_text = list(
 		"[BODY_BEHIND_LAYER]" = "BEHIND",
@@ -1074,7 +1057,8 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 
 	var/g = (H.dna.features["body_model"] == FEMALE) ? "f" : "m"
 	var/husk = HAS_TRAIT(H, TRAIT_HUSK)
-
+	var/list/paintings = !husk && !forced_colour ? H.dna.features["appearance_paint"] : null
+	var/list/expanded_parts = length(paintings) ? list() : null
 	for(var/layer in relevant_layers)
 		var/list/standing = list()
 		var/layertext = layer_text[layer]
@@ -1084,23 +1068,37 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 		var/layernum = text2num(layer)
 		for(var/bodypart in relevant_layers[layer])
 			var/datum/sprite_accessory/S = bodypart
-			var/mutable_appearance/accessory_overlay = mutable_appearance(S.icon, layer = -layernum)
+			var/part_layer = isnull(S.overlay_layer) ? -layernum : S.overlay_layer
+			var/mutable_appearance/accessory_overlay = mutable_appearance(S.icon, layer = part_layer)
 			accessory_overlay.category = S.mutable_category
 			bodypart = S.mutant_part_string || dna_feature_as_text_string[S]
-
+			var/paint_part = dna_feature_as_text_string[S]
+			paint_part = GLOB.mutant_transform_list[paint_part] || paint_part
+			var/list/paint = paintings?[paint_part]
+			if(paint && !appearance_paint_matches(paint, H, H.dna.features[paint_part]))
+				paint = null
+			var/list/capture = edit_part == paint_part ? editable : null
+			var/wing_color = H.dna.features[GLOB.colored_mutant_parts[bodypart]] || H.dna.features["wings_color"]
 			if(S.gender_specific)
 				accessory_overlay.icon_state = "[g]_[bodypart]_[S.icon_state]_[layertext]"
 			else
 				accessory_overlay.icon_state = "m_[bodypart]_[S.icon_state]_[layertext]"
-
+			var/datum/sprite_accessory/taur/severed_taur
+			if(bodypart == "taur" && HAS_TRAIT(H, TRAIT_NAGA_ANATOMY) && !H.get_bodypart(BODY_ZONE_L_LEG))
+				var/datum/sprite_accessory/taur/taur = S
+				// Без настроенного состояния сохраняем все исходные слои тавра.
+				if(taur.severed_body_state)
+					severed_taur = taur
+					accessory_overlay.icon_state = "[S.gender_specific ? g : "m"]_taur_[taur.severed_body_state]_[layertext]"
 			if(S.center)
 				accessory_overlay = center_image(accessory_overlay, S.dimension_x, S.dimension_y)
-
 			var/advanced_color_system = (H.dna.features["color_scheme"] == ADVANCED_CHARACTER_COLORING)
 
-			var/mutant_string = S.mutant_part_string
-			if(mutant_string == "tailwag") //wagging tails should be coloured the same way as your tail
+			var/mutant_string = S.mutant_part_string || bodypart
+			if(mutant_string == "tailwag")
 				mutant_string = "tail"
+			var/emissive_part = mutant_string || GLOB.mutant_transform_list[bodypart] || bodypart
+			var/glowing = !husk && has_emissive_part(H.dna.features, emissive_part)
 			var/primary_string = advanced_color_system ? "[mutant_string]_primary" : "mcolor"
 			var/secondary_string = advanced_color_system ? "[mutant_string]_secondary" : "mcolor2"
 			var/tertiary_string = advanced_color_system ? "[mutant_string]_tertiary" : "mcolor3"
@@ -1164,7 +1162,7 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 						if(HORNCOLOR)
 							accessory_overlay.color = "#[H.dna.features["horns_color"]]"
 						if(WINGCOLOR)
-							accessory_overlay.color = "#[H.dna.features["wings_color"]]"
+							accessory_overlay.color = "#[wing_color]"
 				else
 					accessory_overlay.color = forced_colour
 			else
@@ -1186,22 +1184,40 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 				accessory_overlay.pixel_x += H.dna.species.offset_features[OFFSET_MUTPARTS][1]
 				accessory_overlay.pixel_y += H.dna.species.offset_features[OFFSET_MUTPARTS][2]
 
+// MARK: добавление оверлея
+			if(capture || paint)
+				appearance_paint_accessory_layer(accessory_overlay, paint_part, paint, expanded_parts, capture)
+			update_overlay_by_key(mutant_string, H, accessory_overlay)
+			var/mutable_appearance/upper_limbs_overlay = S.get_upper_limbs_overlay(accessory_overlay, H)
+			if(upper_limbs_overlay)
+				standing += upper_limbs_overlay
 			standing += accessory_overlay
+			if(glowing)
+				standing += emissive_copy(accessory_overlay, offset_spokesman = H)
 
-			if(has_emissive_part(H.dna.features, mutant_string || bodypart))
-				standing += emissive_copy(accessory_overlay)
-
-			if(S.extra) //apply the extra overlay, if there is one
-				var/mutable_appearance/extra_accessory_overlay = mutable_appearance(S.icon, layer = -layernum)
+			var/extra_state = severed_taur ? severed_taur.severed_body_extra_state : (S.extra ? S.icon_state : null)
+			var/matrixed_severed_state = severed_taur?.get_matrixed_severed_state(H)
+			if(matrixed_severed_state)
+				extra_state = matrixed_severed_state
+			if(severed_taur ? !!extra_state : S.extra) // Для обычного тавра сохраняем исходное условие extra.
+				var/mutable_appearance/extra_accessory_overlay = mutable_appearance(S.icon, layer = part_layer)
 				extra_accessory_overlay.category = S.mutable_category
 				if(S.gender_specific)
-					extra_accessory_overlay.icon_state = "[g]_[bodypart]_extra_[S.icon_state]_[layertext]"
+					extra_accessory_overlay.icon_state = "[g]_[bodypart]_extra_[extra_state]_[layertext]"
 				else
-					extra_accessory_overlay.icon_state = "m_[bodypart]_extra_[S.icon_state]_[layertext]"
+					extra_accessory_overlay.icon_state = "m_[bodypart]_extra_[extra_state]_[layertext]"
 				if(S.center)
 					extra_accessory_overlay = center_image(extra_accessory_overlay, S.dimension_x, S.dimension_y)
 
-				switch(S.extra_color_src) //change the color of the extra overlay
+				var/extra_color_src = S.extra_color_src
+				if(matrixed_severed_state)
+					// Используем ту же окраску, включая принудительный цвет и эффекты основы культи.
+					extra_accessory_overlay.color = accessory_overlay.color
+					extra_color_src = NONE
+				else if(severed_taur && !isnull(severed_taur.severed_body_extra_color_src))
+					extra_accessory_overlay.color = severed_taur.get_severed_color(H, severed_taur.severed_body_extra_color_src)
+					extra_color_src = NONE
+				switch(extra_color_src) // Обычные слои сохраняют прежнюю схему окрашивания.
 					if(MUTCOLORS)
 						if(fixed_mut_color)
 							extra_accessory_overlay.color = "#[fixed_mut_color]"
@@ -1230,28 +1246,35 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 					if(HORNCOLOR)
 						extra_accessory_overlay.color = "#[H.dna.features["horns_color"]]"
 					if(WINGCOLOR)
-						extra_accessory_overlay.color = "#[H.dna.features["wings_color"]]"
+						extra_accessory_overlay.color = "#[wing_color]"
 
 				if(OFFSET_MUTPARTS in H.dna.species.offset_features)
 					extra_accessory_overlay.pixel_x += H.dna.species.offset_features[OFFSET_MUTPARTS][1]
 					extra_accessory_overlay.pixel_y += H.dna.species.offset_features[OFFSET_MUTPARTS][2]
 
+				if(capture || paint)
+					appearance_paint_accessory_layer(extra_accessory_overlay, paint_part, paint, expanded_parts, capture)
+				update_overlay_by_key(mutant_string, H, extra_accessory_overlay)
 				standing += extra_accessory_overlay
+				if(glowing)
+					standing += emissive_copy(extra_accessory_overlay, offset_spokesman = H)
 
-				if(has_emissive_part(H.dna.features, mutant_string || bodypart))
-					standing += emissive_copy(extra_accessory_overlay)
-
-			if(S.extra2) //apply the extra overlay, if there is one
-				var/mutable_appearance/extra2_accessory_overlay = mutable_appearance(S.icon, layer = -layernum)
+			var/extra2_state = severed_taur ? severed_taur.severed_body_extra2_state : (S.extra2 ? S.icon_state : null)
+			if(severed_taur ? !!extra2_state : S.extra2) // Для обычного тавра сохраняем исходное условие extra2.
+				var/mutable_appearance/extra2_accessory_overlay = mutable_appearance(S.icon, layer = part_layer)
 				extra2_accessory_overlay.category = S.mutable_category
 				if(S.gender_specific)
-					extra2_accessory_overlay.icon_state = "[g]_[bodypart]_extra2_[S.icon_state]_[layertext]"
+					extra2_accessory_overlay.icon_state = "[g]_[bodypart]_extra2_[extra2_state]_[layertext]"
 				else
-					extra2_accessory_overlay.icon_state = "m_[bodypart]_extra2_[S.icon_state]_[layertext]"
+					extra2_accessory_overlay.icon_state = "m_[bodypart]_extra2_[extra2_state]_[layertext]"
 				if(S.center)
 					extra2_accessory_overlay = center_image(extra2_accessory_overlay, S.dimension_x, S.dimension_y)
 
-				switch(S.extra2_color_src) //change the color of the extra overlay
+				var/extra2_color_src = S.extra2_color_src
+				if(severed_taur && !isnull(severed_taur.severed_body_extra2_color_src))
+					extra2_accessory_overlay.color = severed_taur.get_severed_color(H, severed_taur.severed_body_extra2_color_src)
+					extra2_color_src = NONE
+				switch(extra2_color_src) // Обычные слои сохраняют прежнюю схему окрашивания.
 					if(MUTCOLORS)
 						if(fixed_mut_color)
 							extra2_accessory_overlay.color = "#[fixed_mut_color]"
@@ -1275,25 +1298,21 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 					if(HORNCOLOR)
 						extra2_accessory_overlay.color = "#[H.dna.features["horns_color"]]"
 					if(WINGCOLOR)
-						extra2_accessory_overlay.color = "#[H.dna.features["wings_color"]]"
+						extra2_accessory_overlay.color = "#[wing_color]"
 
 				if(OFFSET_MUTPARTS in H.dna.species.offset_features)
 					extra2_accessory_overlay.pixel_x += H.dna.species.offset_features[OFFSET_MUTPARTS][1]
 					extra2_accessory_overlay.pixel_y += H.dna.species.offset_features[OFFSET_MUTPARTS][2]
 
+				if(capture || paint)
+					appearance_paint_accessory_layer(extra2_accessory_overlay, paint_part, paint, expanded_parts, capture)
+				update_overlay_by_key(mutant_string, H, extra2_accessory_overlay)
 				standing += extra2_accessory_overlay
-
-				if(has_emissive_part(H.dna.features, mutant_string || bodypart))
-					standing += emissive_copy(extra2_accessory_overlay)
+				if(glowing)
+					standing += emissive_copy(extra2_accessory_overlay, offset_spokesman = H)
 
 		H.overlays_standing[layernum] = standing
-
-	H.apply_overlay(BODY_BEHIND_LAYER)
-	H.apply_overlay(BODY_ADJ_LAYER)
-	H.apply_overlay(BODY_ADJ_UPPER_LAYER)
-	H.apply_overlay(BODY_FRONT_LAYER)
-	H.apply_overlay(HORNS_LAYER)
-
+	H.add_all_overlays()
 	if(!block_recursive_calls)
 		var/datum/component/dullahan/D = H.GetComponent(/datum/component/dullahan)
 		if(D && D.dullahan_head)
@@ -1343,6 +1362,11 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 	return
 
 /datum/species/proc/can_equip(obj/item/I, slot, disable_warning, mob/living/carbon/human/H, bypass_equip_delay_self = FALSE, clothing_check = FALSE, list/return_warning)
+	if(istype(I, /obj/item/radio/headset) && (slot in list(ITEM_SLOT_EARS_LEFT, ITEM_SLOT_EARS_RIGHT)) && isrobotic(H) && !H.synth_outfit_equipping)
+		if(return_warning)
+			return_warning[1] = span_warning("Синтетики используют встроенную радиосистему, гарнитура им не нужна.")
+		return FALSE
+
 	if(slot in no_equip)
 		if(!I.species_exception || !is_type_in_list(src, I.species_exception))
 			return FALSE
@@ -1405,6 +1429,8 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 			return equip_delay_self_check(I, H, bypass_equip_delay_self)
 		//
 		if(ITEM_SLOT_FEET)
+			if(HAS_TRAIT(H, TRAIT_NAGA_ANATOMY))
+				return FALSE
 			if(H.shoes)
 				return FALSE
 			if( !(I.slot_flags & ITEM_SLOT_FEET) )
@@ -1469,6 +1495,8 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 				return FALSE
 			return equip_delay_self_check(I, H, bypass_equip_delay_self)
 		if(ITEM_SLOT_SOCKS)
+			if(HAS_TRAIT(H, TRAIT_NAGA_ANATOMY))
+				return FALSE
 			if(H.w_socks)
 				return FALSE
 			if( !(I.slot_flags & ITEM_SLOT_SOCKS) )
@@ -1561,7 +1589,10 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 				return FALSE
 			if(!istype(I, /obj/item/restraints/legcuffs))
 				return FALSE
-			if(num_legs < 2)
+			var/obj/item/restraints/legcuffs/restraint = I
+			if(!restraint.can_apply_to_legs(H))
+				return FALSE
+			if(num_legs < 2 && !HAS_TRAIT(H, TRAIT_NAGA_ANATOMY))
 				return FALSE
 			return TRUE
 		if(ITEM_SLOT_BACKPACK)
@@ -1694,6 +1725,8 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 				H.Jitter(5)
 			hunger_rate = 3 * HUNGER_FACTOR
 		hunger_rate *= H.physiology.hunger_mod
+		if(HAS_TRAIT(H, TRAIT_ROBOTIC_ORGANISM))
+			hunger_rate *= 2
 		H.adjust_nutrition(-hunger_rate)
 
 
@@ -1822,6 +1855,10 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 	// BLUEMOON ADD START отстегавание с опер стола.
 	if(target.buckled && (istype(target.buckled, /obj/structure/table/optable) || istype(target.buckled, /obj/machinery/stasis)))
 		target.buckled.user_unbuckle_mob(target, user)
+	// BLUEMOON ADD START - щит/стойка блокирует любые попытки схватить
+	if(target.can_block_grab_attempt(user))
+		log_combat(user, target, "attempted to grab")
+		return FALSE
 	// BLUEMOON ADD END
 	if(target.check_martial_melee_block())
 		target.visible_message("<span class='warning'>[target] blocks [user]'s grab attempt!</span>", target = user, \
@@ -1857,8 +1894,12 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 	else
 
 		var/atk_verb = user.dna.species.attack_verb
-		if(!(target.mobility_flags & MOBILITY_STAND))
+		var/can_kick = user.get_num_supporting_limbs() > 0
+		if(atk_verb == ATTACK_EFFECT_KICK && !can_kick)
+			atk_verb = ATTACK_EFFECT_PUNCH
+		if(!(target.mobility_flags & MOBILITY_STAND) && can_kick)
 			atk_verb = ATTACK_EFFECT_KICK
+		var/tail_attack = atk_verb == ATTACK_EFFECT_KICK && HAS_TRAIT(user, TRAIT_NAGA_ANATOMY)
 
 		switch(atk_verb)
 			if(ATTACK_EFFECT_KICK)
@@ -1889,18 +1930,28 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 
 		if(!damage || !affecting)//future-proofing for species that have 0 damage/weird cases where no zone is targeted
 			playsound(target.loc, user.dna.species.miss_sound, 25, TRUE, -1)
-			target.visible_message("<span class='danger'>[user]'s [atk_verb] misses [target]!</span>", \
-							"<span class='danger'>You avoid [user]'s [atk_verb]!</span>", "<span class='hear'>You hear a swoosh!</span>", null, COMBAT_MESSAGE_RANGE, null, \
-							user, "<span class='warning'>Your [atk_verb] misses [target]!</span>")
+			if(tail_attack)
+				target.visible_message(span_danger("[user] промахивается хвостом по [target]!"), \
+					span_danger("Вы уклоняетесь от удара хвостом [user]!"), span_hear("Вы слышите свист!"), null, COMBAT_MESSAGE_RANGE, null, \
+					user, span_warning("Вы промахиваетесь хвостом по [target]!"))
+			else
+				target.visible_message("<span class='danger'>[user]'s [atk_verb] misses [target]!</span>", \
+								"<span class='danger'>You avoid [user]'s [atk_verb]!</span>", "<span class='hear'>You hear a swoosh!</span>", null, COMBAT_MESSAGE_RANGE, null, \
+								user, "<span class='warning'>Your [atk_verb] misses [target]!</span>")
 			log_combat(user, target, "attempted to punch")
 			return FALSE
 
 
 		var/armor_block = target.run_armor_check(affecting, MELEE)
 		playsound(target.loc, user.dna.species.attack_sound_override || attack_sound, 25, 1, -1)
-		target.visible_message("<span class='danger'>[user] [atk_verb]ed [target]!</span>", \
-					"<span class='userdanger'>[user] [atk_verb]ed you!</span>", null, COMBAT_MESSAGE_RANGE, null, \
-					user, "<span class='danger'>You [atk_verb]ed [target]!</span>")
+		if(tail_attack)
+			target.visible_message(span_danger("[user] бьёт [target] хвостом!"), \
+				span_userdanger("[user] бьёт вас хвостом!"), null, COMBAT_MESSAGE_RANGE, null, \
+				user, span_danger("Вы бьёте [target] хвостом!"))
+		else
+			target.visible_message("<span class='danger'>[user] [atk_verb]ed [target]!</span>", \
+						"<span class='userdanger'>[user] [atk_verb]ed you!</span>", null, COMBAT_MESSAGE_RANGE, null, \
+						user, "<span class='danger'>You [atk_verb]ed [target]!</span>")
 
 		target.set_last_attacker(user)
 		user.dna.species.spec_unarmedattacked(user, target)
@@ -2138,6 +2189,10 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 /datum/species/proc/spec_hitby(atom/movable/AM, mob/living/carbon/human/H)
 	return
 
+/// ЭМИ, прошедший защиту носителя.
+/datum/species/proc/spec_emp_act(mob/living/carbon/human/H, severity)
+	return
+
 /datum/species/proc/spec_attack_hand(mob/living/carbon/human/M, mob/living/carbon/human/H, datum/martial_art/attacker_style, act_intent, attackchain_flags)
 	if(!istype(M))
 		return
@@ -2217,7 +2272,7 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 	I.do_stagger_action(H, user, totitemdamage)
 
 	if(!totitemdamage)
-		return FALSE //item force is zero
+		return !!Iforce // Удар мог попасть, даже если цель поглотила весь урон.
 
 	// Humans use species_attacked_by instead of /carbon/attacked_by — still need TG-style spray/trails from attack_effects.
 	if(I.damtype == BRUTE && I.force)
@@ -2234,7 +2289,7 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 
 		switch(hit_area)
 			if(BODY_ZONE_HEAD)
-				if(!I.get_sharpness() && armor_block < 50)
+				if(!I.get_sharpness() && armor_block < 50 && !HAS_TRAIT(H, TRAIT_HEAD_INJURY_BLOCKED))
 					if(prob(I.force))
 						if(HAS_TRAIT(H, TRAIT_ROBOTIC_ORGANISM))
 							H.adjustToxLoss(5, toxins_type = TOX_SYSCORRUPT) //Bonk! - Effectively 5 bonus damage
@@ -2251,7 +2306,7 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 						H.adjustOrganLoss(ORGAN_SLOT_BRAIN, I.force * 0.2)
 
 					if(H.mind == null)
-						return
+						return TRUE
 					if(H.mind.has_antag_datum(/datum/antagonist/rev))
 						if(H.stat == CONSCIOUS && H != user && prob(I.force + ((100 - H.health) * 0.5))) // rev deconversion through blunt trauma.
 							var/datum/antagonist/rev/rev = H.mind.has_antag_datum(/datum/antagonist/rev)
@@ -2291,7 +2346,8 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 					if(H.wear_suit)
 						H.wear_suit.add_mob_blood(H)
 						H.update_inv_wear_suit()
-					if(H.w_uniform)
+					var/obj/item/mod/control/mod = H.is_wearing_mod()
+					if(H.w_uniform && !(H.wear_suit?.flags_inv & HIDEJUMPSUIT) && !mod?.all_parts_deployed())
 						H.w_uniform.add_mob_blood(H)
 						H.update_inv_w_uniform()
 
@@ -2486,7 +2542,7 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 		if(BRUTE)
 			H.damageoverlaytemp = 20
 			// BLUEMOON EDIT START
-			var/damage_amount = forced ? damage : damage * hit_percent * brutemod * H.physiology.brute_mod
+			var/damage_amount = forced ? damage : damage * hit_percent * brutemod * H.physiology.brute_mod * H.physiology.heretic_ascension_mod
 			// Да, проверка специально написана, до проверки на прочную кожу
 			if(HAS_TRAIT(H, TRAIT_MASO))
 				if(!(H.IsSleeping() || H.stat >= UNCONSCIOUS || H.IsUnconscious())) // BLUEMOON ADD - персонаж не спит, не без сознания и не мертв
@@ -2504,7 +2560,7 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 			//BLUEMOON EDIT END
 		if(BURN)
 			H.damageoverlaytemp = 20
-			var/damage_amount = forced ? damage : damage * hit_percent * burnmod * H.physiology.burn_mod
+			var/damage_amount = forced ? damage : damage * hit_percent * burnmod * H.physiology.burn_mod * H.physiology.heretic_ascension_mod
 			if(BP)
 				if(BP.receive_damage(0, damage_amount, wound_bonus = wound_bonus, bare_wound_bonus = bare_wound_bonus, sharpness = sharpness, can_dismember = can_dismember))
 					H.update_damage_overlays()
@@ -2520,9 +2576,9 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 			var/damage_amount = forced ? damage : damage * hit_percent * H.physiology.clone_mod
 			H.adjustCloneLoss(damage_amount)
 		if(STAMINA)
-			var/damage_amount = forced ? damage : damage * hit_percent * H.physiology.stamina_mod
+			var/damage_amount = forced ? damage : damage * hit_percent * H.physiology.stamina_mod * H.physiology.heretic_stamina_mod
 			if(BP)
-				if(damage > 0 ? BP.receive_damage(0, 0, damage_amount) : BP.heal_damage(0, 0, abs(damage * hit_percent * H.physiology.stamina_mod), only_robotic = FALSE, only_organic = FALSE))
+				if(damage > 0 ? BP.receive_damage(0, 0, damage_amount) : BP.heal_damage(0, 0, abs(damage * hit_percent * H.physiology.stamina_mod * H.physiology.heretic_stamina_mod), only_robotic = FALSE, only_organic = FALSE))
 					H.update_stamina()
 			else
 				H.adjustStaminaLoss(damage_amount)
@@ -2584,6 +2640,13 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 					loc_temp = min(loc_temp, SHOWER_FREEZING_LOCAL_TEMP)
 				if("boiling")
 					loc_temp = max(loc_temp, SHOWER_BOILING_LOCAL_TEMP)
+
+	//LIQUIDS ADD - use liquids temperature when submerged
+	if(isturf(H.loc))
+		var/turf/liquid_turf = H.loc
+		if(liquid_turf.liquids && liquid_turf.liquids.liquid_state > LIQUID_STATE_PUDDLE)
+			var/submergment_percent = SUBMERGEMENT_PERCENT(H, liquid_turf.liquids)
+			loc_temp = (loc_temp*(1-submergment_percent)) + (liquid_turf.liquids.temp * submergment_percent)
 
 	//Body temperature is adjusted in two parts: first there your body tries to naturally preserve homeostasis (shivering/sweating), then it reacts to the surrounding environment
 	//Thermal protection (insulation) has mixed benefits in two situations (hot in hot places, cold in hot places)
@@ -2684,8 +2747,8 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 	else
 		H.remove_movespeed_modifier(/datum/movespeed_modifier/cold)
 		H.clear_alert("temp")
-		SEND_SIGNAL(H, COMSIG_CLEAR_MOOD_EVENT, "cold")
-		SEND_SIGNAL(H, COMSIG_CLEAR_MOOD_EVENT, "hot")
+		H.clear_mood_event_if_set("cold")
+		H.clear_mood_event_if_set("hot")
 
 	var/pressure = environment.return_pressure()
 	var/adjusted_pressure = H.calculate_affecting_pressure(pressure) //Returns how much pressure actually affects the mob.
@@ -2860,11 +2923,23 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 //Tail Wagging//
 ////////////////
 
+#define WAGGING_START "wag_start"
+#define WAGGING_STOP "wag_stop"
+
 /datum/species/proc/can_wag_tail(mob/living/carbon/human/H)
 	if(!tail_type || !wagging_type)
 		return FALSE
-	else
-		return mutant_bodyparts[tail_type] || mutant_bodyparts[wagging_type]
+	// BLUEMOON ADD START - проверка наличия wag-спрайта, иначе хвост без анимации (напр. Shadekin Big and Fluffy) пропадает при вилянии
+	if(is_wagging_tail())
+		return TRUE
+	if(H && H.dna && H.dna.features)
+		var/tail_name = H.dna.features[tail_type]
+		if(tail_name && tail_name != "None")
+			var/list/animated_list = GLOB.mutant_reference_list[wagging_type]
+			if(!animated_list || !(tail_name in animated_list))
+				return FALSE
+	// BLUEMOON ADD END
+	return mutant_bodyparts[tail_type] || mutant_bodyparts[wagging_type]
 
 /datum/species/proc/is_wagging_tail(mob/living/carbon/human/H)
 	return mutant_bodyparts[wagging_type]
@@ -2889,11 +2964,20 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 
 /datum/species/proc/start_wagging_tail(mob/living/carbon/human/H)
 	if(tail_type && wagging_type)
+		// BLUEMOON ADD START - не начинаем виляние без wag-спрайта, иначе хвост исчезнет до остановки через эмоут
+		if(H && H.dna && H.dna.features)
+			var/tail_name = H.dna.features[tail_type]
+			if(tail_name && tail_name != "None")
+				var/list/animated_list = GLOB.mutant_reference_list[wagging_type]
+				if(!animated_list || !(tail_name in animated_list))
+					return
+		// BLUEMOON ADD END
 		if(mutant_bodyparts[tail_type])
 			swap_mutant_bodypart_key(tail_type, wagging_type)
 			if(tail_type == "tail_lizard") //special lizard thing
 				swap_mutant_bodypart_key("spines", "waggingspines")
 			H.update_body()
+
 
 /datum/species/proc/stop_wagging_tail(mob/living/carbon/human/H)
 	if(tail_type && wagging_type)
@@ -3012,6 +3096,9 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 		override_float = FALSE
 		H.pass_flags &= ~PASSTABLE
 		H.CloseWings()
+		H.update_mobility()
+		H.refresh_gravity()
+	update_species_slowdown(H)
 
 /datum/action/innate/flight
 	name = "Toggle Flight"
@@ -3029,3 +3116,6 @@ GLOBAL_LIST_EMPTY(roundstart_race_names)
 		else
 			to_chat(H, "<span class='notice'>You beat your wings and begin to hover gently above the ground...</span>")
 			H.set_resting(FALSE, TRUE)
+
+#undef HAIR_GRADIENT_ICON_CACHE_MAX
+#undef HAIR_GRADIENT_ICON_CACHE_EVICT

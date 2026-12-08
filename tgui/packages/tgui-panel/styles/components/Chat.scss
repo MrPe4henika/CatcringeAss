@@ -35,11 +35,11 @@ $color-bg-section: base.$color-bg-section !default;
   font-size: 0.7em;
   padding: 0.2em 0.3em;
   line-height: 1;
-  color: white;
+  color: var(--chat-accent-text, white);
   text-align: center;
   white-space: nowrap;
   vertical-align: middle;
-  background-color: crimson;
+  background-color: var(--chat-accent, crimson);
   border-radius: 10px;
   transition: font-size 200ms ease-out;
 
@@ -58,6 +58,14 @@ $color-bg-section: base.$color-bg-section !default;
   z-index: 2;
   right: 2em;
   bottom: 1em;
+}
+
+.Chat__historyButton {
+  position: absolute;
+  z-index: 2;
+  top: 0.5em;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 .Chat__reconnected {
@@ -79,6 +87,23 @@ $color-bg-section: base.$color-bg-section !default;
     display: block;
     margin-top: -0.75em;
     border-bottom: math.div(1em, 6) solid colors.$red;
+  }
+}
+
+.Chat__newMarker {
+  display: flex;
+  align-items: center;
+  margin: 0.4em 0;
+  font-size: 0.75em;
+  color: colors.$orange;
+  user-select: none;
+
+  &:after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    margin-left: 0.6em;
+    background-color: currentColor;
   }
 }
 
@@ -107,15 +132,34 @@ $color-bg-section: base.$color-bg-section !default;
   background-color: crimson;
   color: #fff;
   text-align: center;
-  animation: unreadPulse 2s ease-in-out infinite;
+  position: relative;
+
+  // Ореол неподвижен, мигает его прозрачность: это композитор, а не
+  // перерисовка вкладок каждый кадр. Четыре вспышки за итерацию.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 6px 2px rgba(220, 20, 60, 0.4);
+    opacity: 0;
+    pointer-events: none;
+    animation: unreadPulse 8s ease-in-out infinite;
+  }
 }
 
 @keyframes unreadPulse {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(220, 20, 60, 0);
+  0%, 25%, 50%, 75%, 100% {
+    opacity: 0;
   }
-  50% {
-    box-shadow: 0 0 6px 2px rgba(220, 20, 60, 0.4);
+  12.5%, 37.5%, 62.5%, 87.5% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .Chat__unreadBadge::after {
+    animation: none !important;
   }
 }
 
@@ -123,9 +167,86 @@ $color-bg-section: base.$color-bg-section !default;
   word-wrap: break-word;
 }
 
+.ChatMessage--announcement-media {
+  img,
+  video {
+    max-width: 100%;
+    object-fit: contain;
+  }
+
+  img {
+    image-rendering: auto;
+  }
+}
+
+.ChatMessage:has(.radio_loudspeaker) {
+  display: flex;
+  align-items: baseline;
+
+  > .ChatMessage__timestamp {
+    flex: none;
+  }
+
+  > span:has(.radio_loudspeaker) {
+    position: relative;
+    min-width: 0;
+    padding-left: 0.55em;
+  }
+
+  .radio_loudspeaker::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    border-left: 2px solid currentColor;
+    pointer-events: none;
+  }
+}
+
+// Скрытое фильтром: серая строка с причиной, по клику раскрывается.
+.ChatMessage--filteredHidden {
+  display: none;
+}
+
+.ChatMessage__filteredLabel {
+  opacity: 0.55;
+  font-size: 0.9em;
+  font-style: italic;
+  cursor: pointer;
+  user-select: none;
+
+  &:before {
+    content: '\25B8\00A0';
+    font-style: normal;
+  }
+
+  &:hover {
+    opacity: 0.85;
+  }
+}
+
+.ChatMessage--filtered > .ChatMessage__filteredBody {
+  display: none;
+}
+
+.ChatMessage--filteredOpen {
+  > .ChatMessage__filteredBody {
+    display: inline;
+  }
+
+  > .ChatMessage__filteredLabel {
+    margin-right: 0.5em;
+
+    &:before {
+      content: '\25BE\00A0';
+    }
+  }
+}
+
 .ChatMessage--highlighted {
   position: relative;
-  border-left: math.div(1em, 6) solid rgba(255, 221, 68);
+  border-left: math.div(1em, 6) solid var(--chat-accent, rgba(255, 221, 68));
   padding-left: 0.5em;
 
   &:after {
@@ -135,7 +256,9 @@ $color-bg-section: base.$color-bg-section !default;
     bottom: 0;
     left: 0;
     right: 0;
-    background-color: rgba(255, 221, 68, 0.1);
+    // Без акцента переменная недействительна: остаётся прежний тинт.
+    --highlight-tint: color-mix(in srgb, var(--chat-accent) 10%, transparent);
+    background-color: var(--highlight-tint, rgba(255, 221, 68, 0.1));
     // Make this click-through since this is an overlay
     pointer-events: none;
   }
@@ -250,6 +373,10 @@ hr {
   animation: none;
 }
 
+.Chat--hideRadioJobs .radiojob {
+  display: none;
+}
+
 // Библиотека анимаций для кастомизации стилей игроком.
 // Только opacity/text-shadow/color - transform ломает перенос строк,
 // а на длинных сообщениях это критично.
@@ -295,6 +422,11 @@ hr {
   100% {
     opacity: 0.95;
   }
+}
+
+.upside_down {
+  display: inline-block;
+  transform: scale(-1, -1);
 }
 
 @keyframes cs-rainbow {

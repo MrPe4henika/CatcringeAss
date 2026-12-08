@@ -133,7 +133,6 @@ effective or pretty fucking useless.
 	var/list/data = list()
 	data["irradiate"] = irradiate
 	data["stealth"] = stealth
-	data["scanmode"] = scanmode
 	data["intensity"] = intensity
 	data["wavelength"] = wavelength
 	data["on_cooldown"] = used
@@ -150,9 +149,6 @@ effective or pretty fucking useless.
 			. = TRUE
 		if("stealth")
 			stealth = !stealth
-			. = TRUE
-		if("scanmode")
-			scanmode = !scanmode
 			. = TRUE
 		if("radintensity")
 			var/target = params["target"]
@@ -306,7 +302,14 @@ effective or pretty fucking useless.
             "<span class='danger'>Вы бьёте [src] усилием [I]!</span>", null, COMBAT_MESSAGE_RANGE)
         playsound(src, pick('sound/items/drill1.ogg', 'sound/items/drill2.ogg', 'sound/items/drill3.ogg', 'sound/items/drill4.ogg', 'sound/items/drill5.ogg'), 80, TRUE, -1)
         var/obj/machinery/porta_turret/syndicate/pod/toolbox/turret = new(get_turf(loc))
+        // Турель дружит с деплойщиком и его боевыми союзниками, но не с фракцией
+        // станции: предатель (фракция "Station") должен стрелять по экипажу.
         turret.faction = list("[REF(user)]")
+        for(var/placer_faction in user.faction)
+            // "neutral" стоит у всех людей по умолчанию (mob_defines.dm) и Job.faction = "Station"
+            // на faction моба не применяется, поэтому копируем только реальные фракции союзников.
+            if(placer_faction != "neutral" && placer_faction != "Station" && placer_faction != "[REF(user)]")
+                turret.faction |= placer_faction
         qdel(src)
         return
 

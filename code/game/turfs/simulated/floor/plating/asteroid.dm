@@ -180,7 +180,7 @@ GLOBAL_LIST_EMPTY(dug_up_basalt)
 	flags_1 = NONE
 	planetary_atmos = TRUE
 	burnt_states = list("snow_dug")
-	bullet_sizzle = TRUE
+	turf_flags = (TURF_FLAGS_FLOOR & ~TURF_INTACT) | TURF_BULLET_SIZZLE
 	bullet_bounce_sound = null
 	dig_result = /obj/item/stack/sheet/mineral/snow
 
@@ -205,6 +205,11 @@ GLOBAL_LIST_EMPTY(dug_up_basalt)
 	initial_gas_mix = ICEMOON_DEFAULT_ATMOS
 	baseturfs = /turf/open/lava/plasma/ice_moon
 	planetary_atmos = TRUE
+
+/// Плазменная лава в помещении: воздух станции вместо холодной плазмы.
+/turf/open/lava/plasma/indoor
+	initial_gas_mix = OPENTURF_DEFAULT_ATMOS
+	baseturfs = /turf/open/lava/plasma/indoor
 
 /turf/open/floor/plating/asteroid/snow/ice
 	name = "icy snow"

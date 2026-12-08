@@ -18,6 +18,8 @@ SUBSYSTEM_DEF(movement)
 	var/canonical_time = 0
 	///The visual delay of the subsystem
 	var/visual_delay = 1
+	///Лупы планируют интервал с переносом дробного остатка (plan_fractional_interval), а не по выровненной задержке
+	var/fractional_steps = FALSE
 
 /datum/controller/subsystem/movement/stat_entry(msg)
 	var/total_len = 0
@@ -57,7 +59,8 @@ SUBSYSTEM_DEF(movement)
 		if(QDELETED(loop))
 			continue
 		loop.process()
-		if(!QDELETED(loop)) //Re-Insert the loop
+		// Луп, вытесненный внутри своего шага (рывок поверх мувера), вернёт в очередь сам вытеснитель
+		if(!QDELETED(loop) && loop.running)
 			loop.timer = world.time + loop.scheduled_delay
 			queue_loop(loop)
 		if (MC_TICK_CHECK)

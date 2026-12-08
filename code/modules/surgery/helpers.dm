@@ -1,10 +1,53 @@
+#define SURGERY_VOLUNTARY_SLEEP_DURATION (6 SECONDS)
+
+// Две зоны ног ламии обозначают один хирургический доступ к опорному хвосту.
+/proc/get_surgery_zone(mob/living/patient, zone)
+	if(zone == BODY_ZONE_R_LEG && iscarbon(patient) && HAS_TRAIT(patient, TRAIT_NAGA_ANATOMY))
+		return BODY_ZONE_L_LEG
+	return zone
+
+/// Операции, которые можно начать этим инструментом на выбранной зоне пациента: имя -> операция.
+/proc/get_available_surgeries(obj/item/tool, mob/living/patient, mob/user, selected_zone)
+	. = list()
+	selected_zone = get_surgery_zone(patient, selected_zone)
+	for(var/datum/surgery/surgery as anything in GLOB.surgeries_list)
+		if(!surgery.possible_locs.Find(selected_zone))
+			continue
+		var/obj/item/bodypart/affecting = surgery.get_target_bodypart(patient, selected_zone)
+		if(affecting)
+			if(!surgery.requires_bodypart)
+				continue
+			if(surgery.requires_bodypart_type)
+				switch(surgery.requires_bodypart_type)
+					if(BODYPART_ORGANIC)
+						if(!affecting.is_organic_limb(FALSE))
+							continue
+					if(BODYPART_ROBOTIC)
+						if(!affecting.is_robotic_limb())
+							continue
+					if(BODYPART_HYBRID)
+						if(!affecting.is_organic_limb() || !affecting.is_robotic_limb())
+							continue
+			if(surgery.requires_real_bodypart && affecting.is_pseudopart)
+				continue
+		else if(iscarbon(patient) && surgery.requires_bodypart) //mob with no limb in surgery zone when we need a limb
+			continue
+		if(surgery.lying_required && !patient.lying)
+			continue
+		if(!surgery.can_start(user, patient, tool))
+			continue
+		for(var/path in surgery.target_mobtypes)
+			if(istype(patient, path))
+				.[surgery.name] = surgery
+				break
+
 /proc/attempt_initiate_surgery(obj/item/I, mob/living/M, mob/user)
 	if(!istype(M))
 		return
 
 	var/mob/living/carbon/C
 	var/obj/item/bodypart/affecting
-	var/selected_zone = user.zone_selected
+	var/selected_zone = get_surgery_zone(M, user.zone_selected)
 
 	if(iscarbon(M))
 		C = M
@@ -17,41 +60,12 @@
 			current_surgery = S
 
 	if(!current_surgery)
-		var/list/all_surgeries = GLOB.surgeries_list.Copy()
-		var/list/available_surgeries = list()
-
-		for(var/datum/surgery/S in all_surgeries)
-			if(!S.possible_locs.Find(selected_zone))
-				continue
-			if(affecting)
-				if(!S.requires_bodypart)
-					continue
-				if(S.requires_bodypart_type) //ugly but it'll do.
-					switch(S.requires_bodypart_type)
-						if(BODYPART_ORGANIC)
-							if(!affecting.is_organic_limb(FALSE))
-								continue
-						if(BODYPART_ROBOTIC)
-							if(!affecting.is_robotic_limb())
-								continue
-						if(BODYPART_HYBRID)
-							if(!affecting.is_organic_limb() || !affecting.is_robotic_limb())
-								continue
-				if(S.requires_real_bodypart && affecting.is_pseudopart)
-					continue
-			else if(C && S.requires_bodypart) //mob with no limb in surgery zone when we need a limb
-				continue
-			if(S.lying_required && !(M.lying))
-				continue
-			if(!S.can_start(user, M, I))
-				continue
-			for(var/path in S.target_mobtypes)
-				if(istype(M, path))
-					available_surgeries[S.name] = S
-					break
-
+		if(HAS_TRAIT(M, TRAIT_NAGA_ANATOMY) && (user.zone_selected == BODY_ZONE_L_LEG || user.zone_selected == BODY_ZONE_R_LEG))
+			to_chat(user, span_warning("У [M] нет ног: вместо них опорный хвост. Его основание находится в области паха. Для удаления или пришивания хвоста выберите пах на кукле прицеливания."))
+			. = TRUE
+		var/list/available_surgeries = get_available_surgeries(I, M, user, selected_zone)
 		if(!available_surgeries.len)
-			return
+			return .
 		// BLUEMOON ADD START
 		. = TRUE // cancel = don't try to attack
 		var/P
@@ -117,14 +131,17 @@
 
 		if(user && user.Adjacent(M) && (I in user))
 			var/datum/surgery/S = available_surgeries[P]
+			if(C)
+				affecting = S.get_target_bodypart(C, selected_zone)
 
 			for(var/datum/surgery/other in M.surgeries)
-				if(other.location == S.location)
-					return //during the input() another surgery was started at the same location.
+				if(other.location == selected_zone || (istype(affecting, /obj/item/bodypart/l_leg/naga_tail) && other.operated_bodypart == affecting))
+					// За время выбора могла начаться другая операция на том же доступе или хвосте.
+					return
 
 			//we check that the surgery is still doable after the input() wait.
 			if(C)
-				affecting = C.get_bodypart(check_zone(selected_zone))
+				affecting = S.get_target_bodypart(C, selected_zone)
 			if(affecting)
 				if(!S.requires_bodypart)
 					return
@@ -151,8 +168,11 @@
 				user.visible_message("[user] drapes [I] over [M]'s [parse_zone(selected_zone)] to prepare for surgery.", \
 					"<span class='notice'>You drape [I] over [M]'s [parse_zone(selected_zone)] to prepare for \an [procedure.name].</span>")
 				// BLUEMOON ADD START
-				if(M.AmountSleeping() > 60)
-					M.SetSleeping(60) //пациент не может уснуть через кнопку во вкладке
+				// Сокращаем только добровольный сон. Обрезание наркоза до шести секунд
+				// может разбудить пациента до следующего вдоха: обычно между ними восемь секунд.
+				if(M.voluntary_sleep_until > world.time && M.AmountSleeping() > SURGERY_VOLUNTARY_SLEEP_DURATION)
+					M.SetSleeping(SURGERY_VOLUNTARY_SLEEP_DURATION)
+					M.voluntary_sleep_until = world.time + SURGERY_VOLUNTARY_SLEEP_DURATION
 				if(!HAS_TRAIT(M, CAN_BE_OPERATED_WITHOUT_PAIN) && !isbloodfledge(M))
 					if(procedure.special_surgery_traits.len) // подсказка хирургу при начале процедуры
 						if(OPERATION_NEED_FULL_ANESTHETIC in procedure.special_surgery_traits)
@@ -218,19 +238,30 @@
 	var/covered_locations = 0	//based on body_parts_covered
 	var/face_covered = 0	//based on flags_inv
 	var/eyesmouth_covered = 0	//based on flags_cover
+	var/required_coverage = NONE
 	if(iscarbon(M))
 		var/mob/living/carbon/C = M
+		if(HAS_TRAIT(C, TRAIT_NAGA_ANATOMY) && (location == BODY_ZONE_PRECISE_GROIN || location == BODY_ZONE_L_LEG || location == BODY_ZONE_R_LEG))
+			required_coverage = NAGA_TAIL_COVERAGE
+			location = BODY_ZONE_CHEST
+		if(location == BODY_ZONE_L_LEG || location == BODY_ZONE_R_LEG)
+			var/obj/item/bodypart/limb = C.get_bodypart(location)
+			if(limb)
+				location = limb.get_clothing_zone()
 		for(var/obj/item/clothing/I in list(C.back, C.wear_mask, C.head))
 			covered_locations |= I.body_parts_covered
 			face_covered |= I.flags_inv
 			eyesmouth_covered |= I.flags_cover
 		if(ishuman(C))
 			var/mob/living/carbon/human/H = C
-			for(var/obj/item/I in list(H.wear_suit, H.w_uniform, H.w_underwear, H.w_socks, H.w_shirt, H.shoes, H.belt, H.gloves, H.wrists, H.glasses, H.ears, H.ears_extra)) //skyrat edit
+			// Нижнее бельё, майка, носки и часы не мешают хирургическому доступу.
+			for(var/obj/item/I in list(H.wear_suit, H.w_uniform, H.shoes, H.belt, H.gloves, H.glasses, H.ears, H.ears_extra))
 				covered_locations |= I.body_parts_covered
 				face_covered |= I.flags_inv
 				eyesmouth_covered |= I.flags_cover
 
+	if(covered_locations & required_coverage)
+		return FALSE
 	switch(location)
 		if(BODY_ZONE_HEAD)
 			if(covered_locations & HEAD)
@@ -273,3 +304,5 @@
 				return FALSE
 
 	return TRUE
+
+#undef SURGERY_VOLUNTARY_SLEEP_DURATION

@@ -5,19 +5,26 @@
 	mob_overlay_icon = 'modular_splurt/icons/mobs/suits.dmi'
 	icon_state = "brigphysicianvest"
 	item_state = "brigphysicianvest"
-	armor = list("melee" = 30, "bullet" = 30, "laser" = 30, "energy" = 10, "bomb" = 0, "bio" = 40, "rad" = 0, "fire" = 50, "acid" = 40)
+	armor_type = /datum/armor/brigdoc_and_fakearmor_press
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_NO_ANTHRO_ICON
-
-/obj/item/clothing/suit/armor/brigdoc/labcoat
-	name = "Brig Physician Lab Coat"
-	desc = "A dark red lab coat for brig physicians."
-	icon = 'modular_splurt/icons/obj/clothing/suits.dmi'
-	mob_overlay_icon = 'modular_splurt/icons/mobs/suits.dmi'
-	icon_state = "secmed_labcoat"
-	item_state = "secmed_labcoat"
+	brc_mitigation_bonus = BRC_MITIGATION_10  // BLUEMOON ADD
 	unique_reskin = list(
-		"Old" = list("icon_state" = "old_brigphysicianvest")
+		"Alt" = list("icon_state" = "secmed_vest"),
+		"Normal" = list("icon_state" = "brigphysicianvest")
 	)
+
+/obj/item/clothing/suit/brigdoc/equipped(mob/user, slot)
+	. = ..()
+	if(slot == ITEM_SLOT_OCLOTHING && brc_mitigation_bonus > 0 && isliving(user))
+		user.brc_mitigation += brc_mitigation_bonus
+		brc_worn = TRUE
+
+/obj/item/clothing/suit/brigdoc/dropped(mob/user)
+	. = ..()
+	if(brc_worn && isliving(user))
+		user.brc_mitigation = max(0, user.brc_mitigation - brc_mitigation_bonus)
+		brc_worn = FALSE
+// BLUEMOON ADD END
 
 /obj/item/clothing/suit/armor/brigdoc
 	name = "Brig Physician Armored Coat"
@@ -26,8 +33,20 @@
 	mob_overlay_icon = 'modular_splurt/icons/mobs/suits.dmi'
 	icon_state = "secmed_armor"
 	item_state = "secmed_armor"
+	brc_mitigation_bonus = 10  // BLUEMOON ADD
 	unique_reskin = list(
-		"Alt" = list("icon_state" = "secmed_armor_alt")
+		"Альтернатива" = list("icon_state" = "secmed_armor_alt"),
+		"Стандарт" = list("icon_state" = "secmed_armor")
+	)
+
+/obj/item/clothing/suit/armor/brigdoc/labcoat
+	name = "Brig Physician Lab Coat"
+	desc = "A dark red lab coat for brig physicians."
+	icon_state = "secmed_labcoat"
+	item_state = "secmed_labcoat"
+	unique_reskin = list(
+		"Устаревший" = list("icon_state" = "old_brigphysicianvest"),
+		"Стандарт" = list("icon_state" = "secmed_labcoat")
 	)
 
 /obj/item/clothing/suit/armor/vest/blueshield
@@ -35,8 +54,8 @@
 	desc = "A lightweight vest with a blueshield on it."
 	icon_state = "guard_armor"
 	item_state = "guard_armor"
-	armor = list("melee" = 35, "bullet" = 35, "laser" = 30, "energy" = 40, "bomb" = 25, "bio" = 0, "rad" = 0, "fire" = 70, "acid" = 90, "wound" = 20)
-	brc_mitigation_bonus = 10
+	armor_type = /datum/armor/suit_blueshield
+	brc_mitigation_bonus = 15  // BLUEMOON ADD
 
 /obj/item/clothing/suit/armor/vest/blueshield/spacecoat
 	name = "Blueshield Peacekeeper Spacecoat"
@@ -66,7 +85,7 @@
 	desc = "A lightweight vest for reporting on breaking news. It makes you feel protected."
 	icon_state = "press_armor"
 	item_state = "press_armor"
-	armor = list("melee" = 30, "bullet" = 30, "laser" = 30, "energy" = 10, "bomb" = 0, "bio" = 40, "rad" = 0, "fire" = 50, "acid" = 40)
+	armor_type = /datum/armor/brigdoc_and_fakearmor_press
 	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_NO_ANTHRO_ICON
 	dog_fashion = null
 

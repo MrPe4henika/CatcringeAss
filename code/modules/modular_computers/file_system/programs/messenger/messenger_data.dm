@@ -5,6 +5,8 @@
 	var/obj/item/modular_computer/messenger_device = messenger.computer
 	if(!istype(messenger_device))
 		return
+	if(is_antag_training_atom(messenger_device))
+		return
 
 	var/messenger_ref = REF(messenger)
 	if(messenger_ref in GLOB.pda_messengers)
@@ -61,6 +63,7 @@
 	var/unread_messages = 0
 	/// Whether messages from this user are blocked
 	var/blocked = FALSE
+	var/photo_attachment
 
 /datum/pda_chat/New(datum/computer_file/program/messenger/recipient)
 	src.recipient = WEAKREF(recipient)

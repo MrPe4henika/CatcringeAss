@@ -36,6 +36,8 @@ GLOBAL_PROTECT(href_token)
 	/// Cached spawn panel datum; created on first use
 	var/datum/spawnpanel/spawn_panel_instance
 
+	var/following = null
+
 /datum/admins/CanProcCall(procname)
 	. = ..()
 	if(!check_rights(R_SENSITIVE))
@@ -121,12 +123,24 @@ GLOBAL_PROTECT(href_token)
 		remove_verb(owner, /client/proc/readmin)
 		owner.init_verbs() //re-initialize the verb list
 		GLOB.admins |= C
+		if(length(GLOB.uncallable_verbs))
+			to_chat(C, span_userdanger("Сборка переполнила таблицу процов: [length(GLOB.uncallable_verbs)] вербов игроки не вызовут (например, [GLOB.uncallable_verbs[1]]). Нужен откат ТМ или правка verb_id_order.dm, подробности в runtime.log."))
+
+		// mentor stuff
+		if(!C.mentor_datum)
+			C.mentor_datum_set(TRUE)
+		else if(C.dementored && CHECK_BITFIELD(owner.prefs.deadmin, DEADMIN_AUTODMENTOR))
+			C.cmd_mentor_rementor()
 
 /datum/admins/proc/disassociate()
 	if(IsAdminAdvancedProcCall())
 		alert_to_permissions_elevation_attempt(usr)
 		return
 	if(owner)
+		// mentor stuff
+		if(owner.mentor_datum && !owner.dementored && CHECK_BITFIELD(owner.prefs.deadmin, DEADMIN_AUTODMENTOR))
+			owner.cmd_mentor_dementor()
+
 		GLOB.admins -= owner
 		owner.remove_admin_verbs()
 		owner.init_verbs()

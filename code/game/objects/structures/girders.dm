@@ -173,6 +173,22 @@
 						qdel(src)
 					return
 
+		if(istype(S, /obj/item/stack/sheet/mineral/plastitanium))
+			if(state == GIRDER_REINF)
+				if(S.get_amount() < 2)
+					return
+				to_chat(user, "<span class='notice'>You start finalizing the reinforced plastitanium wall...</span>")
+				if(do_after(user, 60 * platingmodifier, target = src))
+					if(S.get_amount() < 2)
+						return
+					S.use(2)
+					to_chat(user, "<span class='notice'>You fully reinforce the wall.</span>")
+					var/turf/T = get_turf(src)
+					T.PlaceOnTop(/turf/closed/wall/r_wall/r_plastitanium)
+					transfer_fingerprints_to(T)
+					qdel(src)
+				return
+
 		if(S.sheettype != "runed")
 			var/M = S.sheettype
 			if(state == GIRDER_DISPLACED)
@@ -411,7 +427,9 @@
 /obj/structure/girder/rcd_vals(mob/user, obj/item/construction/rcd/the_rcd)
 	switch(the_rcd.mode)
 		if(RCD_FLOORWALL)
-			return list("mode" = RCD_FLOORWALL, "delay" = 20, "cost" = 8)
+			return rcd_result_with_memory(
+				list("mode" = RCD_FLOORWALL, "delay" = 20, "cost" = 8),
+				get_turf(src), RCD_MEMORY_WALL)
 		if(RCD_DECONSTRUCT)
 			return list("mode" = RCD_DECONSTRUCT, "delay" = 20, "cost" = 13)
 	return FALSE
@@ -420,12 +438,12 @@
 	var/turf/T = get_turf(src)
 	switch(passed_mode)
 		if(RCD_FLOORWALL)
-			to_chat(user, "<span class='notice'>You finish a wall.</span>")
+			to_chat(user, span_notice("Вы завершаете строительство стены."))
 			T.PlaceOnTop(/turf/closed/wall)
 			qdel(src)
 			return TRUE
 		if(RCD_DECONSTRUCT)
-			to_chat(user, "<span class='notice'>You deconstruct the girder.</span>")
+			to_chat(user, span_notice("Вы разбираете каркас стены."))
 			qdel(src)
 			return TRUE
 	return FALSE

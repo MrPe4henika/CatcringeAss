@@ -18,6 +18,7 @@ Prisoner=6,6
 Quartermaster=1,1
 Cargo Technician=3,2
 Shaft Miner=3,3
+Bitrunner=3,3
 
 Bartender=1,1
 Cook=2,1
@@ -43,7 +44,7 @@ Virologist=1,1
 
 Scientist=5,3
 Roboticist=2,2
-Expeditor=4,4 //BlueMoon edit
+Vanguard Operative=4,4 //BlueMoon edit
 
 Warden=1,1
 Detective=1,1

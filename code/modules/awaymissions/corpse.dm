@@ -67,7 +67,7 @@
 	// tgui вместо нативного alert: BYOND держит нативный промпт (и фрейм с ним) до
 	// ответа даже после дисконнекта - брошенный диалог "Become X?" вечно пинит призрака
 	var/ghost_role = tgui_alert(user, latejoinercalling ? "Latejoin as [mob_name]? (This is a ghost role, and as such, it's very likely to be off-station.)" : "Become [mob_name]? (Warning, You can no longer be cloned!)", "Ghost role", list("Да", "Нет"))
-	if(ghost_role != "Да" || !loc)
+	if(ghost_role != "Да" || !loc || !ghost_usable || !user?.client)
 		return
 	var/requested_char = FALSE
 	if(can_load_appearance == TRUE && ispath(mob_type, /mob/living/carbon/human)) // Can't just use if(can_load_appearance), 2 has a different behavior
@@ -119,8 +119,21 @@
 /obj/effect/mob_spawn/proc/equip(mob/M, load_character)
 	return
 
-/obj/effect/mob_spawn/proc/create(ckey, name, load_character)
-	var/mob/living/M = new mob_type(get_turf(src)) //living mobs only
+/obj/effect/mob_spawn/proc/create_body(mob_path)
+	return new mob_path(get_turf(src))
+
+/**
+ * Создаёт моба спавнера.
+ *
+ * spawn_type - явный тип вместо общего mob_type. Нужен там, где выбор делает игрок в
+ * спящем диалоге (радиальное меню свармера): пока один гост выбирает, второй успевает
+ * переписать общий вар спавнера, и первый спавнил "объект типа null".
+ */
+/obj/effect/mob_spawn/proc/create(ckey, name, load_character, spawn_type, skip_appearance = FALSE)
+	if(QDELETED(src))
+		return
+	var/mob_path = spawn_type || mob_type
+	var/mob/living/M = create_body(mob_path)
 	if(!random)
 		M.real_name = mob_name ? mob_name : M.name
 		if(!mob_gender)
@@ -158,7 +171,11 @@
 				output_message += "<p>[flavour_text]</p>"
 			if(important_info != "")
 				output_message += "<span class='warning'>[important_info]</span>"
-			if(addition_warning)
+			// Напоминание о правилах посещения станции адресовано оффстанционным гост-ролям.
+			// Спавнер, стоящий на самой станции (свармер у гейтвея и прочие мидраундовые роли),
+			// запрещал бы игроку находиться ровно там, где он появился.
+			var/turf/spawner_turf = get_turf(src)
+			if(addition_warning && (!spawner_turf || !is_station_level(spawner_turf.z)))
 				output_message += "\n\n[addition_warning]"
 			to_chat(M, examine_block(output_message))
 		// BLUEMOON EDIT END
@@ -188,7 +205,7 @@
 					SSjob.post_equip_loadout(null, H)
 				H.load_client_quirks(H.client) // Грузим квирки после лодаута, если он есть, из-за квирка семейная реликвия
 		// BLUEMOON ADD START - загрузка татуировок для гост-ролей без загрузки внешности
-		else if(ishuman(M) && can_load_appearance)
+		else if(ishuman(M) && can_load_appearance && !skip_appearance)
 			var/mob/living/carbon/human/H = M
 			if(H.client?.prefs)
 				H.client.prefs.apply_tattoos_to_human(H)
@@ -200,6 +217,9 @@
 		if(M.client && ishuman(M) && load_character)
 			SSlanguage.AssignLanguage(M, M.client)
 		special(M, name)
+		// BLUEMOON ADD START - глобальный сигнал для модульных реакций на занятие гост-роли игроком
+		SEND_GLOBAL_SIGNAL(COMSIG_GHOST_ROLE_CLAIMED, M)
+		// BLUEMOON ADD END
 		if(director_source_action)
 			SSdirector.track_ghost_role_spawn(
 				director_source_action,
@@ -290,13 +310,15 @@
 
 /obj/effect/mob_spawn/human/handlebank(mob/living/carbon/human/owner, starting_money = 0)
 	var/datum/bank_account/offstation_bank_account = new(owner.real_name)
+	offstation_bank_account.offstation = TRUE
+	offstation_bank_account.bind_owner(owner)
 	owner.account_id = offstation_bank_account.account_id
 	owner.add_memory("Номер вашего банковского аккаунта - [owner.account_id].")
 	if(owner.wear_id)
 		var/obj/item/card/id/id_card = owner.wear_id
 		id_card.registered_account = offstation_bank_account
 	if(starting_money > 0)
-		offstation_bank_account.account_balance = starting_money
+		offstation_bank_account.credit(starting_money, ECON_STARTING_FUNDS)
 
 // BLUEMOON ADD END
 

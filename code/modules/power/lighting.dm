@@ -3,6 +3,11 @@
 // consists of light fixtures (/obj/machinery/light) and light tube/bulb items (/obj/item/light)
 
 #define LIGHT_EMERGENCY_POWER_USE 0.2 //How much power emergency lights will consume per tick
+// Биты power_inputs_seen: на что лампа уже отреагировала в power_change()
+#define LIGHT_INPUT_AREA_POWER (1<<0)
+#define LIGHT_INPUT_SHOULD_BE_ON (1<<1)
+/// Столько отложенных ламп доводится за вызов даже в полный тик, чтобы очередь не стояла под постоянной перегрузкой
+#define LIGHT_DEFERRED_POWER_MIN_BATCH 10
 // status values shared between lighting fixtures and items
 #define LIGHT_OK 0
 #define LIGHT_EMPTY 1
@@ -44,7 +49,7 @@
 	anchored = TRUE
 	layer = WALL_OBJ_LAYER
 	max_integrity = 200
-	armor = list(MELEE = 50, BULLET = 10, LASER = 10, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 80, ACID = 50)
+	armor_type = /datum/armor/light_construct
 
 	var/stage = 1
 	var/fixture_type = "tube"
@@ -186,6 +191,7 @@
 	var/base_state = "tube"		// base description and icon_state
 	icon_state = "tube"
 	desc = "A lighting fixture."
+	density = 0
 	layer = WALL_OBJ_LAYER
 	max_integrity = 100
 	use_power = ACTIVE_POWER_USE
@@ -198,10 +204,12 @@
 	/// Область, которой сейчас записан static_power_used. Снимать вклад обязательно с неё:
 	/// get_area(src) в момент снятия может быть уже другой (перелёт шаттла, смена области турфа).
 	var/area/static_power_area
-	var/brightness = 8			// luminosity when on, also used in power calculation
-	var/bulb_power = 0.79			// basically the alpha of the emitted light source
-	var/bulb_colour = "#cae2fa"	// befault colour of the light.
+	var/brightness = 5			// luminosity when on, also used in power calculation - снижено для комфорта глаз
+	var/bulb_power = 0.85
+	var/bulb_colour = LIGHT_COLOR_STATION_HALL
 	var/cone_angle = LIGHTING_WALL_TUBE_CONE_ANGLE // Directional cone: light shines away from the wall
+	glow_icon_state = "tube"
+	exposure_icon_state = "cone"
 	var/status = LIGHT_OK		// LIGHT_OK, _EMPTY, _BURNED or _BROKEN
 	var/flickering = FALSE
 	var/light_type = /obj/item/light/tube		// the type of light item
@@ -217,9 +225,9 @@
 	var/nightshift_enabled = FALSE	//Currently in night shift mode?
 	var/nightshift_allowed = TRUE	//Set to FALSE to never let this light get switched to night mode.
 	var/nightshift_level = 0
-	var/nightshift_brightness = 8
-	var/nightshift_light_power = 0.47
-	var/nightshift_light_color = "#A9BFFF" // More saturated than the daytime bulb tone so late-night interpolation reads visibly blue.
+	var/nightshift_brightness = 7
+	var/nightshift_light_power = 0.42
+	var/nightshift_light_color = LIGHT_COLOR_STATION_HALL_NIGHT
 	var/nightshift_update_queued = FALSE
 	var/last_overlay_alpha_bucket = -1
 	var/last_overlay_color
@@ -229,10 +237,10 @@
 	var/fire_mode = FALSE // if true, the light swaps over to emergency colour
 	var/no_emergency = FALSE	// if true, this light cannot ever have an emergency mode
 
-	var/bulb_emergency_brightness_mul = 0.25	// multiplier for this light's base brightness in emergency power mode
+	var/bulb_emergency_brightness_mul = 0.33	// multiplier for this light's base brightness in emergency power mode
 	var/bulb_emergency_colour = "#ff4e4e"	// determines the colour of the light while it's in emergency mode
-	var/bulb_emergency_pow_mul = 0.75	// the multiplier for determining the light's power in emergency mode
-	var/bulb_emergency_pow_min = 0.5	// the minimum value for the light's power in emergency mode
+	var/bulb_emergency_pow_mul = 0.80	// the multiplier for determining the light's power in emergency mode
+	var/bulb_emergency_pow_min = 0.60	// the minimum value for the light's power in emergency mode
 	var/hijacked = FALSE	// if true, the light is in a hijacked area
 	/**
 	 * Light can be connected to its individual light switch by tapping it with light switch frame.
@@ -251,9 +259,14 @@
 	// Power loss animation state
 	var/power_loss_stage = 0 // 0=normal, 1=death flicker, 2=dark, 3=emergency
 	var/power_loss_timer_id = null
+	/// Канал света и выключатель области, которые лампа уже отработала; щелчок чужого канала APC её не будит.
+	var/power_inputs_seen
+	/// Лампа ждёт в GLOB.deferred_light_power_changes: смена питания области застала полный тик.
+	var/area_power_change_deferred = FALSE
 
 /obj/machinery/light/directional/north //Pixel offsets get overwritten on New()
 	dir = NORTH
+	pixel_y = 12
 
 /obj/machinery/light/directional/south
 	dir = SOUTH
@@ -286,9 +299,12 @@
 	icon_state = "bulb"
 	base_state = "bulb"
 	fitting = "bulb"
-	brightness = 5
+	brightness = 4
 	nightshift_brightness = 4
-	bulb_colour = "#dcdeff"
+	bulb_colour = LIGHT_COLOR_STATION_OFFICE
+	nightshift_light_color = LIGHT_COLOR_STATION_OFFICE_NIGHT
+	glow_icon_state = "bulb"
+	exposure_icon_state = "circle"
 	desc = "A small lighting fixture."
 	light_type = /obj/item/light/bulb
 	cone_angle = LIGHTING_WALL_BULB_CONE_ANGLE
@@ -316,7 +332,7 @@
 
 /obj/machinery/light/afterShuttleMove(turf/oldT, list/movement_force, shuttle_dir, shuttle_preferred_direction, move_dir, rotation)
 	. = ..()
-	// Upgrade light source queue priority to FORCE_UPDATE — guarantees FULL path
+	// Upgrade light source queue priority to FORCE_UPDATE - guarantees FULL path
 	// with view() recalculation regardless of position detection result.
 	if(light && !QDELETED(light))
 		light.force_update()
@@ -339,6 +355,11 @@
 	status = LIGHT_EMPTY
 	update(0)
 
+/obj/machinery/light/empty
+	icon_state = "tube-empty"
+	start_with_cell = FALSE
+	status = LIGHT_EMPTY
+
 
 
 // create a new lighting fixture
@@ -349,19 +370,27 @@
 	set_layer_by_dir() // BLUEMOON ADD START
 	mark_apc_light_cache_dirty()
 	var/area/current_area = get_base_area(src)
+	if(current_area?.area_light_color)
+		bulb_colour = current_area.area_light_color
+	if(current_area?.area_nightlight_color)
+		nightshift_light_color = current_area.area_nightlight_color
 	sync_nightshift_from_current_apc(current_area)
 	spawn(2)
+		// Лампу могли снести раньше, чем она успела зажечься
+		if(QDELETED(src))
+			return
 		switch(fitting)
 			if("tube")
-				brightness = 9
+				brightness = 7
 				if(prob(2))
 					break_light_tube(1)
 			if("bulb")
-				brightness = 5
+				brightness = 4
 				if(prob(5))
 					break_light_tube(1)
 		spawn(1)
-			update(0)
+			if(!QDELETED(src))
+				update(0)
 
 /obj/machinery/light/Destroy()
 	unpark_flicker()
@@ -378,6 +407,8 @@
 	mark_apc_light_cache_dirty(A)
 	nightshift_update_queued = FALSE
 	GLOB.nightshift_light_queue -= src
+	if(area_power_change_deferred)
+		GLOB.deferred_light_power_changes -= src
 	QDEL_NULL(cell)
 	return ..()
 
@@ -476,9 +507,18 @@
 	if(icon_changed)
 		update_icon()
 	else if(overlay_changed)
-		update_overlays()
+		// update_overlays() только СОБИРАЕТ список и возвращает его - применяет собранное
+		// update_appearance(). Прямой вызов строил два mutable_appearance и выбрасывал их
+		// вместе со списком: смена альфа-бакета или цвета зоны (найтшифт, тревога) до
+		// спрайта лампы не доезжала, а аллокации платились. Ветка icon_changed выше этим
+		// не болела - update_icon() применяет.
+		update_appearance(UPDATE_OVERLAYS)
 
 /obj/machinery/light/proc/interpolate_light_value(start_value, end_value, t)
+	if(t <= 0)
+		return start_value
+	if(t >= 1)
+		return end_value
 	return round(start_value + (end_value - start_value) * t, 0.01)
 
 /obj/machinery/light/proc/blend_light_color(from_color, to_color, t)
@@ -525,14 +565,16 @@
 		M.color = last_overlay_color || get_overlay_color(get_base_area(src))
 		M.dir = dir
 		. += M
-		var/mutable_appearance/emissive_overlay = mutable_appearance(overlayicon, base_state, EMISSIVE_UNBLOCKABLE_LAYER, EMISSIVE_UNBLOCKABLE_PLANE)
+		var/mutable_appearance/emissive_overlay = mutable_appearance(overlayicon, base_state, FLOAT_LAYER, EMISSIVE_PLANE)
+		SET_PLANE_EXPLICIT(emissive_overlay, EMISSIVE_PLANE, src)
 		emissive_overlay.alpha = overlay_alpha
 		emissive_overlay.color = M.color
 		emissive_overlay.dir = dir
 		. += emissive_overlay
 
 // update the icon_state and luminosity of the light depending on its state
-/obj/machinery/light/proc/update(trigger = TRUE, silent = FALSE)
+// light_stale - свет сейчас не тот, что лампа показывала бы: переключение засчитывается, как после чужого set_light()
+/obj/machinery/light/proc/update(trigger = TRUE, silent = FALSE, light_stale = FALSE)
 	var/area/current_area = get_base_area(src)
 	switch(status)
 		if(LIGHT_BROKEN,LIGHT_BURNED,LIGHT_EMPTY)
@@ -541,7 +583,7 @@
 			stop_power_loss_sequence()
 			set_light(0, l_cone_angle = 0)
 	if(emergency_mode && !has_power())
-		return // Active emergency lighting — handled by emergency_flicker_tick()
+		return // Active emergency lighting - handled by emergency_flicker_tick()
 	emergency_mode = FALSE
 	if(on)
 		var/BR = brightness
@@ -560,7 +602,7 @@
 			PO = interpolate_light_value(PO, nightshift_light_power, nightshift_level)
 			CO = blend_light_color(CO, nightshift_light_color, nightshift_level)
 		var/desired_cone_dir = turn(dir, 180)
-		var/matching = light && BR == light_range && PO == light_power && CO == light_color && cone_angle == light_cone_angle && desired_cone_dir == light_cone_dir
+		var/matching = !light_stale && light && BR == light_range && PO == light_power && CO == light_color && cone_angle == light_cone_angle && desired_cone_dir == light_cone_dir
 		if(!matching)
 			var/can_apply_light = TRUE
 			if(trigger)
@@ -574,7 +616,9 @@
 					can_apply_light = FALSE
 			if(can_apply_light)
 				use_power = ACTIVE_POWER_USE
-				set_light(BR, PO, CO, l_cone_angle = cone_angle, l_cone_dir = desired_cone_dir)
+				// В пожарном режиме свет ниже всё равно перепишет set_emergency_lights()
+				if(!fire_mode)
+					set_light(BR, PO, CO, l_cone_angle = cone_angle, l_cone_dir = desired_cone_dir)
 				if(!silent)
 					playsound(src.loc, 'sound/ambience/light_on.ogg', 65, 1)
 	else if(has_emergency_power(LIGHT_EMERGENCY_POWER_USE) && !turned_off())
@@ -636,16 +680,27 @@
 	// SPLURT EDIT END
 	if (!cell)
 		return PROCESS_KILL
-	if(has_power())
+	var/powered = has_power()
+	if(powered)
 		if (cell.charge == cell.maxcharge)
 			return PROCESS_KILL
 		cell.charge = min(cell.maxcharge, cell.charge + LIGHT_EMERGENCY_POWER_USE) //Recharge emergency power automatically while not using it
 	if(emergency_mode)
+		if(powered)
+			// С питанием use_emergency_power() только зажёг бы тусклый свет, который update() тут же перепишет
+			// Пожарный режим держит аварийный свет и при питании: проход его только освежает, лампа не переключается.
+			if(fire_mode)
+				update(FALSE, TRUE, TRUE)
+			else
+				update(TRUE, FALSE, TRUE) //Disables emergency mode and sets the color to normal
+			return
 		if(!use_emergency_power(LIGHT_EMERGENCY_DRAIN_RATE))
-			// Cell exhausted — turn off emergency mode
+			// Cell exhausted - turn off emergency mode
 			clear_emergency_state(FALSE)
 			return PROCESS_KILL
-		update() //Disables emergency mode and sets the color to normal
+		// Целая лампа без питания в аварийном режиме из update() выходит сразу
+		if(status != LIGHT_OK)
+			update()
 
 /obj/machinery/light/proc/burn_out()
 	if(status == LIGHT_OK)
@@ -828,14 +883,29 @@
 
 // returns whether this light has emergency power
 // can also return if it has access to a certain amount of that power
+// Если APC еще запитан (power_light), аварийка доступна без траты батарейки
 /obj/machinery/light/proc/has_emergency_power(pwr)
-	if(no_emergency || !cell)
+	if(no_emergency)
+		return FALSE
+	if(status != LIGHT_OK)
+		return FALSE
+	var/area/A = get_area(src)
+	if(A?.power_light)
+		return TRUE
+	if(!cell)
 		return FALSE
 	if(pwr ? cell.charge >= pwr : cell.charge)
-		return status == LIGHT_OK
+		return TRUE
+	return FALSE
 
 // attempts to use power from the installed emergency cell, returns true if it does and false if it doesn't
+// Если APC еще жив (power_light), батарейка не тратится - аварийка питается от APC пока он заряжен
 /obj/machinery/light/proc/use_emergency_power(pwr = LIGHT_EMERGENCY_POWER_USE)
+	var/area/A = get_area(src)
+	if(A?.power_light)
+		// APC еще запитан - светим без расхода батарейки
+		set_emergency_glow(bulb_emergency_pow_mul)
+		return TRUE
 	if(!has_emergency_power(pwr))
 		return FALSE
 	if(cell.charge > 300) //it's meant to handle 120 W, ya doofus
@@ -843,8 +913,17 @@
 		burn_out()
 		return FALSE
 	cell.use(pwr)
-	set_light(brightness * bulb_emergency_brightness_mul, max(bulb_emergency_pow_min, bulb_emergency_pow_mul * (cell.charge / cell.maxcharge)), bulb_emergency_colour, l_cone_angle = cone_angle, l_cone_dir = turn(dir, 180))
+	set_emergency_glow(max(bulb_emergency_pow_min, bulb_emergency_pow_mul * (cell.charge / cell.maxcharge)))
 	return TRUE
+
+/// Аварийный свет заданной силы. Если лампа уже светит ровно так, set_light() пропускаем: он пересчитал бы источник и блум впустую.
+/obj/machinery/light/proc/set_emergency_glow(power)
+	var/glow_range = brightness * bulb_emergency_brightness_mul
+	var/glow_dir = turn(dir, 180)
+	if(light && light_on && light_power == power && light_color == bulb_emergency_colour && light_cone_angle == cone_angle && light_cone_dir == glow_dir \
+		&& light_range == min(max(glow_range, MINIMUM_USEFUL_LIGHT_RANGE), LIGHT_RANGE_CAP_FOR(src)))
+		return
+	set_light(glow_range, power, bulb_emergency_colour, l_cone_angle = cone_angle, l_cone_dir = glow_dir)
 
 
 /obj/machinery/light/proc/flicker(var/amount = rand(10, 20))
@@ -988,14 +1067,60 @@
 	else
 		return ..()
 
-// called when area power state changes
-/obj/machinery/light/power_change()
-	var/area/A = get_area(src)
+/// Что лампа должна взять от области: бит LIGHT_INPUT_AREA_POWER - канал света запитан, LIGHT_INPUT_SHOULD_BE_ON - ей положено гореть.
+/obj/machinery/light/proc/area_power_inputs(area/A = get_area(src))
 	var/should_be_on
 	if(!isnull(individual_switch_state))
 		should_be_on = individual_switch_state && A.power_light
 	else
 		should_be_on = A.lightswitch && A.power_light
+	return (A.power_light ? LIGHT_INPUT_AREA_POWER : NONE) | (should_be_on ? LIGHT_INPUT_SHOULD_BE_ON : NONE)
+
+/// Лампа слушает только канал света и выключатель, а состояние, расходящееся с ними, чинит как раньше.
+/obj/machinery/light/area_power_change_relevant()
+	var/inputs = area_power_inputs()
+	return inputs != power_inputs_seen || !on != !(inputs & LIGHT_INPUT_SHOULD_BE_ON)
+
+/// Лампы, до которых смена питания области дошла в уже полный тик.
+GLOBAL_LIST_EMPTY(deferred_light_power_changes)
+GLOBAL_VAR(deferred_light_power_timer)
+
+/// Лампы большой области стоят дороже всего остального в смене её питания. Если тик уже полон,
+/// лампа доедет в следующем: так щелчок APC не растягивает тик на десяток миллисекунд.
+/obj/machinery/light/on_area_power_change(datum/source)
+	if(!TICK_CHECK)
+		return ..()
+	if(area_power_change_deferred || !area_power_change_relevant())
+		return
+	area_power_change_deferred = TRUE
+	GLOB.deferred_light_power_changes += src
+	if(isnull(GLOB.deferred_light_power_timer))
+		GLOB.deferred_light_power_timer = addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(run_deferred_light_power_changes)), world.tick_lag, TIMER_STOPPABLE)
+
+/// Доводит отложенные лампы, пока тик позволяет, остаток переносит дальше. ignore_tick_limit - довести всё сразу.
+/proc/run_deferred_light_power_changes(ignore_tick_limit = FALSE)
+	var/pending_timer = GLOB.deferred_light_power_timer
+	GLOB.deferred_light_power_timer = null
+	if(ignore_tick_limit && pending_timer)
+		deltimer(pending_timer)
+	var/list/queue = GLOB.deferred_light_power_changes
+	var/done = 0
+	while(length(queue))
+		if(!ignore_tick_limit && done >= LIGHT_DEFERRED_POWER_MIN_BATCH && TICK_CHECK)
+			GLOB.deferred_light_power_timer = addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(run_deferred_light_power_changes)), world.tick_lag, TIMER_STOPPABLE)
+			return
+		var/obj/machinery/light/lamp = queue[length(queue)]
+		queue.len--
+		lamp.area_power_change_deferred = FALSE
+		done++
+		if(isturf(lamp.loc) && lamp.area_power_change_relevant())
+			lamp.power_change()
+
+// called when area power state changes
+/obj/machinery/light/power_change()
+	var/area/A = get_area(src)
+	power_inputs_seen = area_power_inputs(A)
+	var/should_be_on = (power_inputs_seen & LIGHT_INPUT_SHOULD_BE_ON) ? TRUE : FALSE
 	// If light was on and is losing power, play death flicker animation
 	if(on && !should_be_on && status == LIGHT_OK && !power_loss_stage && !A.power_light)
 		start_power_loss_sequence()
@@ -1118,7 +1243,7 @@ GLOBAL_VAR(parked_flicker_watchdog_id)
 	if(had_base_power && on && status == LIGHT_OK)
 		update(FALSE, TRUE)
 
-/// One tick of the damage flicker cycle — varies light power, may cause dropout
+/// One tick of the damage flicker cycle - varies light power, may cause dropout
 /obj/machinery/light/proc/damage_flicker_tick()
 	if(!damage_flickering || !on || status != LIGHT_OK)
 		stop_damage_flicker()
@@ -1141,12 +1266,12 @@ GLOBAL_VAR(parked_flicker_watchdog_id)
 	var/power_variance = severe ? LIGHT_FLICKER_POWER_VARIANCE_SEVERE : LIGHT_FLICKER_POWER_VARIANCE
 
 	if(prob(dropout_prob))
-		// Dropout — power drops sharply for a brief moment
+		// Dropout - power drops sharply for a brief moment
 		var/dropout_power = damage_flicker_base_power * LIGHT_FLICKER_DROPOUT_POWER
 		set_light(l_power = dropout_power)
 		damage_flicker_timer_id = addtimer(CALLBACK(src, PROC_REF(damage_flicker_recover)), LIGHT_FLICKER_DROPOUT_DURATION, TIMER_STOPPABLE)
 	else
-		// Normal flicker — vary power around base
+		// Normal flicker - vary power around base
 		var/power_mod = damage_flicker_base_power * (1 + rand(-100, 100) / 100 * power_variance)
 		power_mod = clamp(power_mod, damage_flicker_base_power * LIGHT_FLICKER_POWER_CLAMP_MIN, damage_flicker_base_power * LIGHT_FLICKER_POWER_CLAMP_MAX)
 		set_light(l_power = power_mod)
@@ -1182,7 +1307,7 @@ GLOBAL_VAR(parked_flicker_watchdog_id)
 		return
 	stop_damage_flicker()
 	power_loss_stage = 1
-	// Stage 1: Death flicker — rapid dim/off cycling over 0.5s
+	// Stage 1: Death flicker - rapid dim/off cycling over 0.5s
 	death_flicker_tick(0)
 
 /// Stops any ongoing power loss animation and resets state
@@ -1218,14 +1343,14 @@ GLOBAL_VAR(parked_flicker_watchdog_id)
 	var/has_dead_viewer = our_z <= length(SSmobs.dead_players_by_zlevel) && length(SSmobs.dead_players_by_zlevel[our_z])
 	return has_living_viewer || has_dead_viewer
 
-/// One step of the death flicker — rapidly toggles light dim/off
+/// One step of the death flicker - rapidly toggles light dim/off
 /obj/machinery/light/proc/death_flicker_tick(step)
 	if(!power_loss_stage)
 		return
 	if(!has_z_viewers())
 		step = LIGHT_DEATH_FLICKER_STEPS
 	if(step >= LIGHT_DEATH_FLICKER_STEPS)
-		// Death flicker done — go dark
+		// Death flicker done - go dark
 		power_loss_stage = 2
 		on = FALSE
 		set_light(0, l_cone_angle = 0)
@@ -1253,7 +1378,7 @@ GLOBAL_VAR(parked_flicker_watchdog_id)
 	if(!has_emergency_power(LIGHT_EMERGENCY_POWER_USE) || turned_off())
 		power_loss_stage = 0
 		power_loss_timer_id = null
-		// No emergency power — just do normal update to handle emergency mode
+		// No emergency power - just do normal update to handle emergency mode
 		update()
 		return
 	power_loss_stage = 3
@@ -1400,9 +1525,14 @@ GLOBAL_VAR(parked_flicker_watchdog_id)
 	icon = 'icons/obj/lighting.dmi'
 	base_state = "floor"		// base description and icon_state
 	icon_state = "floor"
-	brightness = 5
-	nightshift_brightness = 4
+	brightness = 6
+	nightshift_brightness = 6
+	bulb_colour = LIGHT_COLOR_STATION_HALL
+	nightshift_light_color = LIGHT_COLOR_STATION_HALL_NIGHT
+	glow_icon_state = "floor"
+	exposure_icon_state = "floor_circle"
 	layer = 2.5
+	plane = FLOOR_PLANE
 	light_type = /obj/item/light/bulb
 	fitting = "floor" //making deconstruction give out the right type.
 	cone_angle = 0 // Floor lights emit omnidirectional light
@@ -1548,24 +1678,6 @@ GLOBAL_VAR(parked_flicker_watchdog_id)
 	bulb_colour = LIGHT_COLOR_TUNGSTEN
 	nightshift_light_color = null
 
-/// Create directional subtypes for a path to simplify mapping.
-#define MAPPING_DIRECTIONAL_HELPERS(path, offset) ##path/directional/north {\
-	dir = NORTH; \
-	pixel_y = offset; \
-} \
-##path/directional/south {\
-	dir = SOUTH; \
-	pixel_y = -offset; \
-} \
-##path/directional/east {\
-	dir = EAST; \
-	pixel_x = offset; \
-} \
-##path/directional/west {\
-	dir = WEST; \
-	pixel_x = -offset; \
-}
-
 // -------- Directional presets
 // The directions are backwards on the lights we have now
 MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/light, 0)
@@ -1611,6 +1723,9 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/light/blacklight, 0)
 
 // ---- Dim tubes
 MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/light/dim, 0)
+
+// ---- Empty tubes
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/light/empty, 0)
 
 
 // -------- Bulb lights

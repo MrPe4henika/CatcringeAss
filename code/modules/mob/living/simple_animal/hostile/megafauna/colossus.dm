@@ -21,6 +21,8 @@ Difficulty: Very Hard
 
 */
 
+#define SPIRAL_SHOT_DURATION 80 // Number of death bolts fired per spiral
+
 /mob/living/simple_animal/hostile/megafauna/colossus
 	name = "colossus"
 	desc = "A monstrous creature protected by heavy shielding."
@@ -31,7 +33,7 @@ Difficulty: Very Hard
 	attack_sound = 'sound/magic/clockwork/ratvar_attack.ogg'
 	icon_state = "eva"
 	icon_living = "eva"
-	icon_dead = "dragon_dead"
+	icon_dead = ""
 	friendly_verb_continuous = "stares down"
 	friendly_verb_simple = "stare down"
 	icon = 'icons/mob/lavaland/96x96megafauna.dmi'
@@ -129,7 +131,7 @@ Difficulty: Very Hard
 	if(ishuman(L))
 		var/mob/living/carbon/human/H = L
 		if(H.mind)
-			if(istype(H.mind.martial_art, /datum/martial_art/the_sleeping_carp) & istype(H.mind.martial_art, /datum/martial_art/the_rising_bass))
+			if(istype(H.mind.martial_art, /datum/martial_art/the_sleeping_carp) || istype(H.mind.martial_art, /datum/martial_art/the_rising_bass))
 				. = TRUE
 
 /mob/living/simple_animal/hostile/megafauna/colossus/proc/alternating_dir_shots()
@@ -153,11 +155,13 @@ Difficulty: Very Hard
 /mob/living/simple_animal/hostile/megafauna/colossus/proc/spiral_shoot(negative = FALSE, counter_start = 8)
 	if(QDELETED(src) || !isturf(loc))
 		return
+	icon_state = "eva_attack"
+	addtimer(CALLBACK(src, PROC_REF(reset_spiral_icon)), SPIRAL_SHOT_DURATION)
 	var/turf/start_turf = get_step(src, pick(GLOB.alldirs))
 	if(!start_turf)
 		return
 	var/counter = counter_start
-	for(var/i in 1 to 80)
+	for(var/i in 1 to SPIRAL_SHOT_DURATION)
 		if(QDELETED(src) || !isturf(loc))
 			return
 		if(negative)
@@ -171,6 +175,9 @@ Difficulty: Very Hard
 		shoot_projectile(start_turf, counter * 22.5)
 		playsound(get_turf(src), 'sound/magic/clockwork/invoke_general.ogg', 20, 1)
 		sleep(1)
+
+/mob/living/simple_animal/hostile/megafauna/colossus/proc/reset_spiral_icon()
+	icon_state = initial(icon_state)
 
 /mob/living/simple_animal/hostile/megafauna/colossus/proc/shoot_projectile(turf/marker, set_angle)
 	if(QDELETED(src))
@@ -191,7 +198,9 @@ Difficulty: Very Hard
 /mob/living/simple_animal/hostile/megafauna/colossus/proc/random_shots()
 	var/turf/U = get_turf(src)
 	playsound(U, 'sound/magic/clockwork/invoke_general.ogg', 300, 1, 5)
-	for(var/T in RANGE_TURFS(12, U) - U)
+	for(var/turf/T in RANGE_TURFS(12, U) - U)
+		if(!turf_allowed_by_virtual_domain(T))
+			continue
 		if(prob(5))
 			shoot_projectile(T)
 
@@ -690,7 +699,7 @@ GLOBAL_VAR(blackbox_smartfridge)
 	activation_sound = 'sound/magic/timeparadox2.ogg'
 	var/static/list/banned_items_typecache = typecacheof(list(/obj/item/storage, /obj/item/implant, /obj/item/implanter, \
 	/obj/item/disk/nuclear, /obj/item/projectile, /obj/item/spellbook, /obj/item/inteq, /obj/item/syndicate_uplink, /obj/item/syndicate_uplink_high, \
-	/obj/item/dice/d20/fate, /obj/item/wisp_lantern, /obj/item/card/mining_point_card))
+	/obj/item/wisp_lantern, /obj/item/card/mining_point_card))
 
 /obj/machinery/anomalous_crystal/refresher/ActivationReaction(mob/user, method)
 	if(..())

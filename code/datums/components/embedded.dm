@@ -102,8 +102,7 @@
 	if(iscarbon(parent))
 		RegisterSignal(parent, COMSIG_MOVABLE_MOVED, PROC_REF(jostleCheck))
 		RegisterSignal(parent, COMSIG_CARBON_EMBED_RIP, PROC_REF(ripOutCarbon))
-		RegisterSignal(parent, COMSIG_CARBON_EMBED_REMOVAL, PROC_REF(safeRemoveCarbon))
-		RegisterSignal(parent, COMSIG_PARENT_EXAMINE, PROC_REF(examineCarbon))
+		RegisterSignal(parent, COMSIG_CARBON_EMBED_REMOVAL, PROC_REF(removeCarbon))
 	else if(isclosedturf(parent))
 		RegisterSignal(parent, COMSIG_PARENT_EXAMINE, PROC_REF(examineTurf))
 		RegisterSignal(parent, COMSIG_PARENT_QDELETING, PROC_REF(itemMoved))
@@ -165,16 +164,19 @@
 
 	fall_chance *= 0.2 // BLUEMOON ADD - застрявшие предметы выпадают намного реже
 
-/datum/component/embedded/proc/examineCarbon(datum/source, mob/user, list/examine_list)
+// Осмотр показывает ссылку и самому пациенту; для самоизвлечения не требуется стоять.
+/datum/component/embedded/proc/can_be_ripped_by(mob/user)
 	var/mob/living/carbon/victim = parent
-	if(user == victim || !isliving(user) || !user.Adjacent(victim))
-		return
-	if(!user.canUseTopic(victim, BE_CLOSE))
-		return
-	if(harmful)
-		examine_list += "<a href='?src=[REF(victim)];embedded_object=[REF(weapon)];embedded_limb=[REF(limb)]' class='warning'>Вы можете вырвать [weapon] из [limb.ru_name_v]!</a>"
-	else
-		examine_list += "<a href='?src=[REF(victim)];embedded_object=[REF(weapon)];embedded_limb=[REF(limb)]' class='warning'>Вы можете извлечь [weapon] с [limb.ru_name_v]!</a>"
+	if(!isliving(user) || !user.Adjacent(victim))
+		return FALSE
+	return !!user.canUseTopic(victim, BE_CLOSE, NO_DEXTERY, check_resting = user != victim, silent = TRUE)
+
+/// Возвращает компонент застревания, отвечающий за конкретный предмет в конкретной конечности.
+/proc/get_embedded_component(mob/living/carbon/victim, obj/item/stuck, obj/item/bodypart/part)
+	for(var/datum/component/embedded/embed as anything in victim.GetComponents(/datum/component/embedded))
+		if(embed.weapon == stuck && embed.limb == part)
+			return embed
+	return null
 
 /// Called every time a carbon with a harmful embed moves, rolling a chance for the item to cause pain. The chance is halved if the carbon is crawling or walking.
 /datum/component/embedded/proc/jostleCheck()
@@ -283,8 +285,13 @@
 		safeRemoveCarbon(TRUE)
 
 
-/// This proc handles the final step and actual removal of an embedded/stuck item from a carbon, whether or not it was actually removed safely.
-/// Pass TRUE for to_hands if we want it to go to the victim's hands when they pull it out
+// Сигнал удаления относится к одному предмету, а не ко всем компонентам пациента.
+/datum/component/embedded/proc/removeCarbon(datum/source, obj/item/item)
+	SIGNAL_HANDLER
+	if(item == weapon)
+		INVOKE_ASYNC(src, PROC_REF(safeRemoveCarbon))
+
+// Завершает извлечение; to_hands передаёт предмет в руки пациента или извлекающего.
 /datum/component/embedded/proc/safeRemoveCarbon(to_hands)
 	var/mob/living/carbon/victim = parent
 	var/mob/living/carbon/receiver = victim
@@ -435,13 +442,20 @@
 			us.visible_message("<span class='notice'>[us] пытается достать [weapon] из [parent].</span>", "<span class='notice'>Вы пытаетесь достать [weapon] из [parent]...</span>")
 
 		if(do_after(us, 30, target = parent))
-			us.put_in_hands(weapon)
-			weapon.unembedded()
+			if(QDELETED(weapon)) // Предмет могли убрать параллельно
+				return
+			var/obj/item/pulled_out = weapon
+			UnregisterSignal(pulled_out, COMSIG_MOVABLE_MOVED)
+			pulled_out.invisibility = initial(pulled_out.invisibility)
+			us.put_in_hands(pulled_out)
+			pulled_out.unembedded()
 			qdel(src)
 
 
 /// This proc handles if something knocked the invisible item loose from the turf somehow (probably an explosion). Just make it visible and say it fell loose, then get outta here.
 /datum/component/embedded/proc/itemMoved()
+	if(QDELETED(weapon))
+		return
 	weapon.invisibility = initial(weapon.invisibility)
 	weapon.visible_message("<span class='notice'>[weapon] выпадает из [parent].</span>")
 	weapon.unembedded()

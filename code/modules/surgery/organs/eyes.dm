@@ -43,6 +43,8 @@
 	. = ..()
 	if(!.)
 		return
+	if(!special)
+		M.set_blurriness(0)
 	switch(eye_damaged)
 		if(BLURRY_VISION_ONE, BLURRY_VISION_TWO)
 			owner.overlay_fullscreen("eye_damage", /atom/movable/screen/fullscreen/scaled/impaired, eye_damaged)
@@ -393,7 +395,7 @@
 	return ..()
 
 /obj/item/organ/eyes/robotic/toggled/glow/proc/prompt_for_controls(mob/user)
-	var/C = input(owner, "Select Color", "Select color", "#ffffff") as color|null
+	var/C = tgui_input_color(owner, "Select Color", "Select color", "#ffffff")
 	if(!C || QDELETED(src) || QDELETED(user) || QDELETED(owner) || owner != user)
 		return
 	var/range = input(user, "Enter range (0 - [max_light_beam_distance])", "Range Select", 0) as null|num
@@ -457,7 +459,7 @@
 		scanning = get_step(scanning, scandir)
 		if(!scanning)
 			break
-		if(scanning.opacity || scanning.has_opaque_atom)
+		if(scanning.opacity || (scanning.lighting_flags & TURF_HAS_OPAQUE_ATOM))
 			stop = TRUE
 		var/obj/effect/abstract/eye_lighting/L = LAZYACCESS(eye_lighting, i)
 		if(!L)
@@ -519,6 +521,15 @@
 	parent = loc
 	if(!istype(parent))
 		return INITIALIZE_HINT_QDEL
+
+/obj/effect/abstract/eye_lighting/Destroy()
+	if(parent)
+		if(parent.eye_lighting)
+			parent.eye_lighting -= src
+		if(parent.on_mob == src)
+			parent.on_mob = null
+		parent = null
+	return ..()
 
 /obj/item/organ/eyes/insect
 	name = "insect eyes"

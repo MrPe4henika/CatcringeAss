@@ -1,9 +1,9 @@
 // 'basic' language; spoken by default.
 /datum/language/common
 	name = "Galactic Common"
-	desc = "The common galactic tongue."
-	speech_verb = "says"
-	whisper_verb = "whispers"
+	desc = "Галактический язык межвидового общения. На нём обычно разговаривает экипаж станции."
+	speech_verb = "говорит"
+	whisper_verb = "шепчет"
 	key = "0"
 	flags = LANGUAGE_HIDE_ICON_IF_UNDERSTOOD // bluemoon change  flags = TONGUELESS_SPEECH
 	default_priority = 100

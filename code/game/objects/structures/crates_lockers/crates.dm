@@ -20,7 +20,7 @@
 	delivery_icon = "deliverycrate"
 	material_drop = /obj/item/stack/sheet/plasteel
 	material_drop_amount = 5
-	var/obj/item/paper/fluff/jobs/cargo/manifest/manifest
+	var/obj/item/paper/manifest
 
 /obj/structure/closet/crate/Initialize(mapload)
 	. = ..()
@@ -79,11 +79,11 @@
 /obj/structure/closet/crate/open(mob/living/user, force = FALSE)
 	. = ..()
 	if(. && manifest)
+		var/obj/item/paper/torn_manifest = manifest
+		set_manifest(null)
 		to_chat(user, "<span class='notice'>The manifest is torn off [src].</span>")
 		playsound(src, 'sound/items/poster_ripped.ogg', 75, TRUE)
-		manifest.forceMove(get_turf(src))
-		manifest = null
-		update_icon()
+		torn_manifest.forceMove(get_turf(src))
 
 // cit specific
 /obj/structure/closet/crate/handle_lock_addition()
@@ -93,12 +93,32 @@
 	return
 
 /obj/structure/closet/crate/proc/tear_manifest(mob/user)
+	if(!manifest)
+		return
+	var/obj/item/paper/torn_manifest = manifest
+	set_manifest(null)
 	to_chat(user, "<span class='notice'>You tear the manifest off of [src].</span>")
 	playsound(src, 'sound/items/poster_ripped.ogg', 75, TRUE)
 
-	manifest.forceMove(loc)
+	torn_manifest.forceMove(loc)
 	if(ishuman(user))
-		user.put_in_hands(manifest)
+		user.put_in_hands(torn_manifest)
+
+/// Накладная лежит в contents ящика и умирает вместе с ним от взрыва - ссылка на неё
+/// обязана опускаться сама, иначе open()/tear_manifest() двигали qdel-нутую бумагу
+/// (прод-раунд 10150).
+/obj/structure/closet/crate/proc/set_manifest(obj/item/paper/new_manifest)
+	if(manifest == new_manifest)
+		return
+	if(manifest)
+		UnregisterSignal(manifest, COMSIG_PARENT_QDELETING)
+	manifest = new_manifest
+	if(manifest)
+		RegisterSignal(manifest, COMSIG_PARENT_QDELETING, PROC_REF(on_manifest_deleted))
+	update_icon()
+
+/obj/structure/closet/crate/proc/on_manifest_deleted(datum/source)
+	SIGNAL_HANDLER
 	manifest = null
 	update_icon()
 
@@ -164,6 +184,7 @@
 /obj/structure/closet/crate/freezer
 	desc = "A freezer."
 	name = "freezer"
+	icon = 'icons/obj/storage/freezer.dmi'
 	icon_state = "freezer"
 
 //Snowflake organ freezer code
@@ -188,6 +209,7 @@
 /obj/structure/closet/crate/freezer/blood
 	name = "blood freezer"
 	desc = "A freezer containing packs of blood."
+	icon = 'icons/obj/crates.dmi'
 	icon_state = "surgery"
 
 /obj/structure/closet/crate/freezer/blood/fake
@@ -197,17 +219,18 @@
 	. = ..()
 	new /obj/item/reagent_containers/blood(src)
 	new /obj/item/reagent_containers/blood(src)
+	new /obj/item/reagent_containers/blood/APlus(src)
 	new /obj/item/reagent_containers/blood/AMinus(src)
 	new /obj/item/reagent_containers/blood/BMinus(src)
 	new /obj/item/reagent_containers/blood/BPlus(src)
+	new /obj/item/reagent_containers/blood/ABMinus(src)
+	new /obj/item/reagent_containers/blood/ABPlus(src)
 	new /obj/item/reagent_containers/blood/OMinus(src)
 	new /obj/item/reagent_containers/blood/OPlus(src)
-	new /obj/item/reagent_containers/blood/lizard(src)
 	new /obj/item/reagent_containers/blood/jellyblood(src)
 	new /obj/item/reagent_containers/blood/insect(src)
 	new /obj/item/reagent_containers/blood/synthetics(src)
-	for(var/i in 1 to 3)
-		new /obj/item/reagent_containers/blood/random(src)
+	new /obj/item/reagent_containers/blood/random(src)
 
 /obj/structure/closet/crate/freezer/surplus_limbs
 	name = "surplus prosthetic limbs"

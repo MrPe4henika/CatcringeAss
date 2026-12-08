@@ -22,6 +22,11 @@
 #define BLOOD_VOLUME_BAD			336
 #define BLOOD_VOLUME_SURVIVE		183
 
+/// Leave the blood group to the usual random roll when creating the character.
+#define BLOOD_TYPE_RANDOM "Random"
+#define BLOOD_TYPE_A_VIRUS_RESISTANCE 2
+#define BLOOD_TYPE_B_STAMINA_BONUS 5
+
 // Sizes of mobs, used by mob/living/var/mob_size
 #define MOB_SIZE_TINY 0
 #define MOB_SIZE_SMALL 1
@@ -174,6 +179,7 @@
 // Nutrition levels for humans
 #define NUTRITION_LEVEL_FAT		 600
 #define NUTRITION_LEVEL_FULL	 550
+#define SYNTH_GQ_PER_NUTRITION	 154 // фиксированный расход синтетика: 1 nutrition = 154 GQ, независимо от ёмкости батареи
 #define NUTRITION_LEVEL_WELL_FED 450
 #define NUTRITION_LEVEL_FED		 350
 #define NUTRITION_LEVEL_HUNGRY	 250
@@ -253,6 +259,10 @@
 #define SLIDE_ICE			 (1<<4)
 #define SLIP_WHEN_CRAWLING	 (1<<5)	// clown planet ruin amongst others
 #define SLIP_WHEN_JOGGING	 (1<<6)	// slips prevented by walking are also dodged if the mob is nor sprinting or fatigued... unless this flag is on.
+// BLUEMOON ADD - скольжение не глохнет на 4 тайлах: жертва улетает, пока не во что-то не врежется
+#define SLIDE_INTO_SPACE	 (1<<7)
+/// На сколько тайлов вперёд планирует траекторию скольжение с SLIDE_INTO_SPACE
+#define SLIDE_INTO_SPACE_RANGE 14
 
 
 #define MAX_CHICKENS 50
@@ -332,6 +342,7 @@
 // Roundstart trait system
 
 #define MAX_QUIRKS 6 // The maximum amount of quirks one character can have at roundstart
+#define BASE_QUIRK_BALANCE 3 // Базовый минимум очков выдаваемый без каких-либо условий
 
 #define MAX_REVIVE_FIRE_DAMAGE  180
 #define MAX_REVIVE_BRUTE_DAMAGE 180
@@ -350,6 +361,8 @@
 #define GRAB_PIXEL_SHIFT_PASSIVE	6
 #define GRAB_PIXEL_SHIFT_AGGRESSIVE	12
 #define GRAB_PIXEL_SHIFT_NECK		16
+/// Насколько тащимый выше или ниже тянущего: южный рисуется поверх северного
+#define PULL_LAYER_STEP			0.001
 
 #define SLEEP_CHECK_DEATH(X) sleep(X); if(QDELETED(src) || stat == DEAD) return;
 #define INTERACTING_WITH(X, Y) (Y in X.do_afters)
@@ -367,7 +380,17 @@
 // / If you examine the same atom twice in this timeframe, we call examine_more() instead of examine()
 #define EXAMINE_MORE_TIME	1 SECONDS
 
+/// Maximum range a player can use the deregulated glow-examine verb to inspect a glowing (emissive)
+/// character in total darkness, even beyond normal see_in_dark / view() range.
+#define EXAMINE_GLOW_MAX_RANGE	10
+
+/// How far into darkness a character with active emissive (body-part) glow can see, so that distant
+/// glowing characters are delivered to the client and their emissive pixels render at any radius.
+/// Matches the client view radius (15x15 -> 7), plus margin so the whole on-screen glow shows.
+#define EMISSIVE_DARKSIGHT_RANGE	8
+
 #define SILENCE_RANGED_MESSAGE	(1<<0)
+#define SIMPLE_MOB_PROJECTILE_ARMOR (1<<1)
 
 // Body position defines.
 /// Mob is standing up, usually associated with lying_angle value of 0.
@@ -431,3 +454,18 @@
 #define PAIN_LOW 1 // TRAIT_BLUEMOON_HIGH_PAIN_THRESHOLD
 #define PAIN_MEDIUM 2 // drunkenness
 #define PAIN_FULL 3
+
+// Уровни искажения речи (текста) в проценте если рот прикрыт
+#define MUFFLE_NONE 0 // Нет искажений
+#define MUFFLE_LOW 30 // Речь разборчивая, но приглушенная
+#define MUFFLE_MEDIUM 60 // Явно невнятная, слова узнаваемы
+#define MUFFLE_HIGH 75 // Почти не разборчиво
+
+// Специальная константа для полной немоты
+#define MUFFLE_MUTE 255 // Запрещает издавать любые звуки
+
+// Уровни сенсорной депривации слуха
+#define HEARING_DEPRIV_NONE 0
+#define HEARING_DEPRIV_LOW 25 // Стандарт для виспера
+#define HEARING_DEPRIV_MEDIUM 50
+#define HEARING_DEPRIV_HIGH 75

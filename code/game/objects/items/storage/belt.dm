@@ -168,6 +168,10 @@
 	item_state = "medical"
 	content_overlays = TRUE
 
+/obj/item/storage/belt/medical/examine(mob/user)
+	. = ..()
+	. += span_info("Вы можете заряжать ампулы в гипоспрей прямо из пояса, поднеся гипоспрей к нужной ампуле.")
+
 /obj/item/storage/belt/medical/ComponentInitialize()
 	. = ..()
 	var/datum/component/storage/STR = GetComponent(/datum/component/storage)
@@ -222,7 +226,8 @@
 		/obj/item/implanter,
 		/obj/item/pinpointer/crew,
 		/obj/item/reagent_containers/chem_pack,
-		/obj/item/stack/sticky_tape //surgical tape
+		/obj/item/stack/sticky_tape, //surgical tape
+		/obj/item/reagent_containers/spray
 		))
 
 /obj/item/storage/belt/medical/surgery_belt_adv
@@ -267,6 +272,7 @@
 		/obj/item/clothing/glasses,
 		/obj/item/ammo_casing/shotgun,
 		/obj/item/ammo_box,
+		/obj/item/stock_parts/cell/microfusion,
 		/obj/item/reagent_containers/food/snacks/donut,
 		/obj/item/kitchen/knife/combat,
 		/obj/item/flashlight/seclite,
@@ -825,6 +831,42 @@
 	new /obj/item/ammo_box/c38(src)
 	new /obj/item/ammo_box/c38(src)
 
+/obj/item/storage/belt/holster/energy
+	name = "energy shoulder holsters"
+	desc = "A rather plain pair of shoulder holsters with a bit of insulated padding inside. Designed to hold energy weaponry."
+	icon_state = "holster"
+	item_state = "holster"
+
+/obj/item/storage/belt/holster/energy/ComponentInitialize()
+	. = ..()
+	var/datum/component/storage/STR = GetComponent(/datum/component/storage)
+	STR.max_items = 2
+	STR.max_w_class = WEIGHT_CLASS_NORMAL
+	STR.can_hold = typecacheof(list(
+		/obj/item/gun/energy,
+		))
+
+/obj/item/storage/belt/holster/energy/thermal
+	name = "thermal shoulder holsters"
+	desc = "A rather plain pair of shoulder holsters with a bit of insulated padding inside. Meant to hold a twinned pair of thermal pistols, but can fit several kinds of energy handguns as well."
+	icon_state = "syndicate_holster"
+	w_class = WEIGHT_CLASS_BULKY
+
+/obj/item/storage/belt/holster/energy/thermal/equipped(mob/user, slot)
+	. = ..()
+	if(slot in list(ITEM_SLOT_BELT, ITEM_SLOT_SUITSTORE))
+		ADD_TRAIT(user, TRAIT_GUNFLIP, THERMAL_HOLSTER_TRAIT)
+
+/obj/item/storage/belt/holster/energy/thermal/dropped(mob/user, silent = FALSE)
+	. = ..()
+	REMOVE_TRAIT(user, TRAIT_GUNFLIP, THERMAL_HOLSTER_TRAIT)
+
+/obj/item/storage/belt/holster/energy/thermal/PopulateContents()
+	generate_items_inside(list(
+		/obj/item/gun/energy/laser/thermal/inferno = 1,
+		/obj/item/gun/energy/laser/thermal/cryo = 1,
+	), src)
+
 /obj/item/storage/belt/fannypack
 	name = "fannypack"
 	desc = "A dorky fannypack for keeping small items in."
@@ -940,7 +982,7 @@
 	desc = "Изящное оружие."
 	force = 8
 	throwforce = 12
-	armour_penetration = 50
+	armour_penetration = MELEE_AP_EXCLUSIVE
 	block_parry_data = null
 
 /obj/item/storage/belt/sabre/secbelt
@@ -1065,6 +1107,11 @@
 	w_class = WEIGHT_CLASS_SMALL
 	component_type = null
 	item_flags = NO_UNIFORM_REQUIRED
+	actions_types = list(/datum/action/item_action/belly_riding_pose)
+	var/reversed_pose = FALSE
+
+/obj/item/storage/belt/belly_riding/item_action_slot_check(slot, mob/user, datum/action/A)
+	return slot == ITEM_SLOT_BELT && ishuman(user) && ..()
 
 /obj/item/storage/belt/belly_riding/examine(mob/user)
 	. = ..()
@@ -1079,3 +1126,39 @@
 	item_state = item_state ? null : initial(item_state)
 	balloon_alert(user, item_state ? "Видимые" : "Невидимые")
 	update_slot_icon()
+
+/obj/item/storage/belt/belly_riding/ui_action_click(mob/user, actiontype)
+	if(!istype(actiontype, /datum/action/item_action/belly_riding_pose))
+		return ..()
+	var/mob/living/carbon/human/carrier = user
+	if(!istype(carrier) || carrier.belt != src)
+		return
+
+	var/datum/component/riding/human/ride = carrier.GetComponent(/datum/component/riding/human)
+	var/mob/living/passenger
+	if(ride?.belly_harness == src && RIDING_IS_BELLY(ride.buckle_type) && carrier.has_buckled_mobs())
+		passenger = carrier.buckled_mobs[1]
+		if(!can_refasten(carrier, passenger, ride) || INTERACTING_WITH(carrier, passenger))
+			return
+		carrier.visible_message(span_notice("[carrier] начинает перезакреплять [passenger] в ремнях."),
+			span_notice("Вы начинаете перезакреплять [passenger] в ремнях."))
+		if(!do_after(carrier, RIDING_CARRYDELAY_BELLY, passenger, extra_checks = CALLBACK(src, PROC_REF(can_refasten), carrier, passenger, ride)))
+			return
+		if(!can_refasten(carrier, passenger, ride))
+			return
+
+	reversed_pose = !reversed_pose
+	if(passenger)
+		ride.off_true_belly_riding()
+		ride.handle_vehicle_offsets(ride.move_dir_for_riding_sprite(carrier.dir))
+
+	balloon_alert(carrier, reversed_pose ? "обратная поза" : "стандартная поза")
+
+/obj/item/storage/belt/belly_riding/proc/can_refasten(mob/living/carbon/human/carrier, mob/living/passenger, datum/component/riding/human/ride)
+	return !QDELETED(src) && !QDELETED(carrier) && carrier.client && carrier.belt == src \
+		&& !QDELETED(ride) && ride.belly_harness == src && RIDING_IS_BELLY(ride.buckle_type) \
+		&& !QDELETED(passenger) && passenger.buckled == carrier
+
+/datum/action/item_action/belly_riding_pose
+	name = "Switch Belly Riding Pose"
+	desc = "Меняет положение переносимого, от «основных мест» ко рту."

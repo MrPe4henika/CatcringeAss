@@ -521,4 +521,39 @@
 		user.visible_message("<span class='notice'>[user] shows you: [icon2html(src, viewers(user))] [src.name].</span>", \
 					"<span class='notice'>You show \the [src.name].</span>")
 		add_fingerprint(user)
-	user.point_bubble(src)
+	user.showoff_bubble(src)
+
+/obj/item/storage/box/wypmcbox
+	name = "Arctic PMC kit"
+	desc = "Military box that contains a full kit of Arctic PMC."
+	icon_state = "ammobox"
+
+/obj/item/storage/box/wypmcbox/PopulateContents()
+	new /obj/item/modkit/wypmchelmet(src)
+	new /obj/item/modkit/wypmcjacket(src)
+	new /obj/item/modkit/wypmcberet(src)
+
+////////////////////////
+
+/obj/item/clothing/neck/tie/sawwr_coat
+	name = "Dark Amber"
+	desc = "A practical cloak, crafted in deep black tones with amber-gold accents, appearing austere yet somehow clumsy. The unusual combination of details creates the impression of a garment assembled for convenience rather than beauty."
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/accessories.dmi'
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/accessories.dmi'
+	icon_state = "sawwr_coat"
+	item_state = "sawwr_coat"
+
+////////////////////////
+
+/obj/item/clothing/ears/earring/silver_cuffs
+	name = "Silver Cuffs"
+	desc = "Серебряные серёжки, сделанные из мягкого дорогого металла, который красиво поблёскивает на свету. Они часто предназначены для подарка в знак признания в любви и предложения лапы и сердца."
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/accessories.dmi'
+	icon_state = "silver_cuffs"
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/ears.dmi'
+	alternate_worn_layer = ABOVE_BODY_FRONT_LAYER
+
+/obj/item/clothing/ears/earring/silver_cuffs/build_worn_icon(default_layer = 0, default_icon_file = null, isinhands = FALSE, femaleuniform = NO_FEMALE_UNIFORM, override_state, style_flags = NONE, use_mob_overlay_icon = TRUE, alpha_mask)
+	// Ушные слоты по умолчанию используют общий атлас вместо иконки предмета.
+	use_mob_overlay_icon = TRUE
+	return ..()

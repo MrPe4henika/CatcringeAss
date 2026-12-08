@@ -22,6 +22,13 @@
 	/// отпускает тик): второй параллельный вход в тот же номер плодил комнату-двойник,
 	/// перезаписывал activeRooms/storedRooms и при следующем восстановлении удалял вещи игрока
 	var/list/rooms_in_flight = list()
+	/// Область, в которую прямо сейчас едет MobTransfer(). Пока перенос не закончен,
+	/// консервировать её нельзя: питомец на поводке, отброшенный назад собственным
+	/// Moved()-обработчиком, дёргал area/Exited() у ещё пустой комнаты, storeRoom()
+	/// сносил резервацию, и хозяина следом ставило на голый космос.
+	var/area/transfer_target
+	/// Области комнат, которым сфера проставила parentSphere: область живёт дольше резервации и иначе держит удалённую сферу.
+	var/list/area/hilbertshotel/linked_room_areas = list()
 	light_color = "#5692d6"
 	light_range = 5
 	light_power = 3
@@ -44,7 +51,12 @@
 
 /obj/item/hilbertshotel/Destroy()
 	SShilbertshotel.all_hilbert_spheres -= src
+	transfer_target = null // жёсткая ссылка на область, если сферу снесли посреди переноса
 	ejectRooms()
+	for(var/area/hilbertshotel/room_area as anything in linked_room_areas)
+		if(room_area.parentSphere == src)
+			room_area.parentSphere = null
+	linked_room_areas.Cut()
 	return ..()
 
 /obj/item/hilbertshotel/attack(mob/living/M, mob/living/user)
@@ -82,7 +94,7 @@
 			"name" = room_template.name,
 			"category" = room_template.category,
 			"donator_tier" = room_template.donator_tier,
-			"ckeywhitelist" = room_template.ckeywhitelist
+			"available" = room_template.is_allowed_for(user.key)
 		))
 
 /obj/item/hilbertshotel/ui_data(mob/user)
@@ -176,6 +188,9 @@
 			var/template_name = params["room"]
 			if(!(template_name in SShilbertshotel.hotel_map_list))
 				return FALSE
+			var/datum/map_template/hilbertshotel/room_template = SShilbertshotel.hotel_map_list[template_name]
+			if(!room_template.is_allowed_for(user.key))
+				return FALSE
 			SShilbertshotel.user_data[user.ckey]["template"] = template_name
 			return TRUE
 
@@ -195,6 +210,9 @@
 			else
 				SShilbertshotel.user_data[user.ckey]["room_number"] = room_number
 			if(!room_number || !template || !(template in SShilbertshotel.hotel_map_list))
+				return FALSE
+			var/datum/map_template/hilbertshotel/room_template = SShilbertshotel.hotel_map_list[template]
+			if(!room_template.is_allowed_for(user.key))
 				return FALSE
 			SShilbertshotel.user_data[user.ckey]["status"] = STATUS_ENTERING_ROOM
 			SShilbertshotel.user_data[user.ckey]["entering_since"] = world.time
@@ -290,6 +308,30 @@
 /obj/item/hilbertshotel/proc/room_op_end(roomNumber)
 	rooms_in_flight -= "[roomNumber]"
 
+/// Загрузка комнаты спит десятки тиков: за это время сферу могли удалить, а гость - отойти, упасть или исчезнуть.
+/obj/item/hilbertshotel/proc/room_load_still_wanted(mob/user)
+	if(QDELETED(user))
+		return FALSE
+	if(QDELETED(src) || !user.CanReach(src) || user.incapacitated())
+		to_chat(user, span_warning("Пока сфера готовила комнату, вы потеряли с ней связь. Попробуйте ещё раз."))
+		return FALSE
+	return TRUE
+
+/// Бросает недогруженную комнату: номер свободен, а резервация и мебель шаблона не остаются висеть в пустоте.
+/obj/item/hilbertshotel/proc/abort_room_load(roomNumber, datum/turf_reservation/roomReservation)
+	room_op_end(roomNumber)
+	for(var/turf/room_turf as anything in roomReservation.reserved_turfs)
+		for(var/atom/movable/leftover in room_turf)
+			if(istype(leftover, /atom/movable/lighting_object))
+				continue
+			// Мобы шаблона (гондола, труп из спавнера) уходят вместе с мебелью, иначе остаются на свободных клетках резервации. Игроков и наблюдателей не трогаем.
+			if(ismob(leftover))
+				var/mob/leftover_mob = leftover
+				if(!isliving(leftover_mob) || leftover_mob.key || leftover_mob.mind || leftover_mob.client)
+					continue
+			qdel(leftover)
+	qdel(roomReservation)
+
 /// Общий гвард телепорта: зона приземления обязана быть комнатой отеля.
 /// Любой сбой загрузки шаблона раньше молча отправлял игрока в пустой резервный космос.
 /obj/item/hilbertshotel/proc/room_landing_valid(datum/turf_reservation/roomReservation, datum/map_template/hilbertshotel/mapTemplate, mob/user)
@@ -321,7 +363,7 @@
 			var/turf/T = locate(reservation.bottom_left_coords[1] + i, reservation.bottom_left_coords[2] + j, reservation.bottom_left_coords[3])
 			var/list/turfContents = list()
 			for(var/atom/movable/A in T)
-				if(istype(A, /obj/effect/overlay/water) || istype(A, /obj/effect/overlay/water/top) || istype(A, /obj/machinery/atmospherics/components)) // Skip pool water and effects, and atmos components
+				if(istype(A, /obj/machinery/atmospherics/components)) // Skip atmos components
 					continue
 				if(istype(A, /atom/movable/lighting_object)) // Оверлей света принадлежит турфу: из стока он вернётся на тайл вторым слоем и зарендерит протухшую тьму
 					continue
@@ -388,11 +430,10 @@
 		room_op_end(roomNumber)
 		to_chat(user, span_warning("Сфера не смогла выделить место для комнаты. Попробуйте ещё раз."))
 		return FALSE
-	// Загрузка спит в CHECK_TICK; результат обязателен - иначе игрок уедет в пустую резервацию
-	var/load_ok = mapTemplate.load(locate(roomReservation.bottom_left_coords[1], roomReservation.bottom_left_coords[2], roomReservation.bottom_left_coords[3]))
-	if(!load_ok || !room_landing_valid(roomReservation, mapTemplate, user))
-		room_op_end(roomNumber)
-		qdel(roomReservation)
+	// Загрузка спит между кусками; результат обязателен - иначе игрок уедет в пустую резервацию
+	var/load_ok = mapTemplate.load_room(locate(roomReservation.bottom_left_coords[1], roomReservation.bottom_left_coords[2], roomReservation.bottom_left_coords[3]))
+	if(!load_ok || !room_load_still_wanted(user) || !room_landing_valid(roomReservation, mapTemplate, user))
+		abort_room_load(roomNumber, roomReservation)
 		return FALSE
 
 	// Clear all movable atoms from the loaded room template
@@ -400,8 +441,6 @@
 		for(var/j in 0 to mapTemplate.height - 1)
 			var/turf/T = locate(roomReservation.bottom_left_coords[1] + i, roomReservation.bottom_left_coords[2] + j, roomReservation.bottom_left_coords[3])
 			for(var/atom/movable/A in T)
-				if(istype(A, /obj/effect/overlay/water) || istype(A, /obj/effect/overlay/water/top)) // Skip pool water overlays
-					continue
 				QDEL_LIST(A.contents)
 				qdel(A)
 
@@ -412,7 +451,8 @@
 	for(var/i in 0 to mapTemplate.width - 1)
 		for(var/j in 0 to mapTemplate.height - 1)
 			if(turfNumber <= stored_size)
-				for(var/atom/movable/A in stored_data[turfNumber])
+				var/list/turf_contents = stored_data[turfNumber]
+				for(var/atom/movable/A in turf_contents.Copy())
 					if(istype(A, /atom/movable/lighting_object)) // Сток, отравленный до фикса storeRoom: призрак прошлой эпохи не должен лечь на тайл поверх живого оверлея
 						qdel(A, force = TRUE)
 						continue
@@ -442,6 +482,21 @@
 	return TRUE
 
 /obj/item/hilbertshotel/proc/MobTransfer(mob/living/user, turf/T, depth = 0)
+	var/area/previous_target = transfer_target
+	transfer_target = get_area(T)
+	// Восстановление обязано пережить рантайм внутри переноса: хвостовой строкой оно
+	// пропускалось, transfer_target навсегда оставался приколот к комнате, и та уже
+	// никогда не консервировалась (см. /area/hilbertshotel/Exited), а сфера держала
+	// жёсткую ссылку на /area до конца раунда.
+	try
+		. = perform_mob_transfer(user, T, depth)
+	catch(var/exception/transfer_error)
+		transfer_target = previous_target
+		stack_trace("Hilbert's Hotel: перенос [user] упал - [transfer_error]")
+		return
+	transfer_target = previous_target
+
+/obj/item/hilbertshotel/proc/perform_mob_transfer(mob/living/user, turf/T, depth = 0)
 	depth++
 	if(depth > 4)
 		return
@@ -537,11 +592,10 @@
 		room_op_end(roomNumber)
 		to_chat(user, span_warning("Сфера не смогла выделить место для комнаты. Попробуйте ещё раз."))
 		return FALSE
-	// Загрузка спит в CHECK_TICK; результат обязателен - иначе игрок уедет в пустую резервацию
-	var/load_ok = mapTemplate.load(locate(roomReservation.bottom_left_coords[1], roomReservation.bottom_left_coords[2], roomReservation.bottom_left_coords[3]))
-	if(!load_ok || !room_landing_valid(roomReservation, mapTemplate, user))
-		room_op_end(roomNumber)
-		qdel(roomReservation)
+	// Загрузка спит между кусками; результат обязателен - иначе игрок уедет в пустую резервацию
+	var/load_ok = mapTemplate.load_room(locate(roomReservation.bottom_left_coords[1], roomReservation.bottom_left_coords[2], roomReservation.bottom_left_coords[3]))
+	if(!load_ok || !room_load_still_wanted(user) || !room_landing_valid(roomReservation, mapTemplate, user))
+		abort_room_load(roomNumber, roomReservation)
 		return FALSE
 	activeRooms["[roomNumber]"] = roomReservation
 
@@ -556,13 +610,20 @@
 	if(user.ckey && SShilbertshotel.user_data[user.ckey])
 		SShilbertshotel.user_data[user.ckey]["status"] = STATUS_IDLE
 	if(!mob_dorms[user]?.Find(roomNumber))
+		if(!mob_dorms[user])
+			RegisterSignal(user, COMSIG_PARENT_QDELETING, PROC_REF(forget_dorm_owner))
 		LAZYADD(mob_dorms[user], roomNumber)
 	return TRUE
+
+/obj/item/hilbertshotel/proc/forget_dorm_owner(mob/owner)
+	SIGNAL_HANDLER
+	mob_dorms -= owner
 
 /obj/item/hilbertshotel/proc/linkTurfs(var/datum/turf_reservation/currentReservation, var/currentRoomnumber, var/chosen_room)
 	var/area/hilbertshotel/currentArea = get_area(locate(currentReservation.bottom_left_coords[1], currentReservation.bottom_left_coords[2], currentReservation.bottom_left_coords[3]))
 	currentArea.name = "Hilbert's Hotel Room [currentRoomnumber]"
 	currentArea.parentSphere = src
+	linked_room_areas |= currentArea
 	currentArea.storageTurf = SShilbertshotel.storageTurf
 	currentArea.roomnumber = currentRoomnumber
 	currentArea.reservation = currentReservation
@@ -571,51 +632,38 @@
 		door.roomnumber = currentRoomnumber
 	for(var/turf/open/space/bluespace/BSturf in currentArea)
 		BSturf.parentSphere = src
+	currentArea.ensure_room_service_panel()
 
 /obj/item/hilbertshotel/proc/ejectRooms()
-	if(activeRooms.len)
-		for(var/x in activeRooms)
-			var/datum/turf_reservation/room = activeRooms[x]
-			for(var/i in 0 to room.width-1)
-				for(var/j in 0 to room.height-1)
-					for(var/atom/movable/A in locate(room.bottom_left_coords[1] + i, room.bottom_left_coords[2] + j, room.bottom_left_coords[3]))
-						if(ismob(A))
-							var/mob/M = A
-							if(M.mind)
-								to_chat(M, "<span class='warning'>As the sphere breaks apart, you're suddenly ejected into the depths of space!</span>")
-						var/max = world.maxx-TRANSITIONEDGE
-						var/min = 1+TRANSITIONEDGE
-						var/list/possible_transtitons = list()
-						for(var/AZ in SSmapping.z_list)
-							var/datum/space_level/D = AZ
-							if(D.linkage == CROSSLINKED)
-								possible_transtitons += D.z_value
-						var/_z = pick(possible_transtitons)
-						var/_x = rand(min,max)
-						var/_y = rand(min,max)
-						var/turf/T = locate(_x, _y, _z)
-						A.forceMove(T)
-			qdel(room)
-	if(storedRooms.len)
-		for(var/x in storedRooms)
-			var/list/atomList = storedRooms[x]
-			for(var/atom/movable/A in atomList)
-				var/max = world.maxx-TRANSITIONEDGE
-				var/min = 1+TRANSITIONEDGE
-				var/list/possible_transtitons = list()
-				for(var/AZ in SSmapping.z_list)
-					var/datum/space_level/D = AZ
-					if (D.linkage == CROSSLINKED)
-						possible_transtitons += D.z_value
-				var/_z = pick(possible_transtitons)
-				var/_x = rand(min,max)
-				var/_y = rand(min,max)
-				var/turf/T = locate(_x, _y, _z)
-				A.forceMove(T)
-		for(var/obj/item/abstracthotelstorage/S in SShilbertshotel.storageTurf)
-			if(S.parentSphere == src)
-				qdel(S)
-		storedRooms.Cut()
+	for(var/x in activeRooms)
+		var/datum/turf_reservation/room = activeRooms[x]
+		for(var/i in 0 to room.width-1)
+			for(var/j in 0 to room.height-1)
+				for(var/atom/movable/A in locate(room.bottom_left_coords[1] + i, room.bottom_left_coords[2] + j, room.bottom_left_coords[3]))
+					if(!istype(A, /atom/movable/lighting_object))
+						eject_from_room(A)
+		qdel(room)
+	// Хранилище номера - объект на общем тайле: выбрасывается то, что в нём лежит, а не записи storedRooms
+	for(var/obj/item/abstracthotelstorage/S in SShilbertshotel.storageTurf)
+		if(S.parentSphere != src)
+			continue
+		for(var/atom/movable/A in S)
+			eject_from_room(A)
+		qdel(S)
+	storedRooms.Cut()
+
+/// Выбрасывает атом из номера разрушенной сферы в случайную точку космоса.
+/obj/item/hilbertshotel/proc/eject_from_room(atom/movable/A)
+	if(ismob(A))
+		var/mob/M = A
+		if(M.mind)
+			to_chat(M, span_warning("Сфера рассыпается, и вас выбрасывает в открытый космос!"))
+	var/list/possible_transitions = list()
+	for(var/datum/space_level/D as anything in SSmapping.z_list)
+		if(D.linkage == CROSSLINKED)
+			possible_transitions += D.z_value
+	var/turf/T = length(possible_transitions) ? locate(rand(1 + TRANSITIONEDGE, world.maxx - TRANSITIONEDGE), rand(1 + TRANSITIONEDGE, world.maxy - TRANSITIONEDGE), pick(possible_transitions)) : get_turf(src)
+	A.forceMove(T)
 
 //Turfs and Areas
 /turf/closed/indestructible/hotelwall
@@ -629,13 +677,13 @@
 	desc = "Stylish dark wood with extra reinforcement. Secured firmly to the floor to prevent tampering."
 	icon_state = "wood"
 	footstep = FOOTSTEP_WOOD
-	tiled_dirt = FALSE
+	turf_flags = TURF_FLAGS_DEFAULT
 
 /turf/open/indestructible/hoteltile
 	desc = "Smooth tile with extra reinforcement. Secured firmly to the floor to prevent tampering."
 	icon_state = "showroomfloor"
 	footstep = FOOTSTEP_FLOOR
-	tiled_dirt = FALSE
+	turf_flags = TURF_FLAGS_DEFAULT
 
 /turf/open/space/bluespace
 	name = "\proper bluespace hyperzone"
@@ -645,10 +693,17 @@
 	explosion_block = INFINITY
 	var/obj/item/hilbertshotel/parentSphere
 
-/turf/open/space/bluespace/Entered(atom/movable/A)
+/turf/open/space/bluespace/Entered(atom/movable/arrived, atom/old_loc)
 	. = ..()
-	if (parentSphere)
-		A.forceMove(get_turf(parentSphere))
+	if(!parentSphere)
+		return
+	// Exited() исходного турфа успевает утащить или вовсе удалить пришедшего: гиперспейс
+	// сбрасывает предмет в космос, а TRAIT_DEL_ON_SPACE_DUMP - qdel-ит его. Тогда наш
+	// forceMove бил по qdel-нутому (прод-раунд 10150, ящики донк-покетов). Гард ровно
+	// тот же, что стоит у /turf/open/space/Entered и /turf/open/space/transit/Entered.
+	if(QDELETED(arrived) || arrived.loc != src)
+		return
+	arrived.forceMove(get_turf(parentSphere))
 
 /turf/closed/indestructible/hoteldoor
 	name = "Hotel Door"
@@ -783,6 +838,11 @@
 /area/hilbertshotel/illuminated
 	dynamic_lighting = DYNAMIC_LIGHTING_DISABLED
 
+/area/hilbertshotel/Destroy()
+	parentSphere?.linked_room_areas -= src
+	parentSphere = null
+	return ..()
+
 /area/hilbertshotel/Entered(atom/movable/AM)
 	. = ..()
 	if(istype(AM, /obj/item/hilbertshotel))
@@ -823,7 +883,7 @@
 			if(L.mind)
 				stillPopulated = TRUE
 				break
-		if(!stillPopulated)
+		if(!stillPopulated && parentSphere?.transfer_target != src)
 			storeRoom()
 
 /area/hilbertshotelstorage
@@ -853,6 +913,14 @@
 	if(ismob(AM))
 		var/mob/M = AM
 		M.mob_transforming = FALSE
+	if(QDELETED(AM))
+		forget_stored_atom(AM)
+
+/// Атом, удалённый внутри стока (истёкший визуал, дым), уходит из списков комнаты: иначе они держат его до восстановления.
+/obj/item/abstracthotelstorage/proc/forget_stored_atom(atom/movable/gone)
+	var/list/room_turfs = parentSphere?.storedRooms["[roomNumber]"]
+	for(var/list/turf_contents in room_turfs)
+		turf_contents -= gone
 
 #undef STATUS_IDLE
 #undef STATUS_ENTERING_ROOM

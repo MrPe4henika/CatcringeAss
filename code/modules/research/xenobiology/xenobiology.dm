@@ -115,6 +115,7 @@
 				S.faction |= "neutral"
 				playsound(user, 'sound/effects/splat.ogg', 50, 1)
 				user.visible_message("<span class='warning'>[user] spits out [S]!</span>", "<span class='notice'>You spit out [S]!</span>")
+				log_grief("Gold slime extract (minor) by [key_name(user)] spawned [S] at [AREACOORD(user)]")
 				return 300
 
 		if(SLIME_ACTIVATE_MAJOR)
@@ -127,6 +128,7 @@
 					S.faction |= "slime"
 				playsound(user, 'sound/effects/splat.ogg', 50, 1)
 				user.visible_message("<span class='warning'>[user] spits out [S]!</span>", "<span class='warning'>You spit out [S]!</span>")
+				log_grief("Gold slime extract (major) by [key_name(user)] spawned [S] at [AREACOORD(user)]")
 				return 600
 
 /obj/item/slime_extract/silver
@@ -463,7 +465,7 @@
 			// BLUEMOON ADD START - BRC второй бакет для адамантьевого экстракта
 			user.brc_mitigation += 30
 			// BLUEMOON ADD END
-			addtimer(CALLBACK(src, PROC_REF(reset_armor), species, user), 1200)
+			addtimer(CALLBACK(src, PROC_REF(reset_armor), species, WEAKREF(user)), 2 MINUTES)
 			return 450
 
 		if(SLIME_ACTIVATE_MAJOR)
@@ -474,12 +476,13 @@
 				return
 			to_chat(user, "<span class='notice'>You stop feeding [src], and your body returns to its slimelike state.</span>")
 
-/obj/item/slime_extract/adamantine/proc/reset_armor(datum/species/jelly/luminescent/species, mob/living/M)
+/obj/item/slime_extract/adamantine/proc/reset_armor(datum/species/jelly/luminescent/species, datum/weakref/user_ref)
 	if(istype(species))
 		species.armor -= 25
 	// BLUEMOON ADD START
-	if(isliving(M) && !QDELETED(M))
-		M.brc_mitigation = max(0, M.brc_mitigation - 30)
+	var/mob/living/user = user_ref?.resolve()
+	if(isliving(user))
+		user.brc_mitigation = max(0, user.brc_mitigation - 30)
 	// BLUEMOON ADD END
 
 /obj/item/slime_extract/bluespace
@@ -873,6 +876,7 @@
 	to_chat(user, "<span class='notice'>Вы размазали зелье по поверхности [C], делая предмет легче и быстрее.</span>")
 	C.remove_atom_colour(WASHABLE_COLOUR_PRIORITY)
 	C.add_atom_colour("#FF0000", FIXED_COLOUR_PRIORITY)
+	C.obj_flags |= SPEED_POTION_EFFECT
 	qdel(src)
 
 /obj/item/slimepotion/fireproof

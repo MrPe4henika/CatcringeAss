@@ -62,10 +62,12 @@
 		M.visible_message("<span class='danger'><b>[user]</b> feeds the contents of <b>[src]</b> to [M].</span>", "<span class='userdanger'><b>[user]</b> feeds the contents of <b>[src]</b> to [M].</span>")
 		log_combat(user, M, "fed", reagents.log_list())
 
+	econ_drink_consumed(src, M)
 	var/fraction = min(gulp_amount/reagents.total_volume, 1)
 	checkLiked(fraction, M)
 	reagents.reaction(M, INGEST, fraction)
 	reagents.trans_to(M, gulp_amount, log = TRUE)
+	SEND_SIGNAL(src, COMSIG_GLASS_DRANK, M, user, gulp_amount)
 	playsound(M.loc,'sound/items/drink.ogg', rand(10,50), 1)
 	return TRUE
 
@@ -89,6 +91,8 @@
 
 		var/refill = reagents.get_master_reagent_id()
 		var/trans = src.reagents.trans_to(target, amount_per_transfer_from_this, log = TRUE)
+		if(trans)
+			econ_note_pour(target, user)
 		to_chat(user, "<span class='notice'>You transfer [trans] units of the solution to <b>[target]</b>.</span>")
 
 		if(iscyborg(user)) //Cyborg modules that include drinks automatically refill themselves, but drain the borg's cell
@@ -110,7 +114,28 @@
 			return
 
 		var/trans = target.reagents.trans_to(src, amount_per_transfer_from_this, log = TRUE)
+		if(trans)
+			econ_note_pour(src, user)
 		to_chat(user, "<span class='notice'>You fill <b>[src]</b> with [trans] units of the contents of <b>[target]</b>.</span>")
+
+	else if(reagents.total_volume && is_drainable() && spillable)
+		if(user.a_intent == INTENT_HARM)
+			user.visible_message("<span class='danger'>[user] pours the contents of [src] onto [target]!</span>", \
+								"<span class='notice'>You pour the contents of [src] onto [target].</span>")
+			reagents.reaction(target, TOUCH)
+			var/turf/splash_turf = get_turf(target)
+			if(splash_turf && !istype(target, /obj/machinery/hydroponics))
+				playsound(splash_turf, 'sound/effects/slosh.ogg', 25, TRUE)
+				var/image/splash_animation = image('modular_splurt/icons/effects/effects.dmi', splash_turf, "splash_hydroponics")
+				splash_animation.color = mix_color_from_reagents(reagents.reagent_list)
+				splash_turf.flick_overlay_view(splash_animation, 1.1 SECONDS)
+			if(isturf(target))
+				var/turf/target_turf = target
+				if(target_turf.can_liquid_spill_on_hit())
+					var/datum/reagents/spill_copy = new(reagents.maximum_volume)
+					reagents.trans_to(spill_copy, reagents.total_volume, log = "reagentcontainer-drinks pour spill")
+					addtimer(CALLBACK(target_turf, TYPE_PROC_REF(/atom, add_liquid_from_reagents), spill_copy), 1 SECONDS)
+			reagents.clear_reagents()
 
 // /obj/item/reagent_containers/food/drinks/attackby(obj/item/I, mob/user, params)
 // 	var/hotness = I.get_temperature()
@@ -225,7 +250,7 @@
 			new/obj/item/shard(drop_location())
 		obj_integrity = 1
 		qdel(src)
-	..()
+	return ..()
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Drinks. END
@@ -322,7 +347,7 @@
 /obj/item/reagent_containers/food/drinks/mug/ // parent type is literally just so empty mug sprites are a thing
 	name = "mug"
 	desc = "A drink served in a classy mug."
-	icon_state = "tea_cup"
+	icon_state = "tea_empty"
 	item_state = "coffee"
 	spillable = TRUE
 

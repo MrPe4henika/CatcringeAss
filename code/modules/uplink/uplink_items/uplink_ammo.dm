@@ -16,7 +16,7 @@
 
 /datum/uplink_item/ammo/pistol
 	name = "10mm Handgun Magazine"
-	desc = "Дополнительный магазин на 8 патронов 10mm для пистолета Стечкин. Патроны дешёвые как грязь, но вдвое слабее .357."
+	desc = "Дополнительный магазин на 16 патронов 10mm для пистолета Стечкин. Патроны дешёвые как грязь, но вдвое слабее .357."
 	item = /obj/item/ammo_box/magazine/m10mm
 	cost = 1
 	purchasable_from = ~UPLINK_CLOWN_OPS
@@ -29,7 +29,7 @@
 
 /datum/uplink_item/ammo/pistolzzz
 	name = "10mm Soporific Magazine"
-	desc = "Дополнительный магазин на 8 усыпляющих патронов 10mm для пистолета Стечкин. Вырубают цель в сон. \
+	desc = "Дополнительный магазин на 16 усыпляющих патронов 10mm для пистолета Стечкин. Вырубают цель в сон. \
 			ВНИМАНИЕ: усыпляющий эффект не мгновенный из-за ограничений калибра. Обычно нужно три попадания."
 	item = /obj/item/ammo_box/magazine/m10mm/soporific
 	cost = 1
@@ -42,7 +42,7 @@
 
 /datum/uplink_item/ammo/pistolap
 	name = "10mm Armour Piercing Magazine"
-	desc = "Дополнительный магазин на 8 бронебойных патронов 10mm для пистолета Стечкин. Хуже ранят, зато пробивают защиту."
+	desc = "Дополнительный магазин на 16 бронебойных патронов 10mm для пистолета Стечкин. Хуже ранят, зато пробивают защиту."
 	item = /obj/item/ammo_box/magazine/m10mm/ap
 	cost = 2
 	purchasable_from = ~UPLINK_CLOWN_OPS
@@ -55,7 +55,7 @@
 
 /datum/uplink_item/ammo/pistolhp
 	name = "10mm Hollow Point Magazine"
-	desc = "Дополнительный магазин на 8 экспансивных патронов 10mm для пистолета Стечкин. Наносят больше урона, но бесполезны против брони."
+	desc = "Дополнительный магазин на 16 экспансивных патронов 10mm для пистолета Стечкин. Наносят больше урона, но бесполезны против брони."
 	item = /obj/item/ammo_box/magazine/m10mm/hp
 	cost = 3
 	purchasable_from = ~UPLINK_CLOWN_OPS
@@ -68,7 +68,7 @@
 
 /datum/uplink_item/ammo/pistolfire
 	name = "10mm Incendiary Magazine"
-	desc = "Дополнительный магазин на 8 зажигательных патронов 10mm для пистолета Стечкин. Урон небольшой, зато поджигают цель."
+	desc = "Дополнительный магазин на 16 зажигательных патронов 10mm для пистолета Стечкин. Урон небольшой, зато поджигают цель."
 	item = /obj/item/ammo_box/magazine/m10mm/fire
 	cost = 2
 	purchasable_from = ~UPLINK_CLOWN_OPS
@@ -125,6 +125,19 @@
 	desc = "Альтернативный барабан на 8 оглушающих пулевых патронов для дробовика Bulldog. \
 			Сказать, что они полностью нелетальные - было бы враньём."
 	item = /obj/item/ammo_box/magazine/m12g/stun
+
+/datum/uplink_item/ammo/shotgun/flechette
+	name = "12g flechette Drum"
+	desc = "Альтернативный барабан на 8 картечных флешет для дробовика Bulldog. \
+			Кто то подумал что засунуть гвозди в картридж было хорошей идеей.. И чёрт подери был прав!"
+	item = /obj/item/ammo_box/magazine/m12g/flechette
+
+/datum/uplink_item/ammo/shotgun/frangible
+	name = "12g frangible slug Drum"
+	desc = "Альтернативный барабан на 8 анти-материальных пулевых патронов для дробовика Bulldog. \
+			Пусть они не так хороши против плоти, но зато дверь на против вылетит со стилем."
+	item = /obj/item/ammo_box/magazine/m12g/frangible
+	cost = 1
 
 /datum/uplink_item/ammo/revolver
 	name = ".357 Speed Loader"
@@ -242,16 +255,16 @@
 
 /datum/uplink_item/ammo/rocket/basic
 	name = "84mm HE Rocket"
-	desc = "Маломощная осколочная ракета 84mm. Отправим вас на тот свет со стилем!"
+	desc = "Мощная осколочная ракета 84mm. Отправляйте на тот свет со стилем!"
 	item = /obj/item/ammo_casing/caseless/rocket
-	cost = 4
+	cost = 2
 
 /datum/uplink_item/ammo/rocket/hedp
 	name = "84mm HEDP Rocket"
 	desc = "Мощная кумулятивно-осколочная ракета 84mm HEDP. Крайне эффективна против бронированных целей \
 			и всех, кто стоит рядом. Вселяйте страх в сердца врагов."
 	item = /obj/item/ammo_casing/caseless/rocket/hedp
-	cost = 6
+	cost = 4
 
 /datum/uplink_item/ammo/pistolaps
 	name = "9mm Handgun Magazine"
@@ -272,7 +285,7 @@
 			Бронебойные флешетты почти игнорируют броню, но слабо действуют по плоти."
 	item = /obj/item/ammo_box/magazine/flechette
 	cost = 2
-	purchasable_from = (UPLINK_NUKE_OPS | UPLINK_SYNDICATE)
+	purchasable_from = (UPLINK_SYNDICATE)
 
 /datum/uplink_item/ammo/flechettes
 	name = "Serrated Flechette Magazine"
@@ -281,7 +294,7 @@
 			С высокой вероятностью рассекают артерии и даже отрубают конечности."
 	item = /obj/item/ammo_box/magazine/flechette/s
 	cost = 2
-	purchasable_from = (UPLINK_NUKE_OPS | UPLINK_SYNDICATE)
+	purchasable_from = (UPLINK_SYNDICATE)
 
 /datum/uplink_item/ammo/toydarts
 	name = "Box of Riot Darts"

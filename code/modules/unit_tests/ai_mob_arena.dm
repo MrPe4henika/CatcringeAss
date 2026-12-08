@@ -464,7 +464,7 @@
 	// remains parked. We enumerate live Q3 entries as candidates below.
 	Master.current_ticklimit = INFINITY
 
-	SSgarbage.state = SS_IDLE
+	var/saved_gc_can_fire = detach_subsystem(SSgarbage)
 	sleep(20)
 	var/cycles = 0
 	while(cycles < AI_MOB_ARENA_GC_CYCLES)
@@ -481,7 +481,7 @@
 	var/hard_delete_length = length(SSgarbage.queue_refs[GC_QUEUE_HARDDELETE])
 	if(hard_delete_head <= hard_delete_length)
 		for(var/queue_index in hard_delete_head to hard_delete_length)
-			var/datum/pending = SSgarbage.GetQueuedDatum(GC_QUEUE_HARDDELETE, queue_index)
+			var/datum/pending = SSgarbage.GetQueuedDatum(GC_QUEUE_HARDDELETE, queue_index, held_only = TRUE)
 			if(!pending)
 				continue
 			var/type_string = "[pending.type]"
@@ -507,6 +507,7 @@
 				SSgarbage.fire()
 				SSgarbage.state = SS_IDLE
 		stop_phase_profile("cleanup_gc")
+	release_subsystem(SSgarbage, saved_gc_can_fire)
 
 	var/list/type_stats = list()
 	var/total_qdels = 0

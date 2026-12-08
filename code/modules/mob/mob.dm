@@ -23,6 +23,9 @@
 	hook_args.Cut()
 
 /mob/Destroy()//This makes sure that mobs with clients/keys are not just deleted from the game.
+	var/list/old_mousewheel_handlers = mousewheel_handlers
+	mousewheel_handlers = null
+	QDEL_LIST(old_mousewheel_handlers)
 	// if(client)
 	// 	stack_trace("Mob with client has been deleted.")
 	// else if(ckey)
@@ -33,6 +36,10 @@
 	remove_from_mob_list()
 	remove_from_dead_mob_list()
 	remove_from_alive_mob_list()
+	if(istext(real_name))
+		LAZYREMOVE(GLOB.mob_spawners[real_name], src)
+		if(!LAZYLEN(GLOB.mob_spawners[real_name]))
+			GLOB.mob_spawners -= real_name
 	QDEL_LIST(mob_spell_list)
 	QDEL_LAZYLIST(actions)
 	GLOB.all_clockwork_mobs -= src
@@ -59,8 +66,6 @@
 		// держат удалённого моба (утечка обсерверов при наблюдении друг за другом).
 		for(var/mob/dead/observer/observe as anything in observers.Copy())
 			observe.reset_perspective(null)
-			// У бесклиентных наблюдателей reset_perspective не чистит observetarget.
-			observe.observetarget = null
 		observers = null
 	dispose_rendering()
 	qdel(hud_used)
@@ -87,7 +92,7 @@
 /mob/GenerateTag()
 	tag = "mob_[next_mob_id++]"
 
-/atom/proc/prepare_huds()
+/atom/movable/proc/prepare_huds()
 	hud_list = list()
 	for(var/hud in hud_possible)
 		var/hint = hud_possible[hud]
@@ -116,8 +121,8 @@
 
 	to_chat(usr, t)
 
-/mob/proc/get_photo_description(obj/item/camera/camera)
-	return "a ... thing?"
+/mob/proc/get_photo_description(see_ghosts)
+	return "На снимке видно что-то непонятное."
 
 /mob/proc/show_message(msg, type, alt_msg, alt_type)//Message, type of message (1 or 2), alternative message, alt message type (1 or 2)
 	if(audiovisual_redirect)
@@ -177,7 +182,8 @@
 	var/turf/T = get_turf(src)
 	if(!T)
 		return
-	var/list/hearers = get_hearers_in_view(vision_distance, src) //caches the hearers and then removes ignored mobs.
+	var/local_only = visible_message_flags & LOCAL_ONLY_MESSAGE
+	var/list/hearers = get_hearers_in_view(vision_distance, src, include_relays = !local_only)
 	if(!length(hearers))
 		return
 
@@ -187,7 +193,7 @@
 
 	hearers -= ignored_mobs
 
-	if(target_message && target && istype(target) && (target.client || target.audiovisual_redirect))
+	if(target_message && target && istype(target) && (target.client || target.audiovisual_redirect) && (!local_only || (target in hearers)))
 		hearers -= target
 		if(omni || !blind_message)
 			target.show_message(target_message)
@@ -229,7 +235,7 @@
 		M.show_message(msg, MSG_VISUAL, in_range(T,M) ? msg : blind_message, MSG_AUDIBLE) //SKYRAT CHANGE
 
 ///Adds the functionality to self_message.
-/mob/visible_message(message, self_message, blind_message, vision_distance = DEFAULT_MESSAGE_RANGE, list/ignored_mobs, mob/target, target_message, omni = FALSE, runechat_popup, rune_msg, visible_message_flags)
+/mob/visible_message(message, self_message, blind_message, vision_distance = DEFAULT_MESSAGE_RANGE, list/ignored_mobs, mob/target, target_message, omni = FALSE, runechat_popup, rune_msg, visible_message_flags = NONE, separation = " ")
 	. = ..()
 	if(self_message && target != src)
 		if(omni || !blind_message)
@@ -252,11 +258,11 @@
   * * runechat_popup (optional) if TRUE, will display a runechat popup using rune_msg if set otherwise it will use message and self_message accordingly.
   * * rune_msg (optional) is the message to display in the runechat popup.
   */
-/atom/proc/audible_message(message, deaf_message, hearing_distance = DEFAULT_MESSAGE_RANGE, self_message, ignored_mobs, runechat_popup, rune_msg) //SKYRAT CHANGE
+/atom/proc/audible_message(message, deaf_message, hearing_distance = DEFAULT_MESSAGE_RANGE, self_message, ignored_mobs, runechat_popup, rune_msg, local_only = FALSE)
 	var/turf/T = get_turf(src)
 	if(!T)
 		return
-	var/list/hearers = get_hearers_in_view(hearing_distance, src)
+	var/list/hearers = get_hearers_in_view(hearing_distance, src, include_relays = !local_only)
 	if(!length(hearers))
 		return
 	hearers -= ignored_mobs
@@ -279,7 +285,7 @@
   * * hearing_distance (optional) is the range, how many tiles away the message can be heard.
   * * ignored_mobs (optional) doesn't show any message to any given mob in the list.
   */
-/mob/audible_message(message, deaf_message, hearing_distance = DEFAULT_MESSAGE_RANGE, self_message, list/ignored_mobs, runechat_popup, rune_msg) //SKYRAT CHANGE
+/mob/audible_message(message, deaf_message, hearing_distance = DEFAULT_MESSAGE_RANGE, self_message, list/ignored_mobs, runechat_popup, rune_msg, local_only = FALSE)
 	. = ..()
 	if(self_message)
 		if(runechat_popup && client?.prefs.chat_on_map && client.prefs.see_chat_emotes) //SKYRAT CHANGE
@@ -339,28 +345,28 @@
 			//Set the the thing unless it's us
 			if(A != src)
 				client.perspective = EYE_PERSPECTIVE
-				client.eye = A
+				client.set_eye(A)
 			else
-				client.eye = client.mob
+				client.set_eye(client.mob)
 				client.perspective = MOB_PERSPECTIVE
 		else if(isturf(A))
 			//Set to the turf unless it's our current turf
 			if(A != loc)
 				client.perspective = EYE_PERSPECTIVE
-				client.eye = A
+				client.set_eye(A)
 			else
-				client.eye = client.mob
+				client.set_eye(client.mob)
 				client.perspective = MOB_PERSPECTIVE
 		else
 			//Do nothing
 	else
 		//Reset to common defaults: mob if on turf, otherwise current loc
 		if(isturf(loc))
-			client.eye = client.mob
+			client.set_eye(client.mob)
 			client.perspective = MOB_PERSPECTIVE
 		else
 			client.perspective = EYE_PERSPECTIVE
-			client.eye = loc
+			client.set_eye(loc)
 	SEND_SIGNAL(src, COMSIG_MOB_RESET_PERSPECTIVE, A)
 	return TRUE
 
@@ -401,13 +407,15 @@
 	var/examine_more = FALSE
 	if(client)
 		LAZYINITLIST(client.recent_examines)
-		if(isnull(client.recent_examines[A]) || client.recent_examines[A] < world.time)
+		// Keyed by ref, not by the atom: a COMSIG_PARENT_QDELETING subscription here would
+		// replace any handler this mob already holds on the target (hostile enemy tracking).
+		var/examined_ref = REF(A)
+		if(isnull(client.recent_examines[examined_ref]) || client.recent_examines[examined_ref] < world.time)
 			result = A.examine(src)
 			if(!client)
 				return
-			client.recent_examines[A] = world.time + EXAMINE_MORE_TIME // set the value to when the examine cooldown ends
-			RegisterSignal(A, COMSIG_PARENT_QDELETING, PROC_REF(clear_from_recent_examines), override=TRUE) // to flush the value if deleted early
-			addtimer(CALLBACK(src, PROC_REF(clear_from_recent_examines), A), EXAMINE_MORE_TIME)
+			client.recent_examines[examined_ref] = world.time + EXAMINE_MORE_TIME // set the value to when the examine cooldown ends
+			addtimer(CALLBACK(src, PROC_REF(clear_from_recent_examines), examined_ref), EXAMINE_MORE_TIME)
 			handle_eye_contact(A)
 		else
 			examine_more = TRUE
@@ -484,11 +492,10 @@
 
 // BLINDNESS CHECK END
 
-/mob/proc/clear_from_recent_examines(atom/A)
+/mob/proc/clear_from_recent_examines(examined_ref)
 	if(!client)
 		return
-	UnregisterSignal(A, COMSIG_PARENT_QDELETING)
-	LAZYREMOVE(client.recent_examines, A)
+	LAZYREMOVE(client.recent_examines, examined_ref)
 
 /**
   * handle_eye_contact() is called when we examine() something. If we examine an alive mob with a mind who has examined us in the last second within 5 tiles, we make eye contact!
@@ -501,7 +508,7 @@
 	return
 
 /mob/living/handle_eye_contact(mob/living/examined_mob)
-	if(!istype(examined_mob) || src == examined_mob || examined_mob.stat >= UNCONSCIOUS || !client || !examined_mob.client?.recent_examines || !(src in examined_mob.client.recent_examines))
+	if(!istype(examined_mob) || src == examined_mob || examined_mob.stat >= UNCONSCIOUS || !client || !examined_mob.client?.recent_examines || !(REF(src) in examined_mob.client.recent_examines))
 		return
 
 	if(get_dist(src, examined_mob) > EYE_CONTACT_RANGE)
@@ -563,16 +570,22 @@
  */
 /mob/proc/execute_mode(obj/item/expected_item, expected_active_hand_index, force = FALSE)
 	if(ismecha(loc))
-		return FALSE
+		// В кабине активируем модуль манипулятора, а не настоящий предмет в руке пилота.
+		var/obj/vehicle/sealed/mecha/chassis = loc
+		var/obj/item/mecha_parts/mecha_equipment/module = chassis.selected
+		if(!module || module.chassis != chassis || !(chassis.occupants[src] & VEHICLE_CONTROL_EQUIPMENT))
+			return FALSE
+		module.attack_self(src)
+		return TRUE
 	if(incapacitated())
 		return FALSE
 	if(!force && expected_active_hand_index != active_hand_index) // рука сменилась, пока верб ждал в очереди
 		return FALSE
 
 	var/obj/item/I = get_active_held_item()
+	if(!force && I != expected_item) // предмет сменился, пока верб ждал в очереди
+		return FALSE
 	if(I)
-		if(!force && I != expected_item) // предмет сменился, пока верб ждал в очереди
-			return FALSE
 		I.attack_self(src)
 		update_inv_hands()
 		return TRUE
@@ -717,6 +730,15 @@ GLOBAL_VAR_INIT(exploit_warn_spam_prevention, 0)
 /mob/proc/is_muzzled()
 	return FALSE
 
+/mob/proc/get_muzzle_strength()
+	return MUFFLE_NONE
+
+/// Уровень сенсорной депривации слуха на основе TRAIT_HEARING_DEPRIVED
+/mob/proc/get_hearing_deprivation_strength()
+	if(HAS_TRAIT(src, TRAIT_HEARING_DEPRIVED))
+		return HEARING_DEPRIV_LOW
+	return HEARING_DEPRIV_NONE
+
 /// Adds this list to the output to the stat browser
 /mob/proc/get_status_tab_items()
 	. = list()
@@ -825,9 +847,13 @@ GLOBAL_VAR_INIT(exploit_warn_spam_prevention, 0)
 
 /mob/proc/swap_hand()
 	var/obj/item/held_item = get_active_held_item()
-	if(SEND_SIGNAL(src, COMSIG_MOB_SWAP_HANDS, held_item) & COMPONENT_BLOCK_SWAP)
-		to_chat(src, "<span class='warning'>Your other hand is too busy holding [held_item].</span>")
-		return FALSE
+	if(!held_item)
+		return TRUE
+	var/datum/component/two_handed/comp = held_item.GetComponent(/datum/component/two_handed)
+	if(comp)
+		if(comp.require_twohands && !calculate_emply_hand_slots())
+			to_chat(src, "<span class='warning'>Вторая рука слишком занята, удерживая [held_item].</span>")
+			return FALSE
 	return TRUE
 
 /mob/proc/activate_hand(selhand)
@@ -866,7 +892,11 @@ GLOBAL_VAR_INIT(exploit_warn_spam_prevention, 0)
 	if(client)
 		client << output(null, "statbrowser:check_spells")
 
-/mob/proc/anti_magic_check(magic = TRUE, holy = FALSE, tinfoil = FALSE, chargecost = 1, self = FALSE)
+/// Проба защиты: по умолчанию не тратит заряды. Удар, который должен их тратить, зовёт check_magic_resistance().
+/mob/proc/anti_magic_check(magic = TRUE, holy = FALSE, tinfoil = FALSE, chargecost = 0, self = FALSE)
+	return check_magic_resistance(magic, holy, tinfoil, chargecost, self)
+
+/mob/proc/check_magic_resistance(magic = TRUE, holy = FALSE, tinfoil = FALSE, chargecost = 1, self = FALSE)
 	if(!magic && !holy && !tinfoil)
 		return
 	var/list/protection_sources = list()
@@ -967,9 +997,9 @@ GLOBAL_VAR_INIT(exploit_warn_spam_prevention, 0)
 //This will update a mob's name, real_name, mind.name, GLOB.data_core records, pda, id and traitor text
 //Calling this proc without an oldname will only update the mob and skip updating the pda, id and records ~Carn
 /mob/proc/fully_replace_character_name(oldname,newname)
-	log_message("[src] name changed from [oldname] to [newname]", LOG_OWNERSHIP)
-	if(!newname)
+	if(!istext(newname) || !length(newname) || findtext(newname, "<") || findtext(newname, ">"))
 		return FALSE
+	log_message("[src] name changed from [oldname] to [newname]", LOG_OWNERSHIP)
 	real_name = newname
 	name = newname
 	if(mind)
@@ -1029,16 +1059,11 @@ GLOBAL_VAR_INIT(exploit_warn_spam_prevention, 0)
 	sync_lighting_plane_alpha()
 
 /mob/proc/sync_lighting_plane_alpha()
-	if(hud_used)
-		var/atom/movable/screen/plane_master/lighting/L = hud_used.plane_masters["[LIGHTING_PLANE]"]
-		if(L)
-			L.alpha = lighting_alpha
-			L.apply_light_cutoff(lighting_cutoff, lighting_color_cutoffs)
-		// Плоскость оверлейного света обязана гаснуть синхронно с тьмой: при прозрачной
-		// lighting plane (мезоны/НВ) цветной множитель света без тьмы под ним - визуальный мусор
-		var/atom/movable/screen/plane_master/o_light_visual/O = hud_used.plane_masters["[O_LIGHTING_VISUAL_PLANE]"]
-		if(O)
-			O.alpha = lighting_alpha
+	if(!hud_used)
+		return
+	for(var/atom/movable/screen/plane_master/lighting/L as anything in hud_used.get_true_plane_masters(LIGHTING_PLANE))
+		L.set_alpha(lighting_alpha)
+		L.apply_light_cutoff(lighting_cutoff, lighting_color_cutoffs)
 
 /mob/proc/update_mouse_pointer()
 	if (!client)
@@ -1217,6 +1242,8 @@ GLOBAL_VAR_INIT(exploit_warn_spam_prevention, 0)
 /// Gets the combined speed modification of all worn items
 /// Except base mob type doesnt really wear items
 /mob/proc/equipped_speed_mods()
+	if(HAS_TRAIT(src, TRAIT_HERETIC_HAMMER_HEFT))
+		return
 	for(var/obj/item/I in held_items)
 		if(I.item_flags & SLOWS_WHILE_IN_HAND)
 			. += I.slowdown

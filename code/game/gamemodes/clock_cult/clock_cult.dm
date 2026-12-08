@@ -78,7 +78,7 @@ Credit where due:
 	if(ishuman(M) || isbrain(M) || isguardian(M) || issilicon(M) || isclockmob(M) || istype(M, /mob/living/simple_animal/drone/cogscarab) || istype(M, /mob/camera/eminence))
 		return TRUE
 
-/proc/add_servant_of_ratvar(mob/L, silent = FALSE, create_team = TRUE, override_type)
+/proc/add_servant_of_ratvar(mob/L, silent = FALSE, create_team = TRUE, override_type, datum/team/clockcult/team)
 	if(!L || !L.mind)
 		return
 	var/update_type = /datum/antagonist/clockcult
@@ -96,7 +96,7 @@ Credit where due:
 			R.undeploy()
 			to_chat(AI, "<span class='userdanger'>Обнаружена аномалия. Возвращение в ядро!</span>") //The AI needs to be in its core to properly be converted
 
-	. = L.mind.add_antag_datum(C)
+	. = L.mind.add_antag_datum(C, team)
 
 	if(!silent && L)
 		if(.)
@@ -293,7 +293,13 @@ Credit where due:
 	W.registered_name = H.real_name
 	W.update_label()
 	if(plasmaman && !visualsOnly) //If we need to breathe from the plasma tank, we should probably start doing that
-		H.internal = H.get_item_for_held_index(2)
+		//в руке может оказаться не баллон, если рука была занята - в internal пускаем только танк
+		H.internal = null
+		var/obj/item/tank/plasma_tank = H.get_item_for_held_index(2)
+		if(istype(plasma_tank))
+			H.internal = plasma_tank
+		//кнопка внутренних баллонов рисует состояние по H.internal - см. /datum/outfit/equipOutfit
+		H.update_action_buttons_icon()
 	PDA.owner = H.real_name
 	PDA.ownjob = "Assistant"
 	PDA.update_label()

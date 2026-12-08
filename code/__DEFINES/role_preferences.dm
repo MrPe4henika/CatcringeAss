@@ -17,15 +17,20 @@
 #define ROLE_REV_HEAD				"Head Revolutionary"
 #define ROLE_REV_SUCCESSFUL			"Victorious Revolutionary"
 #define ROLE_ALIEN					"xenomorph"
+#define ROLE_NIGHTMARE				"Nightmare"
+#define ROLE_FUGITIVE				"Fugitive"
+#define ROLE_SWARMER				"swarmer"
 #define ROLE_PAI					"pAI"
 #define ROLE_CULTIST				"cultist"
 #define ROLE_HERETIC				"Heretic"
 #define ROLE_BLOB					"blob"
 #define ROLE_NINJA					"space ninja"
+#define ROLE_HK47					"hk-47 assassin droid"
 #define ROLE_MONKEY					"monkey"
 #define ROLE_ABDUCTOR				"abductor"
 #define ROLE_REVENANT				"revenant"
 #define ROLE_QAREEN					"qareen"
+#define ROLE_RAT_KING				"rat king"
 #define ROLE_DEVIL					"devil"
 #define ROLE_SERVANT_OF_RATVAR		"servant of Ratvar"
 #define ROLE_BROTHER				"blood brother"
@@ -54,6 +59,7 @@
 #define ROLE_GHOSTROLE				"ghostrole"
 #define ROLE_MINOR_ANTAG			"minorantag"
 #define ROLE_RESPAWN				"respawnsystem"
+#define ROLE_APPEARANCE_PAINT		"Appearance Paint"
 #define ROLE_SYNDICATE				"Syndicate"
 #define ROLE_GHOSTROLE_INTEQ		"Space InteQ"
 //Define for disabling individual antagonists for dynamic
@@ -63,7 +69,7 @@
 //(in game days played) to play that role
 GLOBAL_LIST_INIT(special_roles, list(
 	ROLE_TRAITOR = /datum/game_mode/traitor,
-	ROLE_BROTHER = /datum/game_mode/traitor/bros,
+	ROLE_BROTHER,
 	ROLE_OPERATIVE = /datum/game_mode/nuclear,
 	ROLE_SLAVER,
 	ROLE_CHANGELING = /datum/game_mode/changeling,
@@ -72,11 +78,17 @@ GLOBAL_LIST_INIT(special_roles, list(
 	ROLE_MALF,
 	ROLE_REV = /datum/game_mode/revolution,
 	ROLE_ALIEN,
+	ROLE_NIGHTMARE,
+	ROLE_FUGITIVE,
+	ROLE_SWARMER,
+	ROLE_GLITCH,
 	ROLE_CULTIST = /datum/game_mode/cult,
 	ROLE_BLOB,
 	ROLE_NINJA,
+	ROLE_HK47,
 	ROLE_MONKEY = /datum/game_mode/monkey,
 	ROLE_REVENANT,
+	ROLE_RAT_KING,
 	ROLE_ABDUCTOR,
 	ROLE_DEVIL = /datum/game_mode/devil,
 	ROLE_SERVANT_OF_RATVAR = /datum/game_mode/clockwork_cult,

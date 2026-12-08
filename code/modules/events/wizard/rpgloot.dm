@@ -9,8 +9,10 @@
 /datum/round_event/wizard/rpgloot/start()
 	var/upgrade_scroll_chance = 0
 	for(var/obj/item/I in world)
+		if(QDELETED(I))
+			continue
 		CHECK_TICK
-		if(!(I.flags_1 & INITIALIZED_1))
+		if(!(I.flags_1 & INITIALIZED_1) || (I.item_flags & ABSTRACT))
 			continue
 
 		I.AddComponent(/datum/component/fantasy)

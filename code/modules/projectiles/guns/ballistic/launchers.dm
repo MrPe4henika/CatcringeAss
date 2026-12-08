@@ -27,9 +27,31 @@
 	icon_state = "mecha_grenadelnchr"
 	mag_type = /obj/item/ammo_box/magazine/internal/cylinder/grenademulti
 	pin = /obj/item/firing_pin
+	var/recharge_accumulator = 0
 
 /obj/item/gun/ballistic/revolver/grenadelauncher/cyborg/attack_self()
 	return
+
+/obj/item/gun/ballistic/revolver/grenadelauncher/cyborg/attackby(obj/item/A, mob/user, params)
+	if(istype(A, /obj/item/ammo_box) || istype(A, /obj/item/ammo_casing))
+		to_chat(user, span_warning("[src] can only be recharged at a cyborg recharging station."))
+		return
+	return ..()
+
+/obj/item/gun/ballistic/revolver/grenadelauncher/cyborg/proc/recharge_from_station(coeff = 1)
+	if(!magazine)
+		return
+	var/obj/item/ammo_box/magazine/internal/cylinder/grenademulti/cylinder = magazine
+	recharge_accumulator += coeff
+	while(recharge_accumulator >= 1 && cylinder.ammo_count(TRUE) < cylinder.max_ammo)
+		recharge_accumulator -= 1
+		var/obj/item/ammo_casing/C = new cylinder.ammo_type(cylinder)
+		if(!cylinder.give_round(C))
+			qdel(C)
+			break
+	if(!chambered?.BB)
+		chamber_round(FALSE)
+	update_icon()
 
 /obj/item/gun/ballistic/automatic/gyropistol
 	name = "gyrojet pistol"
@@ -154,15 +176,15 @@
 		animate(user, pixel_z = 0, time = 5, easing = LINEAR_EASING)
 		sleep(5)
 		user.mob_transforming = FALSE
-		process_fire(user, user, TRUE)
-		if(!QDELETED(user)) //if they weren't gibbed by the explosion, take care of them for good.
-			user.gib()
-		return MANUAL_SUICIDE
+		if(process_fire(user, user, TRUE))
+			if(!QDELETED(user)) //if they weren't gibbed by the explosion, take care of them for good.
+				user.gib()
+			return MANUAL_SUICIDE
 	else
 		sleep(5)
-		shoot_with_empty_chamber(user)
-		sleep(20)
-		user.visible_message("<span class='warning'>[user] looks about the room realizing [user.ru_who()] still there. [user.ru_who(TRUE)] proceed to shove [src] down their throat and choke себя with it!</span>", \
-			"<span class='userdanger'>You look around after realizing you're still here, then proceed to choke yourself to death with [src]!</span>")
-		sleep(20)
-		return OXYLOSS
+	shoot_with_empty_chamber(user)
+	sleep(20)
+	user.visible_message("<span class='warning'>[user] looks about the room realizing [user.ru_who()] still there. [user.ru_who(TRUE)] proceed to shove [src] down their throat and choke себя with it!</span>", \
+		"<span class='userdanger'>You look around after realizing you're still here, then proceed to choke yourself to death with [src]!</span>")
+	sleep(20)
+	return OXYLOSS

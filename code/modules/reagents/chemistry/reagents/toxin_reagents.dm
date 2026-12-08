@@ -66,6 +66,11 @@
 	if(chems.has_reagent(type, 1))
 		mytray.adjustToxic(1.5) //It is still toxic, mind you, but not to the same degree.
 
+/datum/reagent/toxin/mutagen/used_on_fish(obj/item/fish/fish)
+	ADD_TRAIT(fish, TRAIT_FISH_MUTAGENIC, type)
+	addtimer(CALLBACK(fish, TYPE_PROC_REF(/obj/item/fish, clear_mutagenic), type), fish.feeding_frequency * 0.8, TIMER_UNIQUE|TIMER_OVERRIDE)
+	return TRUE
+
 /datum/reagent/toxin/plasma
 	name = "Plasma"
 	description = "Plasma in its liquid form."
@@ -93,7 +98,7 @@
 /datum/reagent/toxin/plasma/reaction_turf(turf/open/T, reac_volume)
 	if(istype(T))
 		var/temp = holder ? holder.chem_temp : T20C
-		T.atmos_spawn_air("plasma=[reac_volume];TEMP=[temp]")
+		T.atmos_spawn_air("plasma=[reac_volume/2];TEMP=[temp]")
 	return
 
 /datum/reagent/toxin/plasma/reaction_mob(mob/living/M, method=TOUCH, reac_volume, affected_bodypart)//Splashing people with plasma is stronger than fuel!
@@ -191,9 +196,14 @@
 	L.cure_fakedeath(type)
 	..()
 
+/// Мнимая смерть держится, пока порошок в теле, даже если он ещё не начал усваиваться.
+/datum/reagent/toxin/zombiepowder/on_mob_delete(mob/living/L)
+	L.cure_fakedeath(type)
+	return ..()
+
 /datum/reagent/toxin/zombiepowder/reaction_mob(mob/living/L, method=TOUCH, reac_volume, affected_bodypart)
 	L.adjustOxyLoss(0.5*REM, 0)
-	if(method == INGEST)
+	if(method == INGEST && !is_reagent_processing_invalid(src, L))
 		fakedeath_active = TRUE
 		L.fakedeath(type)
 
@@ -536,7 +546,7 @@
 	color = "#64916E"
 	metabolization_rate = 0.5 * REAGENTS_METABOLISM
 	toxpwr = 0
-	overdose_threshold = 5
+	overdose_threshold = 6
 	var/static/list/overdose_phrases = list(
 		"Я не могу дышать",
 		"Они убьют меня. Они убьют меня",
@@ -557,7 +567,7 @@
 	return TRUE
 
 /datum/reagent/toxin/fentanyl/overdose_start(mob/living/M)
-	to_chat(M, "<span class='userdanger'>Грудь сжимается — воздуха не хватает, тело онемело...</span>")
+	to_chat(M, "<span class='userdanger'>Грудь сжимается - воздуха не хватает, тело онемело...</span>")
 	..()
 
 /datum/reagent/toxin/fentanyl/overdose_process(mob/living/M)
@@ -828,15 +838,17 @@
 
 			var/rotation = min(round(current_cycle/20), 89) // By this point the player is probably puking and quitting anyway
 			for(var/key in pm_controller.controlled_planes)
-				animate(pm_controller.controlled_planes[key], transform = matrix(rotation, MATRIX_ROTATE), time = 5, easing = QUAD_EASING, loop = -1)
-				animate(transform = matrix(-rotation, MATRIX_ROTATE), time = 5, easing = QUAD_EASING)
+				var/atom/movable/screen/plane_master/plane = pm_controller.controlled_planes[key]
+				animate(plane, transform = plane.compose_transform(matrix(rotation, MATRIX_ROTATE)), time = 5, easing = QUAD_EASING, loop = -1)
+				animate(transform = plane.compose_transform(matrix(-rotation, MATRIX_ROTATE)), time = 5, easing = QUAD_EASING)
 	return ..()
 
 /datum/reagent/toxin/rotatium/on_mob_end_metabolize(mob/living/M)
 	if(M?.hud_used)
 		var/atom/movable/plane_master_controller/pm_controller = M.hud_used.plane_master_controllers[PLANE_MASTERS_GAME]
 		for(var/key in pm_controller.controlled_planes)
-			animate(pm_controller.controlled_planes[key], transform = matrix(), time = 5, easing = QUAD_EASING)
+			var/atom/movable/screen/plane_master/plane = pm_controller.controlled_planes[key]
+			animate(plane, transform = plane.compose_transform(matrix()), time = 5, easing = QUAD_EASING)
 	..()
 
 /datum/reagent/toxin/skewium
@@ -873,7 +885,7 @@
 
 /datum/reagent/toxin/skewium/on_mob_end_metabolize(mob/living/M)
 	if(M && M.hud_used)
-		var/list/screens = list(M.hud_used.plane_masters["[FLOOR_PLANE]"], M.hud_used.plane_masters["[GAME_PLANE]"], M.hud_used.plane_masters["[LIGHTING_PLANE]"])
+		var/list/screens = list(M.hud_used.get_game_screen_plate())
 		for(var/whole_screen in screens)
 			animate(whole_screen, transform = matrix(), time = 5, easing = QUAD_EASING)
 	..()

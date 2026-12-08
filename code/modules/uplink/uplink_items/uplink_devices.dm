@@ -194,8 +194,10 @@
 /datum/uplink_item/device_tools/medgun
 	name = "Medbeam Gun"
 	desc = "Чудо инженерии Syndicate. Медпушка позволяет медику держать союзников \
-			в строю даже под огнём. Не скрещивайте лучи!"
-	item = /obj/item/gun/medbeam
+			в строю даже под огнём, а модуль Уберзаряда дарит медику и пациенту десять секунд \
+			неуязвимости под алым сиянием - зарядите его лечением и активируйте кнопкой \
+			использования предмета. Не скрещивайте лучи!"
+	item = /obj/item/gun/medbeam/syndicate
 	cost = 15
 	purchasable_from = UPLINK_NUKE_OPS | UPLINK_CLOWN_OPS | UPLINK_SYNDICATE | UPLINK_SYNDICATE_PACT_CREW
 
@@ -344,7 +346,7 @@
 	name = "Protocol CRAB-17 Phone"
 	desc = "Телефон Протокола CRAB-17, одолженный у неизвестной третьей стороны. Может обрушить космический рынок, \
 	перенаправляя убытки экипажа на ваш счёт. Экипаж может перевести средства на новый банковский сайт, \
-	но если они HODL — сами виноваты."
+	но если они HODL — сами виноваты. Из виртуальной реальности и с полигона не срабатывает."
 	item = /obj/item/suspiciousphone
 	cost = 7
 	restricted = TRUE

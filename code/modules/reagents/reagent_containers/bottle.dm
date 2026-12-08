@@ -25,17 +25,17 @@
 	if(reagents && reagents.total_volume)
 		var/mutable_appearance/filling = mutable_appearance('icons/obj/reagentfillings.dmi', "[cached_icon]-10", color = mix_color_from_reagents(reagents.reagent_list))
 
-		var/percent = round((reagents.total_volume / volume) * 100)
+		var/percent = round((reagents.total_volume / reagents.maximum_volume) * 100)
 		switch(percent)
 			if(0 to 9)
 				filling.icon_state = "[cached_icon]-10"
-			if(10 to 29)
+			if(10 to 25)
 				filling.icon_state = "[cached_icon]25"
-			if(30 to 49)
+			if(25 to 50)
 				filling.icon_state = "[cached_icon]50"
-			if(50 to 69)
+			if(50 to 75)
 				filling.icon_state = "[cached_icon]75"
-			if(70 to INFINITY)
+			if(75 to INFINITY)
 				filling.icon_state = "[cached_icon]100"
 
 		. += filling
@@ -278,6 +278,11 @@
 	name = "Flu virion culture bottle"
 	desc = "Маленькая бутылочка. Содержит вирусную культуру H13N1 flu в синт-кровяном агаре."
 	spawned_disease = /datum/disease/advance/flu
+
+/obj/item/reagent_containers/glass/bottle/viral_evolutinaty
+	name = "Culture bottle"
+	desc = "Маленькая бутылочка. Содержит вирусную культуру, требующуюся для генетических исследований"
+	spawned_disease = /datum/disease/advance/viral_elolutionary
 
 /obj/item/reagent_containers/glass/bottle/retrovirus
 	name = "Retrovirus culture bottle"

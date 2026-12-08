@@ -33,7 +33,7 @@ Burning extracts:
 /obj/item/slimecross/burning/grey/do_effect(mob/user)
 	var/mob/living/simple_animal/slime/S = new(get_turf(user),"grey")
 	S.visible_message("<span class='danger'>A baby slime emerges from [src], and it nuzzles [user] before burbling hungrily!</span>")
-	S.Friends[user] = 20 //Gas, gas, gas
+	S.add_friend(user, 20) //Gas, gas, gas
 	S.bodytemperature = T0C + 400 //We gonna step on the gas.
 	S.set_nutrition(S.get_hunger_nutrition()) //Tonight, we fight!
 	..()
@@ -49,6 +49,7 @@ Burning extracts:
 	var/datum/effect_system/smoke_spread/chem/smoke = new
 	smoke.set_up(R, 7, get_turf(user))
 	smoke.start()
+	qdel(R)
 	..()
 
 /obj/item/slimecross/burning/purple
@@ -118,6 +119,7 @@ Burning extracts:
 	var/datum/effect_system/smoke_spread/chem/smoke = new
 	smoke.set_up(R, 7, get_turf(user))
 	smoke.start()
+	qdel(R)
 	..()
 
 /obj/item/slimecross/burning/silver
@@ -186,10 +188,10 @@ Burning extracts:
 	for(var/mob/living/simple_animal/slime/S in view(7, get_turf(user)))
 		if(user in S.Friends)
 			var/friendliness = S.Friends[user]
-			S.Friends = list()
-			S.Friends[user] = friendliness
+			S.drop_all_friends()
+			S.add_friend(user, friendliness)
 		else
-			S.Friends = list()
+			S.drop_all_friends()
 		S.rabid = 1
 		S.visible_message("<span class='danger'>The [S] is driven into a dangerous frenzy!</span>")
 	..()
@@ -229,12 +231,15 @@ Burning extracts:
 
 /obj/item/slimecross/burning/gold/do_effect(mob/user)
 	user.visible_message("<span class='danger'>[src] shudders violently, and summons an army for [user]!</span>")
+	var/spawned_count = 0
 	for(var/i in 1 to 3) //Less than gold normally does, since it's safer and faster.
 		var/mob/living/simple_animal/S = create_random_mob(get_turf(user), HOSTILE_SPAWN)
 		S.faction |= "[REF(user)]"
+		spawned_count++
 		if(prob(50))
 			for(var/j = 1, j <= rand(1, 3), j++)
 				step(S, pick(NORTH,SOUTH,EAST,WEST))
+	log_grief("Burning Gold crossbreed by [key_name(user)] spawned [spawned_count] hostile mobs at [AREACOORD(user)]")
 	..()
 
 /obj/item/slimecross/burning/oil
@@ -292,7 +297,7 @@ Burning extracts:
 //Rewind camera - I'm already Burning Sepia
 /obj/item/camera/rewind
 	name = "sepia-tinted camera"
-	desc = "They say a picture is like a moment stopped in time."
+	desc = "Говорят, фотография останавливает мгновение."
 	pictures_left = 1
 	pictures_max = 1
 	can_customise = FALSE
@@ -345,11 +350,11 @@ Burning extracts:
 		return
 	if(!used)//selfie time
 		if(user == target)
-			to_chat(user, "<span class=notice>You take a selfie!</span>")
+			to_chat(user, span_notice("Вы делаете селфи!"))
 		else
-			to_chat(user, "<span class=notice>You take a photo with [target]!</span>")
-			to_chat(target, "<span class=notice>[user] takes a photo with you!</span>")
-		to_chat(target, "<span class=notice>You'll remember this moment forever!</span>")
+			to_chat(user, span_notice("Вы делаете совместный снимок с [target]!"))
+			to_chat(target, span_notice("[user] делает совместный снимок с вами!"))
+		to_chat(target, span_notice("Вы запомните этот момент навсегда!"))
 
 		used = TRUE
 		target.AddComponent(/datum/component/dejavu, 2)
@@ -358,7 +363,7 @@ Burning extracts:
 //Timefreeze camera - Old Burning Sepia result. Kept in case admins want to spawn it
 /obj/item/camera/timefreeze
 	name = "sepia-tinted camera"
-	desc = "They say a picture is like a moment stopped in time."
+	desc = "Говорят, фотография останавливает мгновение."
 	pictures_left = 1
 	pictures_max = 1
 	var/used = FALSE
@@ -369,7 +374,7 @@ Burning extracts:
 	if(!used) //refilling the film does not refill the timestop
 		new /obj/effect/timestop(get_turf(target), 2, 50, list(user))
 		used = TRUE
-		desc = "This camera has seen better days."
+		desc = "Этот фотоаппарат знавал лучшие времена."
 	return ..()
 
 /obj/item/slimepotion/extract_cloner
@@ -431,7 +436,7 @@ Burning extracts:
 	w_class = WEIGHT_CLASS_BULKY
 	force = 15
 	throwforce = 10
-	armour_penetration = 15
+	armour_penetration = MELEE_AP_COMBAT
 	hitsound = 'sound/weapons/bladeslice.ogg'
 	attack_verb = list("attacked", "slashed", "stabbed", "sliced", "torn", "ripped", "diced", "cut")
 	sharpness = SHARP_EDGED
@@ -478,7 +483,7 @@ Burning extracts:
 	icon_state = "adamshield"
 	item_state = "adamshield"
 	w_class = WEIGHT_CLASS_HUGE
-	armor = list(MELEE = 50, BULLET = 50, LASER = 50, ENERGY = 0, BOMB = 30, BIO = 0, RAD = 0, FIRE = 80, ACID = 70)
+	armor_type = /datum/armor/base_and_adamantineshield
 	slot_flags = ITEM_SLOT_BACK
 	block_chance = 75
 	force = 0

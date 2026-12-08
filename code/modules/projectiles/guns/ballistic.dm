@@ -166,6 +166,7 @@
 	var/obj/item/ammo_casing/AC = chambered //Find chambered round
 	if(magazine)
 		magazine.forceMove(drop_location())
+		magazine.randomize_pixel_position(user)
 		user.put_in_hands(magazine)
 		magazine.update_icon()
 		if(magazine.ammo_count())
@@ -207,7 +208,9 @@
 		sleep(25)
 		if(user.is_holding(src))
 			var/turf/T = get_turf(user)
-			process_fire(user, user, FALSE, null, BODY_ZONE_HEAD)
+			if(!process_fire(user, user, FALSE, null, BODY_ZONE_HEAD))
+				user.visible_message("<span class='suicide'>[user] panics and starts choking to death!</span>")
+				return(OXYLOSS)
 			user.visible_message("<span class='suicide'>[user] blows [user.ru_ego()] brain[user.p_s()] out with [src]!</span>")
 			playsound(src, 'sound/weapons/dink.ogg', 30, 1)
 			var/turf/target = get_ranged_target_turf(user, turn(user.dir, 180), BRAINS_BLOWN_THROW_RANGE)
@@ -263,8 +266,7 @@
 /obj/item/gun/ballistic/proc/blow_up(mob/user)
 	. = 0
 	for(var/obj/item/ammo_casing/AC in magazine.stored_ammo)
-		if(AC.BB)
-			process_fire(user, user, FALSE)
+		if(AC.BB && process_fire(user, user, FALSE))
 			. = 1
 
 
@@ -280,3 +282,23 @@
 /obj/item/suppressor/specialoffer
 	name = "cheap suppressor"
 	desc = "A foreign knock-off suppressor, it feels flimsy, cheap, and brittle. Still fits some weapons."
+
+
+/obj/item/gun/ballistic/proc/swarmer_unload(mob/living/victim)
+	if(!magazine)
+		return
+	if(!istype(magazine, /obj/item/ammo_box/magazine/internal))
+		var/obj/item/ammo_box/magazine/removed_magazine = magazine
+		magazine = null
+		removed_magazine.forceMove(get_turf(victim))
+	else
+		var/turf/drop_turf = get_turf(victim)
+		while(magazine.ammo_count())
+			var/obj/item/ammo_casing/round = magazine.get_round()
+			if(!round)
+				break
+			round.forceMove(drop_turf)
+	if(chambered)
+		chambered.forceMove(get_turf(victim))
+		chambered = null
+	update_icon()

@@ -1,4 +1,5 @@
 /obj/structure
+	armor_type = /datum/armor/clothing_and_general_objects
 	icon = 'icons/obj/structures.dmi'
 	pressure_resistance = 8
 	max_integrity = 300
@@ -17,8 +18,6 @@
 	pass_flags_self = PASSSTRUCTURE
 
 /obj/structure/Initialize(mapload)
-	if (!armor)
-		armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 50, ACID = 50)
 	. = ..()
 	if(smooth)
 		queue_smooth(src)
@@ -145,3 +144,18 @@
 
 /obj/structure/rust_heretic_act()
 	take_damage(500, BRUTE, MELEE, 1)
+
+// Направленные подтипы для карт: смещения задаются здесь, а не в каждом объекте.
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/fireaxecabinet, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/reagent_dispensers/wall/virusfood, 30)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/secure_safe, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/structure/urinal, 32)
+
+// В шаблонах воздух появляется позже, поэтому розжиг откладывается до LateInitialize.
+/obj/structure/bonfire/prelit/Initialize(mapload)
+	. = ..()
+	return INITIALIZE_HINT_LATELOAD
+
+/obj/structure/bonfire/prelit/LateInitialize()
+	StartBurning()
+

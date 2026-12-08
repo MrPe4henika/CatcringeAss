@@ -15,7 +15,8 @@
 	var/static/list/datum/computer_file/head_programs = list(
 		/datum/computer_file/program/crew_manifest,
 		/datum/computer_file/program/robocontrol,
-		/datum/computer_file/program/budgetorders,
+		/datum/computer_file/program/department_budget,
+		/datum/computer_file/program/wiki,
 	)
 
 /obj/item/modular_computer/pda/heads/Initialize(mapload)
@@ -33,6 +34,10 @@
 	name = "captain PDA"
 	icon_state = "pda-captain"
 	inserted_item = /obj/item/pen/fountain/captain
+	starting_programs = list(
+		/datum/computer_file/program/treasury,
+		/datum/computer_file/program/financial_audit,
+	)
 
 /obj/item/modular_computer/pda/heads/captain/Initialize(mapload)
 	. = ..()
@@ -49,6 +54,9 @@
 	icon_state = "pda-hop"
 	starting_programs = list(
 		/datum/computer_file/program/crew_manifest,
+		/datum/computer_file/program/treasury,
+		/datum/computer_file/program/financial_audit,
+		/datum/computer_file/program/wiki,
 	)
 
 /obj/item/modular_computer/pda/heads/hos
@@ -57,6 +65,8 @@
 	inserted_item = /obj/item/pen/red
 	starting_programs = list(
 		/datum/computer_file/program/crew_manifest,
+		/datum/computer_file/program/financial_audit,
+		/datum/computer_file/program/wiki,
 	)
 
 /obj/item/modular_computer/pda/heads/ce
@@ -66,6 +76,7 @@
 		/datum/computer_file/program/atmosscan,
 		/datum/computer_file/program/alarm_monitor,
 		/datum/computer_file/program/supermatter_monitor,
+		/datum/computer_file/program/wiki,
 	)
 
 /obj/item/modular_computer/pda/heads/cmo
@@ -91,7 +102,7 @@
 	stored_paper = 20
 	starting_programs = list(
 		/datum/computer_file/program/shipping,
-		/datum/computer_file/program/budgetorders,
+		/datum/computer_file/program/cargo_orders,
 	)
 
 // =====================
@@ -105,6 +116,7 @@
 	starting_programs = list(
 		/datum/computer_file/program/crew_manifest,
 		/datum/computer_file/program/robocontrol,
+		/datum/computer_file/program/wiki,
 	)
 
 /obj/item/modular_computer/pda/detective
@@ -113,7 +125,9 @@
 	inserted_item = /obj/item/pen/red
 	starting_programs = list(
 		/datum/computer_file/program/crew_manifest,
+		/datum/computer_file/program/financial_audit,
 		/datum/computer_file/program/robocontrol,
+		/datum/computer_file/program/wiki,
 	)
 
 /obj/item/modular_computer/pda/warden
@@ -123,6 +137,7 @@
 	starting_programs = list(
 		/datum/computer_file/program/crew_manifest,
 		/datum/computer_file/program/robocontrol,
+		/datum/computer_file/program/wiki,
 	)
 
 /obj/item/modular_computer/pda/security/brigdoc
@@ -134,6 +149,7 @@
 		/datum/computer_file/program/robocontrol,
 		/datum/computer_file/program/secureye,
 		/datum/computer_file/program/radar/lifeline,
+		/datum/computer_file/program/wiki,
 	)
 
 // =====================
@@ -226,13 +242,20 @@
 	stored_paper = 20
 	starting_programs = list(
 		/datum/computer_file/program/shipping,
-		/datum/computer_file/program/budgetorders,
+		/datum/computer_file/program/cargo_orders,
 		/datum/computer_file/program/robocontrol,
 	)
 
 /obj/item/modular_computer/pda/shaftminer
 	name = "shaft miner PDA"
 	icon_state = "pda-miner"
+
+/obj/item/modular_computer/pda/bitrunner
+	name = "bitrunner PDA"
+	icon_state = "pda-cargo"
+	starting_programs = list(
+		/datum/computer_file/program/arcade,
+	)
 
 // =====================
 // Service
@@ -252,6 +275,7 @@
 	inserted_item = /obj/item/pen/fountain
 	starting_programs = list(
 		/datum/computer_file/program/crew_manifest,
+		/datum/computer_file/program/wiki,
 	)
 
 /obj/item/modular_computer/pda/lawyer/Initialize(mapload)
@@ -281,7 +305,7 @@
 
 /obj/item/modular_computer/pda/clown/Initialize(mapload)
 	. = ..()
-	AddComponent(/datum/component/slippery, 12 SECONDS, NO_SLIP_WHEN_WALKING, CALLBACK(src, PROC_REF(AfterSlip)))
+	AddComponent(/datum/component/slippery, 12 SECONDS, NO_SLIP_WHEN_WALKING, CALLBACK(src, PROC_REF(AfterSlip)), ITEM_SLOT_ID | ITEM_SLOT_BELT)
 
 /// Returns whether the PDA can slip or not.
 /obj/item/modular_computer/pda/clown/proc/try_slip(mob/living/slipper, mob/living/slippee)

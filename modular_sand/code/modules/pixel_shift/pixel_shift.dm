@@ -8,8 +8,8 @@
 /datum/keybinding/mob/pixel_shift
 	hotkey_keys = list("N")
 	name = "pixel_shift"
-	full_name = "Pixel Shift"
-	description = "Shift your characters offset."
+	full_name = "Пиксельный сдвиг"
+	description = "Удерживайте и нажимайте клавиши движения: сдвиг на 1 пиксель. При зажатом пиксельном наклоне клавиши влево/вправо поворачивают спрайт."
 	category = CATEGORY_MOVEMENT
 	keybind_signal = COMSIG_KB_MOB_PIXELSHIFT
 
@@ -113,6 +113,17 @@
 	if(is_shifted && client?.prefs.view_pixelshift) //SPLURT Edit
 		client?.pixel_x = pixel_x - base_pixel_x
 		client?.pixel_y = pixel_y - base_pixel_y
+
+/// Puts the camera back where pixel shift expects it, dropping any drift left by relative sways.
+/mob/living/proc/reset_client_pixel_offset()
+	if(!client)
+		return
+	if(is_shifted && client.prefs.view_pixelshift)
+		client.pixel_x = pixel_x - base_pixel_x
+		client.pixel_y = pixel_y - base_pixel_y
+	else
+		client.pixel_x = 0
+		client.pixel_y = 0
 
 /mob/living/CanAllowThrough(atom/movable/mover, turf/target)
 	// Make sure to not allow projectiles of any kind past where they normally wouldn't.

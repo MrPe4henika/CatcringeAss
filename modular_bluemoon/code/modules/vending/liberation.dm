@@ -52,7 +52,7 @@
 		/obj/item/bedsheet/patriot = 5,
 		/obj/item/reagent_containers/food/snacks/burger/superbite = 3,
 	) //U S A
-	armor = list(MELEE = 100, BULLET = 100, LASER = 100, ENERGY = 100, BOMB = 0, BIO = 0, RAD = 0, FIRE = 100, ACID = 50)
+	armor_type = /datum/armor/vending_durable
 
 	resistance_flags = FIRE_PROOF
 	default_price = PRICE_ABOVE_NORMAL
@@ -70,23 +70,24 @@
 	icon_vend = "syndicate-marine-vend"
 	req_access = list(ACCESS_SYNDICATE)
 	products = list(
-		/obj/item/restraints/handcuffs = 3,
-		/obj/item/assembly/flash/handheld = 2,
-		/obj/item/flashlight/seclite = 2,
-		/obj/item/ammo_box/magazine/m10mm = 3,
-		/obj/item/ammo_box/magazine/smgm45 = 3,
-		/obj/item/ammo_box/magazine/sniper_rounds = 3,
-		/obj/item/ammo_box/magazine/m556 = 2,
-		/obj/item/ammo_box/magazine/m12g = 3,
-		/obj/item/grenade/plastic/c4 = 2,
+		/obj/item/restraints/handcuffs = 9,
+		/obj/item/assembly/flash/handheld = 6,
+		/obj/item/flashlight/seclite = 6,
+		/obj/item/ammo_box/magazine/m10mm = 9,
+		/obj/item/ammo_box/magazine/smgm45 = 9,
+		// /obj/item/ammo_box/magazine/sniper_rounds = 9,
+		/obj/item/ammo_box/magazine/m556 = 6,
+		/obj/item/ammo_casing/a40mm = 6,
+		/obj/item/ammo_box/magazine/m12g = 9,
+		/obj/item/grenade/plastic/c4 = 4,
 		/obj/item/grenade/frag = 4,
-		/obj/item/melee/transforming/energy/sword/saber/red = 2,
+		/obj/item/melee/transforming/energy/sword/saber/red = 6,
 	)
 	var/voucher_items = list(
-		"M-90gl Carbine" = /obj/item/gun/ballistic/automatic/m90,
-		"Sniper Rifle" = /obj/item/gun/ballistic/automatic/sniper_rifle,
-		"C-20r SMG" = /obj/item/gun/ballistic/automatic/c20r,
-		"Bulldog Shotgun" = /obj/item/gun/ballistic/automatic/shotgun/bulldog
+		"M-90gl Carbine" = /obj/item/gun/ballistic/automatic/m90/unrestricted,
+		// "Sniper Rifle" = /obj/item/gun/ballistic/automatic/sniper_rifle/unrestricted,
+		"C-20r SMG" = /obj/item/gun/ballistic/automatic/c20r/unrestricted,
+		"Bulldog Shotgun" = /obj/item/gun/ballistic/automatic/shotgun/bulldog/unrestricted
 	)
 
 /obj/machinery/vending/security/syndicate/attackby(obj/item/I, mob/user, params) //WS edit: THERE IS NO GOD. THERE IS ONLY GUNS. REPENT. //shiptest: i should remove this comment, but its funny
@@ -145,8 +146,14 @@
 				/obj/item/gun/ballistic/shotgun/hunting = 2,
 				/obj/item/gun/ballistic/shotgun/leveraction = 2,
 				/obj/item/gun/ballistic/shotgun/brush2 = 2,
+				/obj/item/gun/ballistic/automatic/shotgun/aa12/hl/unrestricted = 2,
+				/obj/item/gun/ballistic/automatic/shotgun/pancor = 2,
+				/obj/item/gun/ballistic/shotgun/m500 = 2,
 				/obj/item/ammo_box/magazine/m12g = 5,
+				/obj/item/ammo_box/magazine/m12g/aa12 = 4,
+				/obj/item/ammo_box/magazine/m12g/pancor = 3,
 				/obj/item/ammo_box/shotgun/loaded/buckshot = 6,
+				/obj/item/ammo_casing/shotgun/buckshot = 6,
 			)
 		),
 		list(
@@ -158,10 +165,16 @@
 				/obj/item/gun/ballistic/automatic/mp5/underbarrel = 2,
 				/obj/item/gun/ballistic/automatic/mp7 = 2,
 				/obj/item/gun/ballistic/automatic/p90 = 2,
+				/obj/item/gun/ballistic/automatic/mp5/mp10 = 2,
 				/obj/item/ammo_box/magazine/smgm45 = 5,
 				/obj/item/ammo_box/magazine/mp5 = 5,
+				/obj/item/ammo_box/magazine/mp5/mp10_drum = 3,
 				/obj/item/ammo_box/magazine/mp7 = 5,
 				/obj/item/ammo_box/magazine/p90 = 5,
+				/obj/item/gun/ballistic/automatic/smartgun = 4,
+				/obj/item/ammo_box/magazine/smartgun = 3,
+				/obj/item/ammo_casing/caseless/smartgun = 2,
+				/obj/item/gun/energy/laser/chameleon/practice = 3,
 			)
 		),
 		list(
@@ -183,10 +196,14 @@
 				/obj/item/gun/ballistic/automatic/m16a4/tactical = 2,
 				/obj/item/gun/ballistic/automatic/m16a4/stock = 2,
 				/obj/item/gun/ballistic/automatic/m16a4/mesa = 2,
+				/obj/item/gun/ballistic/automatic/sniper_rifle/javelin_vdd_svz = 1,
+				/obj/item/gun/ballistic/automatic/m249 = 1,
 				/obj/item/ammo_box/magazine/m556 = 4,
 				/obj/item/ammo_box/magazine/sniper_rounds = 4,
 				/obj/item/ammo_box/magazine/sniper_rounds/m4oa1 = 4,
+				/obj/item/ammo_box/magazine/sniper_rounds/javelin_vdd_svz = 3,
 				/obj/item/ammo_box/magazine/scar = 4,
+				/obj/item/ammo_box/magazine/m249 = 3,
 				/obj/item/ammo_box/magazine/mm712x82 = 3,
 				/obj/item/ammo_casing/caseless/rocket = 3,
 				/obj/item/ammo_box/magazine/ak12 = 5,
@@ -204,10 +221,17 @@
 				/obj/item/storage/box/syndie_kit/revolver = 2,
 				/obj/item/storage/box/inteq_kit/revolver = 2,
 				/obj/item/gun/ballistic/automatic/pistol/hl9mm = 3,
+				/obj/item/gun/ballistic/automatic/pistol/deagle/hl = 2,
 				/obj/item/gun/ballistic/automatic/pistol/deagle/gold = 2,
 				/obj/item/gun/ballistic/automatic/pistol/deagle/camo = 2,
+				/obj/item/gun/ballistic/revolver/hltaurus = 2,
+				/obj/item/gun/ballistic/revolver/mateba/hl357 = 2,
+				/obj/item/gun/ballistic/revolver/hlrsh12 = 2,
 				/obj/item/ammo_box/magazine/m10mm = 5,
 				/obj/item/ammo_box/magazine/pistolm9mm = 5,
+				/obj/item/ammo_box/magazine/m50 = 4,
+				/obj/item/ammo_box/a357 = 4,
+				/obj/item/ammo_box/hlrsh12 = 3,
 			)
 		),
 		list(
@@ -247,8 +271,8 @@
 			)
 		),
 	)
-	armor = list(MELEE = 100, BULLET = 100, LASER = 100, ENERGY = 100, BOMB = 0, BIO = 0, RAD = 0, FIRE = 100, ACID = 50)
-	resistance_flags = 115 // INDESTRUCTIBLE | FIRE_PROOF | ACID_PROOF | UNACIDABLE | FREEZE_PROOF | LAVA_PROOF
+	armor_type = /datum/armor/vending_durable
+	resistance_flags = INDESTRUCTIBLE | FIRE_PROOF | ACID_PROOF | UNACIDABLE | LAVA_PROOF
 	default_price = PRICE_ABOVE_NORMAL
 	extra_price = PRICE_ABOVE_EXPENSIVE
 	payment_department = ACCOUNT_SEC
