@@ -28,6 +28,9 @@
 	return GLOB.admin_state
 
 /datum/secrets_menu/ui_close()
+	// Живого клиента не трогаем: ui_act может спать на подтверждении и потом читать holder.
+	if(!(holder in GLOB.clients))
+		holder = null
 	qdel(src)
 
 /datum/secrets_menu/ui_interact(mob/user, datum/tgui/ui)
@@ -670,11 +673,16 @@
 				SEND_SOUND(H, sound(SSstation.announcer.event_sounds[ANNOUNCER_ANIMES]))
 
 				if(H.dna.species.id == "human")
-					if(H.dna.features["tail_human"] == "None" || H.dna.features["ears"] == "None")
+					if(!H.getorgan(/obj/item/organ/ears/cat))
 						var/obj/item/organ/ears/cat/ears = new
+						ears.Insert(H, drop_if_replaced = FALSE)
+					if(!H.getorgan(/obj/item/organ/tail/cat))
 						var/obj/item/organ/tail/cat/tail = new
-						ears.Insert(H, drop_if_replaced=FALSE)
-						tail.Insert(H, drop_if_replaced=FALSE)
+						tail.Insert(H, drop_if_replaced = FALSE)
+					H.dna.features["mam_ears"] = "Cat"
+					H.dna.features["mam_tail"] = "Cat"
+					H.update_mutant_bodyparts()
+
 					var/list/honorifics = list("[MALE]" = list("kun"), "[FEMALE]" = list("chan","tan"), "[NEUTER]" = list("san"), "[PLURAL]" = list("san")) //John Robust -> Robust-kun
 					var/list/names = splittext(H.real_name," ")
 					var/forename = names.len > 1 ? names[2] : names[1]
