@@ -57,6 +57,7 @@
 @include meta.load-css('./interfaces/ListInput.scss');
 @include meta.load-css('./interfaces/IntegratedCircuit.scss');
 @include meta.load-css('./interfaces/AlertModal.scss');
+@include meta.load-css('./interfaces/Autolathe.scss');
 @include meta.load-css('./interfaces/CameraConsole.scss');
 @include meta.load-css('./interfaces/NtTerminal.scss');
 @include meta.load-css('./interfaces/Changelog.scss');
@@ -91,6 +92,7 @@
 @include meta.load-css('./interfaces/ForbiddenLore.scss');
 @include meta.load-css('./interfaces/HereticBookAtmosphere.scss');
 @include meta.load-css('./interfaces/HereticBookMaterials.scss');
+@include meta.load-css('./interfaces/HereticBookWorkshop.scss');
 
 
 @include meta.load-css('./interfaces/Healthanalyzer.scss');

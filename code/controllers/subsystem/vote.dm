@@ -468,11 +468,8 @@ SUBSYSTEM_DEF(vote)
 
 				if(roundtype_hard_team_runoff_ballot)
 					var/runoff_winner = .
-					var/winner_pick = runoff_winner
 					roundtype_hard_team_runoff_ballot = FALSE
-					if(winner_pick != ROUNDTYPE_DYNAMIC_HARD && winner_pick != ROUNDTYPE_DYNAMIC_TEAMBASED)
-						message_admins("Roundtype runoff (Hard vs TeamBased) вернул неожиданный результат [runoff_winner]; назначен [ROUNDTYPE_DYNAMIC_MEDIUM].")
-						winner_pick = ROUNDTYPE_DYNAMIC_MEDIUM
+					var/winner_pick = resolve_hard_team_runoff_winner(runoff_winner)
 					log_vote("Roundtype runoff (Hard vs TeamBased) завершён: победил [runoff_winner], следующий режим [winner_pick].")
 					SSpersistence.RecordDynamicType(winner_pick)
 					GLOB.round_type = winner_pick
@@ -957,8 +954,20 @@ SUBSYSTEM_DEF(vote)
 /datum/controller/subsystem/vote/proc/should_run_hard_team_runoff(roundtype)
 	if(roundtype != ROUNDTYPE_DYNAMIC && roundtype != ROUNDTYPE_DYNAMIC_HARD && roundtype != ROUNDTYPE_DYNAMIC_TEAMBASED)
 		return FALSE
-	// Тот же порог, с которого pick_dynamic_type_by_chaos() выбирает Хард/Тим-Базу.
-	return get_total_player_count() >= 30
+
+	if(get_total_player_count() < 30)
+		return FALSE
+
+	var/total_chaos = get_total_preferred_chaos(GLOB.player_list)
+	return total_chaos >= CONFIG_GET(number/chaos_for_a_hard_dynamic)
+
+/// Итог второго тура Хард/Тим-База: в раунд идёт именно победитель голосования.
+/// Medium — только аварийный запас, если бюллетень вернул что-то неожиданное.
+/datum/controller/subsystem/vote/proc/resolve_hard_team_runoff_winner(runoff_winner)
+	if(runoff_winner == ROUNDTYPE_DYNAMIC_HARD || runoff_winner == ROUNDTYPE_DYNAMIC_TEAMBASED)
+		return runoff_winner
+	message_admins("Roundtype runoff (Hard vs TeamBased) вернул неожиданный результат [runoff_winner]; назначен [ROUNDTYPE_DYNAMIC_MEDIUM].")
+	return ROUNDTYPE_DYNAMIC_MEDIUM
 
 /datum/controller/subsystem/vote/proc/prepare_prime_roundtype_runoff_lobby_time()
 	var/remaining = SSticker.GetTimeLeft() - ROUNDTYPE_VOTE_END_PENALTY
@@ -1332,15 +1341,21 @@ SUBSYSTEM_DEF(vote)
 		if(P)
 			P.player_actions -= src
 
-/proc/pick_dynamic_type_by_chaos(list/players, last_dynamic_type = null, allow_light = TRUE)
+/proc/get_total_preferred_chaos(list/players)
 	var/total_chaos = 0
 
 	for(var/mob/player in players)
 		if(!player?.client?.prefs)
 			continue
+
 		var/chaos = player.client.prefs.preferred_chaos_level
 		if(isnum(chaos))
 			total_chaos += chaos
+
+	return total_chaos
+
+/proc/pick_dynamic_type_by_chaos(list/players, last_dynamic_type = null, allow_light = TRUE)
+	var/total_chaos = get_total_preferred_chaos(players)
 
 	var/list/available_hard = list(ROUNDTYPE_DYNAMIC_TEAMBASED)
 	var/list/available_medium = list(ROUNDTYPE_DYNAMIC_MEDIUM)
