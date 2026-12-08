@@ -1,6 +1,6 @@
 /obj/machinery/nanite_programmer
 	name = "nanite programmer"
-	desc = "A device that can edit nanite program disks to adjust their functionality."
+	desc = "Устройство для редактирования дисков с программами нанитов и настройки их работы."
 	var/obj/item/disk/nanite_program/disk
 	var/datum/nanite_program/program
 	icon = 'icons/obj/machines/research.dmi'
@@ -16,7 +16,7 @@
 	if((machine_stat & (NOPOWER|MAINT|BROKEN)) || panel_open)
 		return
 	. += mutable_appearance(icon, "nanite_programmer_on")
-	. += emissive_appearance(icon, "nanite_programmer_on")
+	. += emissive_appearance(icon, "nanite_programmer_on", offset_spokesman = src)
 
 /obj/machinery/nanite_programmer/attackby(obj/item/I, mob/user)
 	if(istype(I, /obj/item/disk/nanite_program))

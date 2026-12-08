@@ -371,6 +371,15 @@
 /turf/open/get_dumping_location()
 	return src
 
+/turf/open/proc/can_rcd_build_firelock(mob/user)
+	// За пределами пола опорой служит уже установленная преграда.
+	if(!isfloorturf(src) && !(locate(/obj/structure/window) in src) && !(locate(/obj/structure/grille) in src) && !(locate(/obj/machinery/door/airlock) in src) && !(locate(/obj/structure/inflatable/airbag) in src))
+		return FALSE
+	if(locate(/obj/machinery/door/firedoor) in src)
+		to_chat(user, span_warning("Здесь уже установлен фаерлок."))
+		return FALSE
+	return TRUE
+
 /turf/open/proc/ClearWet()//Nuclear option of immediately removing slipperyness from the tile instead of the natural drying over time
 	qdel(GetComponent(/datum/component/wet_floor))
 

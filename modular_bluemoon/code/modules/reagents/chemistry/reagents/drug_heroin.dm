@@ -224,7 +224,7 @@
 	SEND_SOUND(M, sound('modular_bluemoon/sound/hallucinations/heroin/PhotoFlash.ogg', volume = 100))
 	var/sound/sound = sound(pick('modular_bluemoon/sound/hallucinations/heroin/HeroinRing1.ogg','modular_bluemoon/sound/hallucinations/heroin/HeroinRing2.ogg', \
 	'modular_bluemoon/sound/hallucinations/heroin/HeroinRing3.ogg'), TRUE)
-	sound.environment = 35
+	sound.environment = SOUND_ENVIRONMENT_DRUGGED
 	sound.volume = 60
 	SEND_SOUND(M.client, sound)
 	M.sound_environment_override = SOUND_ENVIRONMENT_DRUGGED
@@ -260,7 +260,7 @@
 /atom/movable/screen/fullscreen/heroin
 	icon = 'modular_bluemoon/icons/screen/heroin_fullscreen.dmi'
 	plane = SPLASHSCREEN_PLANE
-	screen_loc = "CENTER-7,SOUTH"
+	screen_loc = "CENTER:-224,SOUTH"
 	icon_state = ""
 
 /datum/client_colour/heroin
@@ -316,7 +316,7 @@
 /obj/item/reagent_containers/pill/powder_heroin
 	name = "Героин"
 	desc = "Горстка порошка грязно-молочного цвета. "
-	icon = 'modular_bluemoon/icons/obj/moredrugs.dmi'
+	icon = 'modular_bluemoon/icons/obj/drugs.dmi'
 	icon_state = "heroinpowder"
 	volume = 10
 	list_reagents = list(/datum/reagent/drug/heroin = 10)

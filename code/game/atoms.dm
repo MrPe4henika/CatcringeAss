@@ -131,6 +131,25 @@
 	///Mobs that are currently do_after'ing this atom, to be cleared from on Destroy()
 	///Остаётся на /atom, а не уезжает к движимому: do_after() принимает и турфы.
 	var/list/targeted_by
+	// Необязательный отдельный спрайт для миникарты.
+	var/minimap_icon
+	var/minimap_icon_state
+
+// Тип источника нужен для статической геометрии DMM, изменённой генерацией мира.
+/atom/proc/get_minimap_icon(atom/source_type)
+	if(source_type)
+		if(initial(source_type.minimap_icon))
+			return icon(initial(source_type.minimap_icon), initial(source_type.minimap_icon_state))
+		return null
+	if(minimap_icon)
+		return icon(minimap_icon, minimap_icon_state)
+	return getFlatIcon(image(src), no_anim = TRUE)
+
+// Совпадает у атомов, для которых get_minimap_icon() без типа рисует одно и то же.
+/atom/proc/get_minimap_icon_key()
+	if(minimap_icon)
+		return "minimap|[minimap_icon]|[minimap_icon_state]"
+	return flat_icon_cache_key(src)
 
 /**
  * Called when an atom is created in byond (built in engine proc)
@@ -267,8 +286,10 @@
 		LAZYREMOVE(M.do_afters, src)
 	targeted_by = null
 
-	if(GLOB.lighting_deferred_atoms.Remove(src)) // кэш отложенных z протухает только если атом реально был запаркован
-		GLOB.lighting_deferred_z_cache = null
+	if(flags_1 & LIGHTING_DEFERRED_PARKED_1)
+		flags_1 &= ~LIGHTING_DEFERRED_PARKED_1
+		if(GLOB.lighting_deferred_atoms.Remove(src))
+			GLOB.lighting_deferred_z_cache = null
 	if(light)
 		QDEL_NULL(light)
 
@@ -934,7 +955,11 @@
 			try
 				var/icon/splatter = icon(initial(icon), initial(icon_state), , 1)		//we only want to apply blood-splatters to the initial icon_state for each object
 				splatter.Blend("#fff", ICON_ADD) 			//fills the icon_state with white (except where it's transparent)
-				splatter.Blend(icon('icons/effects/blood.dmi', "itemblood"), ICON_MULTIPLY) //adds blood and the remaining white areas become transparant
+				// Маска крови теперь накладывается правильно на предметы больше чем 32 на 32
+				var/icon/blood_mask = icon('icons/effects/blood.dmi', "itemblood")
+				for(var/blood_x = 0, blood_x < splatter.Width(), blood_x += blood_mask.Width())
+					for(var/blood_y = 0, blood_y < splatter.Height(), blood_y += blood_mask.Height())
+						splatter.Blend(blood_mask, ICON_MULTIPLY, blood_x, blood_y)
 				splatter.Blend(blood_DNA_to_color(), ICON_MULTIPLY)
 				cached_splatter = fcopy_rsc(splatter)
 			catch(var/exception/icon_error)
@@ -976,30 +1001,32 @@
 	if(wear_suit)
 		wear_suit.add_blood_DNA(blood_dna, diseases)
 		update_inv_wear_suit()
-	else if(w_uniform)
+	// Каждый слой защищён только одеждой, которая реально закрывает его.
+	if(w_uniform && !(wear_suit && (wear_suit.flags_inv & HIDEJUMPSUIT)))
 		w_uniform.add_blood_DNA(blood_dna, diseases)
 		update_inv_w_uniform()
-	//skyrat edit
-	else if(w_underwear)
+	if(w_underwear && !underwear_hidden())
 		w_underwear.add_blood_DNA(blood_dna, diseases)
 		update_inv_w_underwear()
-	else if(w_socks)
+	if(w_socks && !socks_hidden())
 		w_socks.add_blood_DNA(blood_dna, diseases)
 		update_inv_w_socks()
-	else if(w_shirt)
+	if(w_shirt && !undershirt_hidden())
 		w_shirt.add_blood_DNA(blood_dna, diseases)
 		update_inv_w_shirt()
-	else if(wrists)
+	var/wrists_cover_flags = wear_suit?.flags_inv | w_uniform?.flags_inv | gloves?.flags_inv
+	if(wrists && !(wrists_cover_flags & HIDEWRISTS) && !(wear_suit && (wear_suit.flags_inv & HIDEGLOVES)))
 		wrists.add_blood_DNA(blood_dna, diseases)
 		update_inv_wrists()
-	//
-	if(gloves)
-		var/obj/item/clothing/gloves/G = gloves
-		G.add_blood_DNA(blood_dna, diseases)
-	else
-		transfer_blood_dna(blood_dna, diseases)
-		bloody_hands = rand(2, 4)
-	update_inv_gloves()	//handles bloody hands overlays and updating
+	// Space suits include their own hand covering over gloves or bare hands.
+	if(!(wear_suit && (wear_suit.body_parts_covered & HANDS)))
+		if(gloves)
+			var/obj/item/clothing/gloves/G = gloves
+			G.add_blood_DNA(blood_dna, diseases)
+		else
+			transfer_blood_dna(blood_dna, diseases)
+			bloody_hands = rand(2, 4)
+		update_inv_gloves()	//handles bloody hands overlays and updating
 	return TRUE
 
 /atom/proc/blood_DNA_to_color()
@@ -1092,11 +1119,9 @@
 /atom/proc/handle_atom_del(atom/A)
 	SEND_SIGNAL(src, COMSIG_ATOM_CONTENTS_DEL, A)
 
-//called when the turf the atom resides on is ChangeTurfed
+// Вызывается после замены турфа, чтобы его содержимое могло отреагировать на замену.
 /atom/proc/HandleTurfChange(turf/T)
-	for(var/a in src)
-		var/atom/A = a
-		A.HandleTurfChange(T)
+	return
 
 //the vision impairment to give to the mob whose perspective is set to that atom (e.g. an unfocused camera giving you an impaired vision when looking through it)
 /atom/proc/get_remote_view_fullscreens(mob/user)
@@ -1160,20 +1185,26 @@
 	Resets the atom's color to null, and then sets it to the highest priority
 	colour available
 */
+/// Матрица в color хранит прозрачность в себе и при смене сбрасывает её, поэтому alpha возвращается вручную.
 /atom/proc/update_atom_colour()
 	if(!atom_colours)
 		atom_colours = list()
 		atom_colours.len = COLOUR_PRIORITY_AMOUNT //four priority levels currently.
+	var/kept_alpha = alpha
+	var/matrix_applied = FALSE
 	color = null
 	for(var/C in atom_colours)
 		if(islist(C))
 			var/list/L = C
 			if(L.len)
 				color = L
-				return
+				matrix_applied = TRUE
+				break
 		else if(C)
 			color = C
-			return
+			break
+	if(matrix_applied || alpha != kept_alpha)
+		alpha = kept_alpha
 
 /atom/vv_edit_var(var_name, var_value)
 	if(!GLOB.Debug2)
@@ -1459,10 +1490,11 @@
 /atom/proc/update_filters()
 	filters = null
 	filter_data = sortTim(filter_data, GLOBAL_PROC_REF(cmp_filter_data_priority), TRUE)
-	for(var/f in filter_data)
-		var/list/data = filter_data[f]
+	for(var/filter_name in filter_data)
+		var/list/data = filter_data[filter_name]
 		var/list/arguments = data.Copy()
 		arguments -= "priority"
+		arguments["name"] = filter_name
 		filters += filter(arglist(arguments))
 	UNSETEMPTY(filter_data)
 
@@ -1495,10 +1527,11 @@
 /atom/proc/get_filter(name)
 	if(!length(filter_data) || !filter_data[name])
 		return
-	var/filter_index = filter_data.Find(name)
-	if(!filter_index || filter_index > length(filters))
-		return
-	return filters[filter_index]
+	// Движок не принимает пустую строку как имя фильтра.
+	if(name == "")
+		var/filter_index = filter_data.Find(name)
+		return filter_index && filter_index <= length(filters) ? filters[filter_index] : null
+	return filters[name]
 
 /// Returns the indice in filters of the given filter name.
 /// If it is not found, returns null.
@@ -1525,8 +1558,10 @@
 	filter_data = null
 	filters = null
 
-/atom/proc/intercept_zImpact(atom/movable/AM, levels = 1)
-	. |= SEND_SIGNAL(src, COMSIG_ATOM_INTERCEPT_Z_FALL, AM, levels)
+/// Шанс перехватить падение. falling_movables — вся группа, что летит вместе.
+/atom/proc/intercept_zImpact(list/falling_movables, levels = 1)
+	SHOULD_CALL_PARENT(TRUE)
+	. |= SEND_SIGNAL(src, COMSIG_ATOM_INTERCEPT_Z_FALL, falling_movables, levels)
 
 ///Sets the custom materials for an item.
 /atom/proc/set_custom_materials(list/materials, multiplier = 1)
@@ -1605,7 +1640,7 @@
 		if(!forced_gravity.len)
 			SEND_SIGNAL(T, COMSIG_TURF_HAS_GRAVITY, src, forced_gravity)
 		if(forced_gravity.len)
-			var/max_grav
+			var/max_grav = forced_gravity[1]
 			for(var/i in forced_gravity)
 				max_grav = max(max_grav, i)
 			return max_grav
@@ -1657,25 +1692,9 @@
 	. = ..()
 	if(isnull(usr))
 		return
-	var/client/user_client = usr.client
-	if(!user_client)
+	if(!usr.client)
 		return
 	SSmouse_entered.hovers[usr.client] = src
-	if(CHECK_BITFIELD(flags_1, PREVENT_RIGHT_CLICK_CONTEXT_MENU_1))
-		if(isnull(user_client.show_popup_menus_before_disable))
-			user_client.show_popup_menus_before_disable = user_client.show_popup_menus
-			user_client.show_popup_menus = FALSE
-
-/atom/MouseExited(location, control, params)
-	. = ..()
-	if(isnull(usr))
-		return
-	var/client/user_client = usr.client
-	if(!user_client)
-		return
-	if(!isnull(user_client.show_popup_menus_before_disable))
-		user_client.show_popup_menus = user_client.show_popup_menus_before_disable
-		user_client.show_popup_menus_before_disable = null
 
 ///Deferred hover handler: called by SSmouse_entered at most once per tick per
 ///client, with the most recently hovered atom. Updates the screentip.
@@ -1713,8 +1732,11 @@
 	var/extra_lines = 0
 	var/extra_context = ""
 	var/auxiliary_name = ""
-
-	if(ishuman(src))
+	var/display_name = name
+	if(isliving(user) && user.stat == UNCONSCIOUS && src != user && (ishuman(src) || iscyborg(src)))
+		display_name = "Неизвестный"
+		auxiliary_name = ""
+	else if(ishuman(src))
 		var/mob/living/carbon/human/H = src
 		if(istype(H.wear_neck, /obj/item/clothing/neck/petcollar))
 			var/obj/item/clothing/neck/petcollar/collar = H.wear_neck
@@ -1722,71 +1744,65 @@
 				auxiliary_name = "\[[collar.tagname]\]"
 
 	if ((isliving(user) || isovermind(user) || isaicamera(user)) && (user.client.prefs.screentip_pref != SCREENTIP_PREFERENCE_NO_CONTEXT))
-		if (flags_1 & HAS_CONTEXTUAL_SCREENTIPS_1 || held_item?.item_flags & ITEM_HAS_CONTEXTUAL_SCREENTIPS)
-			var/list/context = list()
+		var/list/context = list()
+		if (collect_screentip_context(user, held_item, context) & CONTEXTUAL_SCREENTIP_SET)
+			var/screentip_images = user.client.prefs.screentip_images
+			// LMB and RMB on one line...
+			var/lmb_text = build_context(context, SCREENTIP_CONTEXT_LMB, screentip_images)
+			var/rmb_text = build_context(context, SCREENTIP_CONTEXT_RMB, screentip_images, user.right_click_screentip_prefix(FALSE, src))
 
-			var/contextual_screentip_returns = \
-				SEND_SIGNAL(src, COMSIG_ATOM_REQUESTING_CONTEXT_FROM_ITEM, context, held_item, user) \
-				| (held_item && SEND_SIGNAL(held_item, COMSIG_ITEM_REQUESTING_CONTEXT_FOR_TARGET, context, src, user))
+			if (lmb_text != "")
+				lmb_rmb_line = lmb_text
+				if (rmb_text != "")
+					lmb_rmb_line += " | [rmb_text]"
+			else if (rmb_text != "")
+				lmb_rmb_line = rmb_text
 
-			if (contextual_screentip_returns & CONTEXTUAL_SCREENTIP_SET)
-				var/screentip_images = user.client.prefs.screentip_images
-				// LMB and RMB on one line...
-				var/lmb_text = build_context(context, SCREENTIP_CONTEXT_LMB, screentip_images)
-				var/rmb_text = build_context(context, SCREENTIP_CONTEXT_RMB, screentip_images)
+			// Ctrl-LMB, Ctrl-RMB on one line...
+			if (lmb_rmb_line != "")
+				lmb_rmb_line += "<br>"
+				extra_lines++
+			if (SCREENTIP_CONTEXT_CTRL_LMB in context)
+				ctrl_lmb_ctrl_rmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_LMB, screentip_images)
 
-				if (lmb_text != "")
-					lmb_rmb_line = lmb_text
-					if (rmb_text != "")
-						lmb_rmb_line += " | [rmb_text]"
-				else if (rmb_text != "")
-					lmb_rmb_line = rmb_text
-
-				// Ctrl-LMB, Ctrl-RMB on one line...
-				if (lmb_rmb_line != "")
-					lmb_rmb_line += "<br>"
-					extra_lines++
-				if (SCREENTIP_CONTEXT_CTRL_LMB in context)
-					ctrl_lmb_ctrl_rmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_LMB, screentip_images)
-
-				if (SCREENTIP_CONTEXT_CTRL_RMB in context)
-					if (ctrl_lmb_ctrl_rmb_line != "")
-						ctrl_lmb_ctrl_rmb_line += " | "
-					ctrl_lmb_ctrl_rmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_RMB, screentip_images)
-
-				// Alt-LMB, Alt-RMB on one line...
+			if (SCREENTIP_CONTEXT_CTRL_RMB in context)
 				if (ctrl_lmb_ctrl_rmb_line != "")
-					ctrl_lmb_ctrl_rmb_line += "<br>"
-					extra_lines++
-				if (SCREENTIP_CONTEXT_ALT_LMB in context)
-					alt_lmb_alt_rmb_line += build_context(context, SCREENTIP_CONTEXT_ALT_LMB, screentip_images)
-				if (SCREENTIP_CONTEXT_ALT_RMB in context)
-					if (alt_lmb_alt_rmb_line != "")
-						alt_lmb_alt_rmb_line += " | "
-					alt_lmb_alt_rmb_line += build_context(context, SCREENTIP_CONTEXT_ALT_RMB, screentip_images)
+					ctrl_lmb_ctrl_rmb_line += " | "
+				ctrl_lmb_ctrl_rmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_RMB, screentip_images, user.right_click_screentip_prefix(TRUE))
 
-				// Shift-LMB, Ctrl-Shift-LMB on one line...
+			// Alt-LMB, Alt-RMB on one line...
+			if (ctrl_lmb_ctrl_rmb_line != "")
+				ctrl_lmb_ctrl_rmb_line += "<br>"
+				extra_lines++
+			if (SCREENTIP_CONTEXT_ALT_LMB in context)
+				alt_lmb_alt_rmb_line += build_context(context, SCREENTIP_CONTEXT_ALT_LMB, screentip_images)
+			if (SCREENTIP_CONTEXT_ALT_RMB in context)
 				if (alt_lmb_alt_rmb_line != "")
-					alt_lmb_alt_rmb_line += "<br>"
-					extra_lines++
-				if (SCREENTIP_CONTEXT_SHIFT_LMB in context)
-					shift_lmb_ctrl_shift_lmb_line += build_context(context, SCREENTIP_CONTEXT_SHIFT_LMB, screentip_images)
-				if (SCREENTIP_CONTEXT_CTRL_SHIFT_LMB in context)
-					if (shift_lmb_ctrl_shift_lmb_line != "")
-						shift_lmb_ctrl_shift_lmb_line += " | "
-					shift_lmb_ctrl_shift_lmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_SHIFT_LMB, screentip_images)
+					alt_lmb_alt_rmb_line += " | "
+				alt_lmb_alt_rmb_line += build_context(context, SCREENTIP_CONTEXT_ALT_RMB, screentip_images, user.right_click_screentip_prefix(TRUE))
 
+			// Shift-LMB, Ctrl-Shift-LMB on one line...
+			if (alt_lmb_alt_rmb_line != "")
+				alt_lmb_alt_rmb_line += "<br>"
+				extra_lines++
+			if (SCREENTIP_CONTEXT_SHIFT_LMB in context)
+				shift_lmb_ctrl_shift_lmb_line += build_context(context, SCREENTIP_CONTEXT_SHIFT_LMB, screentip_images)
+			if (SCREENTIP_CONTEXT_CTRL_SHIFT_LMB in context)
 				if (shift_lmb_ctrl_shift_lmb_line != "")
-					extra_lines++
+					shift_lmb_ctrl_shift_lmb_line += " | "
+				shift_lmb_ctrl_shift_lmb_line += build_context(context, SCREENTIP_CONTEXT_CTRL_SHIFT_LMB, screentip_images)
 
-				if(extra_lines)
-					extra_context = "<br><span class='subcontext'>[lmb_rmb_line][ctrl_lmb_ctrl_rmb_line][alt_lmb_alt_rmb_line][shift_lmb_ctrl_shift_lmb_line]</span>"
-					if(screentip_images)
-						//first extra line pushes atom name line up 16px, subsequent lines push it up 12px, this offsets that and keeps the first line in the same place
-						active_hud.screentip_text.maptext_y = -6 + (extra_lines - 1) * -12
-					else
-						//first extra line pushes atom name line up 11px, subsequent lines push it up 8px, this offsets that and keeps the first line in the same place
-						active_hud.screentip_text.maptext_y = -1 + (extra_lines - 1) * -8
+			if (shift_lmb_ctrl_shift_lmb_line != "")
+				extra_lines++
+
+			if(extra_lines)
+				extra_context = "<br><span class='subcontext'>[lmb_rmb_line][ctrl_lmb_ctrl_rmb_line][alt_lmb_alt_rmb_line][shift_lmb_ctrl_shift_lmb_line]</span>"
+				if(screentip_images)
+					//first extra line pushes atom name line up 16px, subsequent lines push it up 12px, this offsets that and keeps the first line in the same place
+					active_hud.screentip_text.maptext_y = -6 + (extra_lines - 1) * -12
+				else
+					//first extra line pushes atom name line up 11px, subsequent lines push it up 8px, this offsets that and keeps the first line in the same place
+					active_hud.screentip_text.maptext_y = -1 + (extra_lines - 1) * -8
 
 	// Коробка по числу строк, а не по худшему случаю. Платится ОБЪЯВЛЕННЫЙ размер коробки на
 	// КАЖДУЮ уникальную строку maptext, а меняется она по 2-4 раза в секунду, пока игрок водит
@@ -1800,8 +1816,7 @@
 	if (screentips_enabled == SCREENTIP_PREFERENCE_CONTEXT_ONLY && extra_context == "")
 		active_hud.screentip_text.maptext = ""
 	else
-		//We inline a MAPTEXT() here, because there's no good way to statically add to a string like this
-		active_hud.screentip_text.maptext = "<span class='context' style='text-align: center; color: [user.client.prefs.screentip_color]'>[name] [auxiliary_name][extra_context]</span>"
+		active_hud.screentip_text.maptext = "<span class='context' style='text-align: center; color: [user.client.prefs.screentip_color]'>[display_name] [auxiliary_name][extra_context]</span>"
 
 /**
  * Recursive getter method to return a list of all ghosts orbitting this atom

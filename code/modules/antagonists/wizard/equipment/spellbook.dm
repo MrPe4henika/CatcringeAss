@@ -71,10 +71,12 @@
 						aspell.name = "Instant [aspell.name]"
 				if(aspell.spell_level >= aspell.level_max)
 					to_chat(user, "<span class='notice'>This spell cannot be strengthened any further.</span>")
-				SSblackbox.record_feedback("nested tally", "wizard_spell_improved", 1, list("[name]", "[aspell.spell_level]"))
+				if(!is_antag_training_atom(book))
+					SSblackbox.record_feedback("nested tally", "wizard_spell_improved", 1, list("[name]", "[aspell.spell_level]"))
 				return TRUE
 	//No same spell found - just learn it
-	SSblackbox.record_feedback("tally", "wizard_spell_learned", 1, name)
+	if(!is_antag_training_atom(book))
+		SSblackbox.record_feedback("tally", "wizard_spell_learned", 1, name)
 	user.mind.AddSpell(S)
 	to_chat(user, "<span class='notice'>You have learned [S.name].</span>")
 	return TRUE
@@ -91,7 +93,7 @@
 
 /datum/spellbook_entry/proc/Refund(mob/living/carbon/human/user,obj/item/spellbook/book) //return point value or -1 for failure
 	var/area/wizard_station/A = GLOB.areas_by_type[/area/wizard_station]
-	if(!(user in A.contents))
+	if(!is_antag_training_atom(book) && !(user in A.contents))
 		to_chat(user, "<span class='warning'>You can only refund spells at the wizard lair</span>")
 		return -1
 	if(!S)
@@ -308,7 +310,8 @@
 
 /datum/spellbook_entry/item/Buy(mob/living/carbon/human/user,obj/item/spellbook/book)
 	new item_path(get_turf(user))
-	SSblackbox.record_feedback("tally", "wizard_spell_learned", 1, name)
+	if(!is_antag_training_atom(book))
+		SSblackbox.record_feedback("tally", "wizard_spell_learned", 1, name)
 	return TRUE
 
 /datum/spellbook_entry/item/GetInfo()
@@ -416,6 +419,13 @@
 	desc = "An artefact suit of armor that allows you to cast spells while providing more protection against attacks and the void of space."
 	item_path = /obj/item/clothing/suit/space/hardsuit/wizard
 	category = SPELL_CATEGORY_DEFEND
+
+/datum/spellbook_entry/item/mod
+	name = "Magic MODsuit"
+	desc = "Зачарованный MOD с щитом и возможностью колдовать. Привязывается к владельцу при призыве; чужой носитель будет стёрт из временной линии."
+	item_path = /obj/item/mod/control/pre_equipped/mage
+	category = SPELL_CATEGORY_DEFEND
+	cost = 3
 
 /datum/spellbook_entry/item/armor/Buy(mob/living/carbon/human/user,obj/item/spellbook/book)
 	. = ..()
@@ -816,6 +826,33 @@
 			tab = sanitize(href_list["page"])
 	attack_self(H)
 	return
+
+// Особый гримуар для магов ковена (командный динамик): шесть очков, без маг-ивентов,
+// призыва демона/клоун-демона, посоха превращения и ядерного посоха.
+/obj/item/spellbook/wizard_team_based
+	name = "Гримуар ковена"
+	desc = "Сжатая магическая книга магов ковена: шесть очков на заклинания. Маг-ивенты, призыв демона и клоун-демона, посох превращения и ядерный посох недоступны."
+	uses = 6
+	var/list/team_closed_entries = list(
+		/datum/spellbook_entry/summon/events,
+		/datum/spellbook_entry/item/bloodbottle,
+		/datum/spellbook_entry/item/hugbottle,
+		/datum/spellbook_entry/item/staffchange,
+		/datum/spellbook_entry/item/staffnuclear,
+	)
+
+/obj/item/spellbook/wizard_team_based/prepare_spells()
+	var/entry_types = subtypesof(/datum/spellbook_entry) - /datum/spellbook_entry/item - /datum/spellbook_entry/summon
+	for(var/T in entry_types)
+		if(T in team_closed_entries)
+			continue
+		var/datum/spellbook_entry/E = new T
+		if(E.IsAvailible())
+			entries |= E
+			categories |= E.category
+		else
+			qdel(E)
+	tab = categories[1]
 
 #undef SPELL_CATEGORY_OFFENSIVE
 #undef SPELL_CATEGORY_DEFEND

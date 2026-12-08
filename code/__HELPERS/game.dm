@@ -290,22 +290,34 @@
  * мобов-ушей вместо перебора всего содержимого view(): см. комментарий
  * в oranges_ear.dm.
  */
-/proc/get_hearers_in_view(R, atom/source, contents_type = SPATIAL_GRID_CONTENTS_TYPE_HEARING)
+/proc/get_hearers_in_view(R, atom/source, contents_type = SPATIAL_GRID_CONTENTS_TYPE_HEARING, include_relays = TRUE)
 	var/turf/T = get_turf(source)
 	. = list()
 	if(!T)
 		return
 
-	if(!SSspatial_grid.initialized) //речь до инита грида (лобби и т.п.)
-		return legacy_get_hearers_in_view(R, T)
+	var/list/protean_hearers
+	if(contents_type == SPATIAL_GRID_CONTENTS_TYPE_HEARING)
+		for(var/mob/living/listener in GLOB.protean_listeners)
+			if(QDELETED(listener))
+				continue
+			var/turf/listener_turf = get_turf(listener)
+			if(listener_turf?.z == T.z && get_dist(listener_turf, T) <= R)
+				LAZYADD(protean_hearers, listener)
+	if(!SSspatial_grid.initialized)
+		return legacy_get_hearers_in_view(R, T, protean_hearers, include_relays)
 
 	if(R <= 0) //только турф источника
+		if(length(protean_hearers))
+			. |= protean_hearers
 		for(var/atom/movable/target as anything in T)
 			var/list/hearables_from_this_atom = target.important_recursive_contents?[contents_type]
 			if(hearables_from_this_atom)
 				. += hearables_from_this_atom
 	else
 		var/list/hearables_from_grid = SSspatial_grid.orthogonal_range_search(T, contents_type, R)
+		if(length(protean_hearers))
+			hearables_from_grid |= protean_hearers
 		if(!length(hearables_from_grid))
 			return
 
@@ -323,7 +335,7 @@
 		for(var/mob/oranges_ear/remaining_ear as anything in assigned_oranges_ears)
 			remaining_ear.unassign()
 
-	if(contents_type != SPATIAL_GRID_CONTENTS_TYPE_HEARING)
+	if(contents_type != SPATIAL_GRID_CONTENTS_TYPE_HEARING || !include_relays)
 		return
 
 	//сигнал сохраняем: дуллахан слышит телом через голову и т.п.
@@ -338,15 +350,18 @@
 		SEND_SIGNAL(hearer, COMSIG_ATOM_HEARER_IN_VIEW, null, found_hearers)
 
 ///старый BFS-обход view(); нужен только до инициализации спатиал-грида
-/proc/legacy_get_hearers_in_view(R, turf/T)
+/proc/legacy_get_hearers_in_view(R, turf/T, list/extra_hearers, include_relays = TRUE)
 	. = list()
 	var/list/processing = list()
+	var/list/visible_atoms
 	if(R == 0)
+		visible_atoms = list(T)
 		processing += T.contents
 	else
 		var/lum = T.luminosity
 		T.luminosity = 6
-		for(var/atom/movable/AM in view(R, T))
+		visible_atoms = view(R, T)
+		for(var/atom/movable/AM in visible_atoms)
 			processing.Add(AM)
 		T.luminosity = lum
 	var/i = 0
@@ -355,10 +370,17 @@
 		var/atom/A = processing[++i]
 		if(A.flags_1 & HEAR_1)
 			. += A
-			SEND_SIGNAL(A, COMSIG_ATOM_HEARER_IN_VIEW, processing, .)
+			if(include_relays)
+				SEND_SIGNAL(A, COMSIG_ATOM_HEARER_IN_VIEW, processing, .)
 		if(length(A.contents))
 			processing += A.contents
 			lim = length(processing)
+	for(var/atom/movable/listener as anything in extra_hearers)
+		if(QDELETED(listener) || !(get_turf(listener) in visible_atoms) || (listener in .))
+			continue
+		. |= listener
+		if(include_relays)
+			SEND_SIGNAL(listener, COMSIG_ATOM_HEARER_IN_VIEW, processing, .)
 
 /**
  * То же, что get_hearers_in_view, но без учёта видимости: чистый радиус.
@@ -404,14 +426,6 @@
 	for(var/k in .)
 		var/mob/M = k
 		SEND_SIGNAL(M, COMSIG_MOB_FOV_VIEWER, center, depth, .)
-
-/proc/get_mobs_in_radio_ranges(list/obj/item/radio/radios)
-	. = list()
-	// Returns a list of mobs who can hear any of the radios given in @radios
-	for(var/obj/item/radio/R in radios)
-		if(R)
-			. |= get_hearers_in_view(R.canhear_range, R)
-
 
 #define SIGNV(X) ((X<0)?-1:1)
 
@@ -505,7 +519,7 @@
 /proc/considered_afk(datum/mind/M)
 	return !M || !M.current || !M.current.client || M.current.client.is_afk()
 
-/proc/ScreenText(obj/O, maptext="", screen_loc="CENTER-7,CENTER-7", maptext_height=480, maptext_width=480)
+/proc/ScreenText(obj/O, maptext="", screen_loc=ui_fullscreen, maptext_height=480, maptext_width=480)
 	if(!isobj(O))
 		O = new /atom/movable/screen/text()
 	O.maptext = MAPTEXT(maptext)
@@ -514,26 +528,61 @@
 	O.screen_loc = screen_loc
 	return O
 
-/// Removes an image from a client's `.images`. Useful as a callback.
-/proc/remove_image_from_client(image/image, client/remove_from)
+/// Removes an image from a client's `.images`. Useful as a callback: pass WEAKREF(client), a client in timer arguments outlives its logout.
+/proc/remove_image_from_client(image/image, datum/weakref/client_ref)
+	var/client/remove_from = isweakref(client_ref) ? client_ref.resolve() : client_ref
 	remove_from?.images -= image
 
-/proc/remove_images_from_clients(image/I, list/show_to)
-	for(var/client/C in show_to)
-		C.images -= I
+/proc/remove_images_from_clients(image/I, list/client_refs)
+	for(var/datum/weakref/client_ref as anything in client_refs)
+		var/client/C = client_ref.resolve()
+		C?.images -= I
 
 /proc/flick_overlay(image/I, list/show_to, duration)
-	for(var/client/C in show_to)
+	// Таймер держит только weakref: пузырь речи висит 3 с у всех слышавших, и клиента, ушедшего в это окно, BYOND искал бы обходом мира.
+	var/list/client_refs = list()
+	// Мобы в списке - ошибка вызывателя (мех раньше слал слышащих вперемешку с клиентами): пропускаем, а не рантайм на каждую реплику.
+	for(var/viewer in show_to)
+		if(!istype(viewer, /client) && !istype(viewer, /datum/client_interface))
+			continue
+		var/client/C = viewer
 		C.images += I
-	addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(remove_images_from_clients), I, show_to), duration, TIMER_CLIENT_TIME)
+		client_refs += WEAKREF(C)
+	addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(remove_images_from_clients), I, client_refs), duration, TIMER_CLIENT_TIME)
 
-/proc/flick_overlay_view(image/I, atom/target, duration) //wrapper for the above, flicks to everyone who can see the target atom
+/proc/flick_overlay_view_global(image/I, atom/target, duration) //wrapper for the above, flicks to everyone who can see the target atom
 	var/list/viewing = list()
 	for(var/m in viewers(target))
 		var/mob/M = m
 		if(M.client)
 			viewing += M.client
 	flick_overlay(I, viewing, duration)
+
+/atom/movable/flick_visual
+
+/// Показывает переданный образ поверх атома на время duration.
+/// Возвращает созданный объект, его можно анимировать, удалится сам по таймеру.
+/atom/proc/flick_overlay_view(mutable_appearance/display, duration)
+	if(!display)
+		return null
+
+	var/mutable_appearance/passed_appearance = \
+		istext(display) \
+			? mutable_appearance(icon, display, layer) \
+			: display
+
+	if(passed_appearance.layer == FLOAT_LAYER)
+		passed_appearance.layer = layer + 0.1
+	var/atom/movable/flick_visual/visual = new()
+	visual.appearance = passed_appearance
+	visual.mouse_opacity = MOUSE_OPACITY_TRANSPARENT
+	var/atom/movable/lies_to_children = src
+	lies_to_children.vis_contents += visual
+	QDEL_IN_CLIENT_TIME(visual, duration)
+	return visual
+
+/area/flick_overlay_view(mutable_appearance/display, duration)
+	return
 
 /proc/get_active_player_count(var/alive_check = 0, var/afk_check = 0, var/human_check = 0)
 	// Get active players who are playing in the round
@@ -591,7 +640,7 @@
 		else
 			candidates -= M
 
-/proc/pollGhostCandidates(Question, jobbanType, datum/game_mode/gametypeCheck, be_special_flag = 0, poll_time = 30 SECONDS, ignore_category = null, flashwindow = TRUE, minimum_required = 1, priority_check, poll_header = null, poll_alert_pic = null)
+/proc/pollGhostCandidates(Question, jobbanType, datum/game_mode/gametypeCheck, be_special_flag = 0, poll_time = 30 SECONDS, ignore_category = null, flashwindow = TRUE, minimum_required = 1, priority_check, poll_header = null, poll_alert_pic = null, additional_jobban = null)
 	if(!isnum(poll_time) || poll_time <= 0)
 		stack_trace("pollGhostCandidates: invalid poll_time ([poll_time]) — check call site argument order; using 30 SECONDS.")
 		poll_time = 30 SECONDS
@@ -600,7 +649,7 @@
 		priority_check = GLOB.master_mode != ROUNDTYPE_EXTENDED
 	if(priority_check)
 		var/list/priority_candidates = get_all_ghost_role_eligible(priority_only = TRUE)
-		. = pollCandidates(Question, jobbanType, gametypeCheck, be_special_flag, poll_time, ignore_category, flashwindow, priority_candidates, poll_header, poll_alert_pic)
+		. = pollCandidates(Question, jobbanType, gametypeCheck, be_special_flag, poll_time, ignore_category, flashwindow, priority_candidates, poll_header, poll_alert_pic, additional_jobban)
 		var/result_len = LAZYLEN(.)
 		if(result_len >= minimum_required)
 			return .
@@ -609,7 +658,7 @@
 
 		var/const/min_low_pool_time = 6 SECONDS
 		var/low_pool_time = poll_time <= min_low_pool_time ? poll_time : max(min_low_pool_time, round(poll_time/2))
-		var/list/low_priority_candidates = pollCandidates(Question, jobbanType, gametypeCheck, be_special_flag, low_pool_time, ignore_category, flashwindow, candidates, poll_header, poll_alert_pic)
+		var/list/low_priority_candidates = pollCandidates(Question, jobbanType, gametypeCheck, be_special_flag, low_pool_time, ignore_category, flashwindow, candidates, poll_header, poll_alert_pic, additional_jobban)
 		if(!result_len)
 			return low_priority_candidates
 
@@ -620,9 +669,9 @@
 
 	else
 		candidates = get_all_ghost_role_eligible(priority_only = FALSE)
-		return pollCandidates(Question, jobbanType, gametypeCheck, be_special_flag, poll_time, ignore_category, flashwindow, candidates, poll_header, poll_alert_pic)
+		return pollCandidates(Question, jobbanType, gametypeCheck, be_special_flag, poll_time, ignore_category, flashwindow, candidates, poll_header, poll_alert_pic, additional_jobban)
 
-/proc/pollCandidates(Question, jobbanType, datum/game_mode/gametypeCheck, be_special_flag = 0, poll_time = 300, ignore_category = null, flashwindow = TRUE, list/group = null, poll_header = null, poll_alert_pic = null)
+/proc/pollCandidates(Question, jobbanType, datum/game_mode/gametypeCheck, be_special_flag = 0, poll_time = 300, ignore_category = null, flashwindow = TRUE, list/group = null, poll_header = null, poll_alert_pic = null, additional_jobban = null)
 	var/list/result = list()
 	if(!LAZYLEN(group))
 		return result
@@ -642,6 +691,8 @@
 		if(jobbanType)
 			if(jobban_isbanned(M, jobbanType) || QDELETED(M) || jobban_isbanned(M, ROLE_INTEQ) || QDELETED(M))
 				continue
+		if(additional_jobban && (jobban_isbanned(M, additional_jobban) || QDELETED(M)))
+			continue
 
 		candidates += M
 	if(!LAZYLEN(candidates))
@@ -659,6 +710,11 @@
 		null,
 	)
 	listclearnulls(result)
+	if(additional_jobban && length(result))
+		// A ban may have been applied while the poll was open.
+		for(var/mob/candidate as anything in result.Copy())
+			if(jobban_isbanned(candidate, additional_jobban) || QDELETED(candidate))
+				result -= candidate
 	return result
 
 /proc/pollCandidatesForMob(Question, jobbanType, datum/game_mode/gametypeCheck, be_special_flag = 0, poll_time = 300, mob/M, ignore_category = null, flashwindow = TRUE, minimum_required = 1, priority_check)
@@ -782,11 +838,12 @@
 /proc/power_fail(duration_min, duration_max)
 	for(var/P in GLOB.apcs_list)
 		var/obj/machinery/power/apc/C = P
-		if(C.cell && SSmapping.level_trait(C.z, ZTRAIT_STATION))
+		if(!QDELETED(C) && C.cell && SSmapping.level_trait(C.z, ZTRAIT_STATION))
 			var/area/A = C.area
 			if(GLOB.typecache_powerfailure_safe_areas[A.type])
 				continue
 			C.energy_fail(rand(duration_min,duration_max))
+			CHECK_TICK
 
 /// Finds vent pumps on large atmos networks suitable for vent-spawn antagonists.
 /proc/find_vent_spawns()

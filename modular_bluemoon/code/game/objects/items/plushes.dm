@@ -15,6 +15,25 @@
 	icon_state = "blahaj"
 	attack_verb = list("gnawed", "gnashed", "chewed")
 	squeak_override = list('modular_bluemoon/sound/voice/rawr.ogg' = 1)
+	can_random_spawn = FALSE
+
+/obj/item/toy/plush/bm/shark/box_reskinnable
+	name = "Reskinnable Shark Plushie"
+	icon_state = "blahaj-uni"
+	can_random_spawn = TRUE
+	unique_reskin = list(
+		RESKIN_EMPTY
+	)
+
+/obj/item/toy/plush/bm/shark/box_reskinnable/Initialize(mapload, set_snowflake_id)
+	// Возвращаем вид изначальной игрушки
+	name = /obj/item/toy/plush/bm/shark::name
+	icon_state = /obj/item/toy/plush/bm/shark::icon_state
+	// Записываем все подтипы в рескины
+	for(var/sub_type in subtypesof(/obj/item/toy/plush/bm/shark) - type)
+		unique_reskin[sub_type:name] = list("name" = sub_type:name, RESKIN_ICON_STATE = sub_type:icon_state)
+
+	return ..()
 
 /obj/item/toy/plush/bm/shark/grey
 	name = "Shark Grey Plushie"
@@ -120,7 +139,7 @@
 	squeak_override = list(
 		'modular_splurt/sound/voice/mrowl.ogg' = 1,
 		'modular_splurt/sound/voice/meow_meme.ogg' = 1,
-		'modular_bluemoon/sound/plush/tiamat_mrrp1.ogg' = 1,
+		'modular_splurt/sound/voice/catpeople/cat_mrrp1.ogg' = 1,
 		'modular_bluemoon/sound/plush/tiamat_mrrp2.ogg' = 1,
 		'modular_bluemoon/sound/plush/tiamat_meow1.ogg' = 1,
 		'modular_bluemoon/sound/plush/tiamat_meow2.ogg' = 1,
@@ -165,7 +184,7 @@
 	desc = " Мягкая игрушка в форме кошки легко утолит вашу жажду объятий и ласки, от неё вы можете почувствовать легкий аромат пепла и сладковато ягодного вкуса."
 	icon_state = "laska"
 	squeak_override = list(
-		'modular_bluemoon/sound/plush/tiamat_mrrp1.ogg' = 1,
+		'modular_splurt/sound/voice/catpeople/cat_mrrp1.ogg' = 1,
 		'modular_bluemoon/sound/plush/tiamat_mrrp2.ogg' = 1,
 		'modular_bluemoon/sound/plush/tiamat_meow1.ogg' = 1
 	)
@@ -752,7 +771,7 @@
 	name = "Vox plushie"
 	desc = "Тот самый пернатый ублюдок, которого все ненавидят, но только не вы."
 	icon_state = "vox"
-	squeak_override = list('modular_splurt/sound/voice/shriek1.ogg' = 1)
+	squeak_override = list('sound/voice/shriek1.ogg' = 1)
 
 /obj/item/toy/plush/bm/expie
 	name = "Expie plushie"
@@ -811,16 +830,16 @@ GLOBAL_VAR_INIT(plush_reijo_mickie_active, 0)
 	partner.love_target = src
 
 	var/list/hug_emotes_src = list(
-		"[src] тихонько урчит, прижавшись к [partner]~",
-		"[src] прячет нос в меху [partner]~",
-		"[src] крепче обхватывает [partner] лапками~",
-		"[src] тихо вздыхает рядом с [partner]~"
+		"[src] тихонько урчит, прижавшись к [partner]",
+		"[src] прячет нос в меху [partner]",
+		"[src] крепче обхватывает [partner] лапками",
+		"[src] тихо вздыхает рядом с [partner]"
 	)
 	var/list/hug_emotes_partner = list(
-		"[partner] щекочет ухо [src] носиком~",
-		"[partner] прижимается к [src] поплотнее~",
-		"[partner] довольно тяфкает, уткнувшись в [src]~",
-		"[partner] обнимает [src] хвостом~"
+		"[partner] щекочет ухо [src] носиком",
+		"[partner] прижимается к [src] поплотнее",
+		"[partner] довольно тяфкает, уткнувшись в [src]",
+		"[partner] обнимает [src] хвостом"
 	)
 	last_love_interaction = world.time
 	partner.last_love_interaction = world.time
@@ -836,7 +855,7 @@ GLOBAL_VAR_INIT(plush_reijo_mickie_active, 0)
 		qdel(plushe.throwing)
 	if(!same_tile)
 		src.say(pick(
-			"Я останусь с тобой~",
+			"Я останусь с тобой",
 			"Никуда от меня не денешься~",
 			"Я найду тебя везде!",
 			"Иду к тебе~",
@@ -858,7 +877,7 @@ GLOBAL_VAR_INIT(plush_reijo_mickie_active, 0)
 		sleep(6)
 		src.say(pick(
 			"Наконец-то рядом~",
-			"Я же говорил, что найду тебя~",
+			"Я же говорил, что найду тебя",
 			"Больше не потеряемся~",
 			"Мик~ Наконец-то~"))
 		partner.say(pick(
@@ -895,8 +914,11 @@ GLOBAL_VAR_INIT(plush_reijo_mickie_active, 0)
 				src.visible_message(span_notice(pick(hug_emotes_src)))
 				playsound(src.loc, 'sound/weapons/thudswoosh.ogg', 90, TRUE, -1)
 			else
-				partner.visible_message(span_notice(pick(hug_emotes_partner)))
+				var/emote_partner = pick(hug_emotes_partner)
+				partner.visible_message(span_notice(emote_partner))
 				playsound(partner.loc, 'sound/weapons/thudswoosh.ogg', 90, TRUE, -1)
+				if(emote_partner == "[partner] довольно тяфкает, уткнувшись в [src]")
+					playsound(src.loc, 'sound/fox/Voice/fox_bark_1.ogg', 90, TRUE, -1)
 			sleep(8)
 	else
 		var/static/list/word_rey = list(
@@ -918,6 +940,9 @@ GLOBAL_VAR_INIT(plush_reijo_mickie_active, 0)
 					"ТЯФ~")
 		var/say_rey = pick(word_rey)
 		var/say_mick = pick(word_mick)
+		animate(src, pixel_x = -8, pixel_y = 0, time = 6)
+		animate(partner, pixel_x = 8, pixel_y = 0, time = 6)
+		sleep(6)
 		src.say(say_rey)
 		partner.say(say_mick)
 		if(say_rey == "Никуда тебя не отпущу~" || say_rey == "Тепло~" || say_rey == "Заглажу~")
@@ -1016,3 +1041,148 @@ GLOBAL_VAR_INIT(plush_reijo_mickie_active, 0)
 
 #undef BASIC_ARIRAL_SKIN
 #undef ALT_ARIRAL_SKIN
+
+/obj/item/toy/plush/bm/tau
+	name = "Tau Plushie"
+	desc = "Sauce"
+	icon_state = "tau"
+	squeak_override = list('modular_bluemoon/sound/emotes/snakedies.ogg' = 1)
+	can_you_fuck_plush = FALSE
+
+/obj/item/toy/plush/bm/tau/emag_act()
+	. = ..()
+	icon_state = "tau_alt" //so much true/// it's a crime https://klipy.com/gifs/true-true-true-1
+
+/obj/item/toy/plush/bm/reno
+	name = "Reno Plush"
+	desc = "The perfect organism... now in a perfectly compact, cozy shape."
+	icon_state = "reno"
+	squeak_override = list('modular_bluemoon/sound/plush/xeno1.ogg' = 50, 'modular_bluemoon/sound/plush/xeno2.ogg' = 50)
+
+/obj/item/toy/plush/bm/surstruming
+	name = "Surstruming Plush"
+	desc = "DISGUSTING!!! WHO EVEN CREATED THIS SHIT!?"
+	icon_state = "surstromming"
+	squeak_override = list('modular_bluemoon/sound/plush/surstromming1.ogg' = 20, 'modular_bluemoon/sound/plush/surstromming2.ogg' = 20, 'modular_bluemoon/sound/plush/surstromming3.ogg' = 20, 'modular_bluemoon/sound/plush/surstromming4.ogg' = 20, 'modular_bluemoon/sound/plush/surstromming5.ogg' = 20)
+
+/obj/item/toy/plush/bm/flka
+	name = "Fl-ka Plush"
+	desc = "A worn-out toy Created in the Dyson Sphere"
+	icon_state = "flka"
+	squeak_override = list('modular_bluemoon/sound/plush/xeno_roar.ogg' = 33, 'modular_bluemoon/sound/plush/xeno1.ogg' = 33, 'modular_bluemoon/sound/plush/xeno2.ogg' = 33)
+
+/obj/item/toy/plush/bm/pig
+	name = "Pig plush"
+	desc = "Dementyi's pig"
+	icon_state = "pig"
+	squeak_override = list('modular_bluemoon/sound/plush/pig1.ogg' = 20, 'modular_bluemoon/sound/plush/pig2.ogg' = 20, 'modular_bluemoon/sound/plush/pig3.ogg' = 20, 'modular_bluemoon/sound/plush/pig4.ogg' = 20, 'modular_bluemoon/sound/plush/pig5.ogg' = 20)
+
+/obj/item/toy/plush/bm/brick
+	name = "Yes'nt pillow"
+	desc = "The middle ground between yes and no"
+	icon_state = "yes_pillow"
+	squeak_override = list('modular_bluemoon/sound/plush/brick.ogg' = 1)
+
+/obj/item/toy/plush/bm/brick/attack_self(mob/user)
+	..()
+
+	if(icon_state == "no_pillow")
+		icon_state = "yes_pillow"
+		to_chat(user, span_notice("Вы сжимаете игрушку, и она меняет форму!"))
+	else
+		icon_state = "no_pillow"
+		to_chat(user, span_notice("Вы возвращаете игрушке прежний вид."))
+
+	update_appearance()
+
+/obj/item/toy/plush/bm/bozo
+	name = "Bozo plush"
+	desc = "Маленькая версия Мамочки Бозо у вас дома: греет душу, радует глаз и совсем не требует азота для дыхания! СКРИИИИ!!"
+	icon_state = "bozo"
+	squeak_override = list('sound/voice/shriek1.ogg' = 1)
+
+#define HIT_INTERACTION_COOLDOWN 5 SECONDS
+#define MAX_HIT_INTERACTIONS 4
+GLOBAL_VAR_INIT(plush_hit_active, 0)
+/obj/item/toy/plush/bm/hit
+	name = "Hit plushie"
+	desc = "Плюшевый вульп с крутыми очками, от него так и веет успехом... или это перегар?"
+	icon_state = "hit"
+	squeak_override = list('modular_splurt/sound/voice/woof.ogg' = 70, 'modular_bluemoon/fluffs/sound/music-is-your-american-shit-cut-cut.ogg' = 5, 'modular_bluemoon/fluffs/sound/give-as-much-as-you-can-cut.ogg' = 5, 'modular_bluemoon/fluffs/sound/where-is-the-money-cut.ogg' = 5, 'modular_bluemoon/fluffs/sound/give-me-money-cut-cut.ogg' = 5, 'modular_bluemoon/fluffs/sound/we-were-attacked-cut.ogg' = 5, 'modular_bluemoon/fluffs/sound/come-on-new-bear-cut.ogg' = 5,)
+	var/last_hit_interaction = 0
+	var/drink_sound = 'modular_bluemoon/fluffs/sound/caricz9-cut(1)-cut(1)-cut.ogg'
+
+/obj/item/toy/plush/bm/hit/Moved()
+	. = ..()
+	if(GLOB.plush_hit_active >= MAX_HIT_INTERACTIONS)
+		return
+	// Ограничиваем частоту поиска и взаимодействий.
+	if(!isturf(loc) || world.time - last_hit_interaction < HIT_INTERACTION_COOLDOWN)
+		return
+	for(var/obj/item/reagent_containers/food/drinks/drinkingglass/glass in range(3, src))
+		if(!isturf(glass.loc) || !glass.reagents?.has_reagent(/datum/reagent/consumable/ethanol/godfather))
+			continue
+		last_hit_interaction = world.time
+		spawn(1) // После броска pixel-смещение может обновиться не сразу.
+			if(GLOB.plush_hit_active < MAX_HIT_INTERACTIONS && isturf(loc) && isturf(glass.loc) && glass.reagents?.has_reagent(/datum/reagent/consumable/ethanol/godfather))
+				hit_interaction(glass)
+		break
+
+/obj/item/toy/plush/bm/hit/proc/hit_interaction(obj/item/reagent_containers/food/drinks/drinkingglass/glass)
+	if(QDELETED(src) || QDELETED(glass))
+		return
+	GLOB.plush_hit_active++
+	var/turf/start = get_turf(src)
+	var/turf/end = get_turf(glass)
+
+	if(!start || !end) // На всякий случай
+		GLOB.plush_hit_active--
+		return
+
+	var/dist = get_dist(src, glass)
+	var/same_tile = (dist == 0)
+
+	var/static/list/word_hit = list(
+		"М-м-м, сладость~",
+		"Что они подмешивают в этот напиток? Мне хочется утопиться в нём.",
+		"Ещё по одной?",
+		"Это моё!",
+		"2000 кредитов за стаканчик Godfather и даже половины печени за него не жалко!")
+	var/say_hit = pick(word_hit)
+	// Останавливаем бросок и таскание плюшки.
+	qdel(throwing)
+	if(!same_tile)
+		// Перемещаем плюшку к стакану и анимируем её подлёт.
+		var/offset_x = (start.x - end.x) * 32 + src.pixel_x
+		var/offset_y = (start.y - end.y) * 32 + src.pixel_y
+		src.forceMove(end)
+		src.pixel_x = offset_x
+		src.pixel_y = offset_y
+		animate(src, pixel_x = 0, pixel_y = 0, time = 8)
+		sleep(10)
+		if(QDELETED(src) || QDELETED(glass))
+			GLOB.plush_hit_active--
+			return
+		animate(src, pixel_x = glass.pixel_x-12, pixel_y = glass.pixel_y, time = 6)
+		sleep(6)
+		playsound(src.loc, drink_sound, 90, TRUE, -1)
+		src.say(say_hit)
+	else
+		animate(src, pixel_x = glass.pixel_x-12, pixel_y = glass.pixel_y, time = 6)
+		sleep(6)
+		playsound(src.loc, drink_sound, 90, TRUE, -1)
+		src.say(say_hit)
+	switch(drink_sound)
+		if('modular_bluemoon/fluffs/sound/caricz9-cut(1)-cut(1)-cut.ogg')
+			drink_sound = 'modular_bluemoon/fluffs/sound/well-for-understanding-cut.ogg'
+		if('modular_bluemoon/fluffs/sound/well-for-understanding-cut.ogg')
+			drink_sound = 'modular_bluemoon/fluffs/sound/caricz9-cut(1)-cut(2)-cut.ogg'
+		if('modular_bluemoon/fluffs/sound/caricz9-cut(1)-cut(2)-cut.ogg')
+			drink_sound = 'modular_bluemoon/fluffs/sound/well-for-a-solid-male-silence-cut.ogg'
+		if('modular_bluemoon/fluffs/sound/well-for-a-solid-male-silence-cut.ogg')
+			drink_sound = 'modular_bluemoon/fluffs/sound/caricz9-cut(1)-cut(3)-cut.ogg'
+		if('modular_bluemoon/fluffs/sound/caricz9-cut(1)-cut(3)-cut.ogg')
+			drink_sound = 'modular_bluemoon/fluffs/sound/well-for-unity-cut.ogg'
+		if('modular_bluemoon/fluffs/sound/well-for-unity-cut.ogg')
+			drink_sound = 'modular_bluemoon/fluffs/sound/caricz9-cut(1)-cut(1)-cut.ogg'
+	GLOB.plush_hit_active--

@@ -20,6 +20,7 @@
 	var/can_attach_mob = FALSE
 	var/full_damage_on_mobs = FALSE
 	var/can_gib_mobs = FALSE
+	var/plant_delay = 3 SECONDS
 
 /obj/item/grenade/plastic/Initialize(mapload)
 	. = ..()
@@ -116,13 +117,14 @@
 
 	to_chat(user, "<span class='notice'>You start planting [src]. The timer is set to [det_time]...</span>")
 
-	if(do_after(user, 30, target = AM))
+	if(do_after(user, plant_delay, target = AM))
 		if(!user.temporarilyRemoveItemFromInventory(src))
 			return
 		target = AM
 
 		primed_by = user
-		message_admins("[ADMIN_LOOKUPFLW(user)] planted [name] on [target.name] at [ADMIN_VERBOSEJMP(target)] with [det_time] second fuse")
+		if(!is_antag_training_atom(user))
+			message_admins("[ADMIN_LOOKUPFLW(user)] planted [name] on [target.name] at [ADMIN_VERBOSEJMP(target)] with [det_time] second fuse")
 		log_game("[key_name(user)] planted [name] on [target.name] at [AREACOORD(user)] with [det_time] second fuse")
 
 		moveToNullspace()	//Yep
@@ -162,10 +164,20 @@
 			message_say = "FOR RATVAR!"
 		else if(UM.has_antag_datum(/datum/antagonist/rev))
 			message_say = "VIVA LA REVOLUTION!"
+		else
+			var/list/antag_datums = M.mind.antag_datums
+			if(LAZYLEN(antag_datums))
+				for(var/datum/antagonist/antag as anything in shuffle(antag_datums))
+					if(QDELETED(antag))
+						continue
+					if(antag.suicide_cry)
+						message_say = antag.suicide_cry
+						break // фоллбек для работф suicide_cry
 	M.say(message_say, forced="C4 suicide")
 
 /obj/item/grenade/plastic/suicide_act(mob/user)
-	message_admins("[ADMIN_LOOKUPFLW(user)] suicided with [src] at [ADMIN_VERBOSEJMP(user)]")
+	if(!is_antag_training_atom(user))
+		message_admins("[ADMIN_LOOKUPFLW(user)] suicided with [src] at [ADMIN_VERBOSEJMP(user)]")
 	log_game("[key_name(user)] suicided with [src] at [AREACOORD(user)]")
 	user.visible_message("<span class='suicide'>[user] activates [src] and holds it above [user.ru_ego()] head! It looks like [user.ru_who()] going out with a bang!</span>")
 	shout_syndicate_crap(user)
@@ -204,7 +216,8 @@
 	user.visible_message("<span class='suicide'>[user] activates the [src.name] and holds it above [user.ru_ego()] head! It looks like [user.ru_who()] going out with a bang!</span>")
 	shout_syndicate_crap(user)
 	target = user
-	message_admins("[ADMIN_LOOKUPFLW(user)] suicided with [name] at [ADMIN_VERBOSEJMP(src)]")
+	if(!is_antag_training_atom(user))
+		message_admins("[ADMIN_LOOKUPFLW(user)] suicided with [name] at [ADMIN_VERBOSEJMP(src)]")
 	log_game("[key_name(user)] suicided with [name] at [AREACOORD(user)]")
 	sleep(10)
 	prime()
@@ -251,3 +264,4 @@
 	gender = PLURAL
 	directional = TRUE
 	boom_sizes = list(0, 2, 5)
+	plant_delay = 0

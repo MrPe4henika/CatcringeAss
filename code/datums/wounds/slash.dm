@@ -13,6 +13,7 @@
 	also_treatable_tools = list(TOOL_HEMOSTAT)
 	base_treat_time = 3 SECONDS
 	wound_flags = (FLESH_WOUND | ACCEPTS_GAUZE)
+	scanner_icon = "droplet"
 
 	/// How much blood we start losing when this wound is first applied
 	var/initial_flow
@@ -62,11 +63,11 @@
 		highest_scar.lazy_attach(limb)
 	return ..()
 
-/datum/wound/slash/get_examine_description(mob/user)
+/datum/wound/slash/get_examine_description(mob/user, anonymous = FALSE)
 	if(!limb.current_gauze)
 		return ..()
 
-	var/list/msg = list("Порезы на [victim.ru_ego()] [limb.ru_name_v] перебинтованы")
+	var/list/msg = list("Порезы на [anonymous ? "его" : victim.ru_ego()] [limb.ru_name_v] перебинтованы")
 	// how much life we have left in these bandages
 	switch(limb.current_gauze.absorption_capacity)
 		if(0 to 1.25)
@@ -184,7 +185,7 @@
 		suture(I, user)
 
 /datum/wound/slash/try_handling(mob/living/carbon/human/user)
-	if(user.pulling != victim || user.zone_selected != limb.body_zone || user.a_intent == INTENT_GRAB)
+	if(user.pulling != victim || victim.get_bodypart(user.zone_selected) != limb || user.a_intent == INTENT_GRAB)
 		return FALSE
 
 	if(!iscatperson(user))
@@ -250,10 +251,11 @@
 	user.visible_message("<span class='warning'>[user] пытается нацелить [lasgun] на рану на [limb.ru_name_v] персонажа [victim]....</span>", "<span class='userdanger'>Вы пытаетесь нацелить [lasgun] на рану на [user == victim ? "вашей конечности" : "конечности персонажа [victim]"]...</span>")
 	if(!do_after(user, base_treat_time  * self_penalty_mult, target=victim, extra_checks = CALLBACK(src, PROC_REF(still_exists))))
 		return
-	var/damage = lasgun.chambered.BB.damage
-	lasgun.chambered.BB.wound_bonus -= 30
-	lasgun.chambered.BB.damage *= self_penalty_mult
-	if(!lasgun.process_fire(victim, victim, TRUE, null, limb.body_zone))
+	var/obj/item/projectile/shot = lasgun.chambered?.BB
+	if(!shot)
+		return
+	var/damage = shot.damage
+	if(!lasgun.process_boosted_fire(victim, victim, self_penalty_mult, shot.wound_bonus - 30, null, limb.body_zone))
 		return
 	if(!HAS_TRAIT(victim, TRAIT_ROBOTIC_ORGANISM)) // BLUEMOON ADD - роботы не кричат от боли
 		victim.emote("scream")

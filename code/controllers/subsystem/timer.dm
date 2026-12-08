@@ -62,7 +62,10 @@ SUBSYSTEM_DEF(timer)
 	/// List of buckets, each bucket holds every timer that has to run that byond tick
 	var/list/bucket_list = list()
 	/// List of all active timers associated to their timer ID (for easy lookup)
-	var/list/timer_id_dict = list()
+	/// Ключи - числа: строка-id от семи знаков стопорила движок на каждом ~981-м таймере.
+	var/alist/timer_id_dict = alist()
+	/// Следующий id останавливаемого таймера.
+	var/next_timer_id = 1
 	/// Special timers that run in real-time, not BYOND time; these are more expensive to run and maintain
 	var/list/clienttime_timers = list()
 	/// Contains the last time that a timer's callback was invoked, or the last tick the SS fired if no timers are being processed
@@ -97,6 +100,10 @@ SUBSYSTEM_DEF(timer)
 	/// тик-чека, то есть срабатывает ровно в тот момент, когда сервер и так плох.
 	/// Включать варедитом, когда ловишь "Invalid timer state".
 	var/static/log_timers_on_bucket_reset = FALSE
+	/// Потолок describe_timer_holding(): в проде таймеров до ~2000, запас на порядок
+	var/holder_probe_limit = 20000
+	/// Последний describe_timer_holding() упёрся в holder_probe_limit и досмотрел не всё
+	var/holder_probe_truncated = FALSE
 
 /datum/controller/subsystem/timer/PreInit()
 	bucket_list.len = BUCKET_LEN
@@ -378,6 +385,51 @@ SUBSYSTEM_DEF(timer)
 	if(!TE.callBack)
 		. += ", NO CALLBACK"
 
+/// Первый живой таймер, чей колбек держит target объектом или аргументом. Строка для лога GC либо null.
+/// Проба синхронная и уступить тик не может, поэтому смотрит не больше holder_probe_limit таймеров;
+/// обрыв виден по holder_probe_truncated.
+/datum/controller/subsystem/timer/proc/describe_timer_holding(datum/target)
+	holder_probe_truncated = FALSE
+	if(isnull(target))
+		return null
+	var/checked = 0
+	for(var/list/flat_queue as anything in list(second_queue, clienttime_timers))
+		for(var/datum/timedevent/timer as anything in flat_queue)
+			if(++checked > holder_probe_limit)
+				holder_probe_truncated = TRUE
+				return null
+			. = describe_timer_hold(timer, target)
+			if(.)
+				return
+	for(var/datum/timedevent/bucket_head as anything in bucket_list)
+		if(!bucket_head)
+			continue
+		var/datum/timedevent/bucket_node = bucket_head
+		do
+			if(++checked > holder_probe_limit)
+				holder_probe_truncated = TRUE
+				return null
+			. = describe_timer_hold(bucket_node, target)
+			if(.)
+				return
+			bucket_node = bucket_node.next
+		while(bucket_node && bucket_node != bucket_head)
+	return null
+
+/datum/controller/subsystem/timer/proc/describe_timer_hold(datum/timedevent/timer, datum/target)
+	var/datum/callback/held_callback = timer.callBack
+	if(!held_callback)
+		return null
+	var/role
+	if(held_callback.object == target)
+		role = "объект"
+	else if(held_callback.arguments && (target in held_callback.arguments))
+		role = "аргумент"
+	if(!role)
+		return null
+	var/owner_desc = held_callback.object == GLOBAL_PROC ? "GLOBAL_PROC" : "[held_callback.object?.type]"
+	return "[role] колбека [owner_desc]->[held_callback.delegate], осталось [round((timer.timeToRun - (timer.flags & TIMER_CLIENT_TIME ? REALTIMEOFDAY : world.time)) / 10)]с[timer.source ? ", [timer.source]" : ""]"
+
 /**
  * Destroys the existing buckets and creates new buckets from the existing timed events
  */
@@ -493,7 +545,9 @@ SUBSYSTEM_DEF(timer)
 /datum/controller/subsystem/timer/Recover()
 	second_queue |= SStimer.second_queue
 	hashes |= SStimer.hashes
-	timer_id_dict |= SStimer.timer_id_dict
+	for(var/old_id in SStimer.timer_id_dict)
+		timer_id_dict[old_id] = SStimer.timer_id_dict[old_id]
+	next_timer_id = max(next_timer_id, SStimer.next_timer_id)
 	bucket_list |= SStimer.bucket_list
 
 /**
@@ -550,7 +604,6 @@ SUBSYSTEM_DEF(timer)
 	var/in_timer_clienttime_queue = FALSE
 
 /datum/timedevent/New(datum/callback/callBack, wait, flags, hash, source)
-	var/static/nextid = 1
 	id = TIMER_ID_NULL
 	src.callBack = callBack
 	src.wait = wait
@@ -567,11 +620,13 @@ SUBSYSTEM_DEF(timer)
 
 	// Generate ID for the timer if the timer is stoppable, include in the timer id dictionary
 	if (flags & TIMER_STOPPABLE)
-		id = num2text(nextid, 100)
+		var/nextid = SStimer.next_timer_id
+		id = nextid
 		if (nextid >= SHORT_REAL_LIMIT)
 			nextid += min(1, 2 ** round(nextid / SHORT_REAL_LIMIT))
 		else
 			nextid++
+		SStimer.next_timer_id = nextid
 		SStimer.timer_id_dict[id] = src
 
 	if ((timeToRun < world.time || timeToRun < SStimer.head_offset) && !(flags & TIMER_CLIENT_TIME))
@@ -829,7 +884,6 @@ SUBSYSTEM_DEF(timer)
 	if (istype(id, /datum/timedevent))
 		qdel(id)
 		return TRUE
-	//id is string
 	var/datum/timedevent/timer = SStimer.timer_id_dict[id]
 	if (timer && !timer.spent)
 		qdel(timer)
@@ -850,7 +904,6 @@ SUBSYSTEM_DEF(timer)
 	if (istype(id, /datum/timedevent))
 		var/datum/timedevent/timer = id
 		return timer.timeToRun - world.time
-	//id is string
 	var/datum/timedevent/timer = SStimer.timer_id_dict[id]
 	return (timer && !timer.spent) ? timer.timeToRun - world.time : null
 

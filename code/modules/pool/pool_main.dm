@@ -5,8 +5,9 @@
 	icon_state = "pool_tile"
 	// BLUEMOON: pools are sunken basins. This blocks walking out (see
 	// /turf/open/CanPass in the liquids module) and makes falling in a real drop,
-	// so the only way out is climbing/dragging yourself up.
+	// so the only way out is climbing/dragging yourself up. You can still jump out.
 	turf_height = -30
+	pass_flags_self = PASSJUMP
 	heat_capacity = INFINITY
 	footstep = FOOTSTEP_WATER
 	barefootstep = FOOTSTEP_WATER
@@ -61,6 +62,9 @@
 		animate(AM, alpha = 10, time = 20)
 		return ..()
 	if(!AM.has_gravity(src))
+		return ..()
+	// Летящий проходит над водой, а в бассейн попадает, когда сядет (mob_landed).
+	if(isliving(AM) && (AM.movement_type & (FLYING|FLOATING)))
 		return ..()
 	if(isliving(AM))
 		var/mob/living/victim = AM
@@ -131,13 +135,37 @@
 					playsound(src, 'sound/effects/splash.ogg', 60, TRUE, 1)
 					H.adjustBruteLoss(5)
 					H.DefaultCombatKnockdown(60)
-					H.adjustOxyLoss(5)
-					H.emote("cough")
+					if(!HAS_TRAIT(H, TRAIT_NOBREATH) && !HAS_TRAIT(H, TRAIT_WATER_BREATHING))
+						H.adjustOxyLoss(5)
+						H.emote("cough")
 		else if(liquids)
 			if(iscarbon(victim))
 				victim.adjustStaminaLoss(1)
 			playsound(src, "water_wade", 20, TRUE)
 	return ..()
+
+/// Севший с полёта или вернувшийся под гравитацию опускается в воду без удара о неё.
+/turf/open/pool/proc/mob_landed(mob/living/lander)
+	if(!lander.has_gravity(src) || !liquids || liquids.liquid_state < LIQUID_STATE_ANKLES)
+		return
+	if(HAS_TRAIT(lander, TRAIT_SWIMMING))
+		liquids.movable_entered(src, lander)
+		return
+	lander.AddElement(/datum/element/swimming)
+	liquids.movable_entered(src, lander)
+	lander.visible_message(span_notice("[lander] опускается в воду."), span_notice("Вы опускаетесь в воду."))
+
+/mob/living/setMovetype(newval)
+	. = ..()
+	if(!(. & (FLYING|FLOATING)) || (movement_type & (FLYING|FLOATING)))
+		return
+	if(istype(loc, /turf/open/pool))
+		var/turf/open/pool/pool = loc
+		pool.mob_landed(src)
+		return
+	var/turf/landing_spot = loc
+	if(isturf(landing_spot) && landing_spot.liquids)
+		landing_spot.liquids.movable_entered(landing_spot, src)
 
 /turf/open/pool/MouseDrop_T(atom/from, mob/user)
 	// Handle the drag-in BEFORE the base /turf/open/MouseDrop_T generic height
@@ -171,7 +199,7 @@
 	if(user.a_intent != INTENT_HELP)
 		return FALSE
 	to_chat(user, "<span class='notice'>Вы начинаете выламывать [src]...</span>")
-	if(!I.use_tool(src, user, 3 SECONDS, volume = 80))
+	if(!I.use_tool(src, user, SUNKEN_TILE_WORK_TIME, volume = 80))
 		return FALSE
 	// BLUEMOON: the pool might have been replaced while we were working
 	if(!istype(src, /turf/open/pool))

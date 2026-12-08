@@ -12,6 +12,13 @@
 	crate_type = /obj/structure/closet/crate/secure/gear
 	can_private_buy = FALSE
 
+/datum/supply_pack/security/modsuit
+	name = "Security MOD"
+	desc = "Один MOD СБ с батареей и установленными штатными модулями."
+	cost = 2500
+	contains = list(/obj/item/mod/control/pre_equipped/security)
+	crate_name = "Security MOD"
+
 /datum/supply_pack/security/ammo
 	name = "Ammo Crate - General Purpose"
 	desc = "Содержит два магазина на 20 патронов для автоматической винтовки WT550, три коробки картечи, три коробки резиновых патронов и специальные скорострельные патроны 38 калибра. Для открытия требуется доступ СБ."
@@ -46,6 +53,14 @@
 					/obj/item/gun/energy/disabler,
 					/obj/item/gun/energy/disabler)
 	crate_name = "disabler crate"
+
+/datum/supply_pack/security/disabler_smg
+	name = "Disabler SMG Crate"
+	desc = "Два полностью автоматических дизейблера, истощающих выносливость. Требуется доступ СБ."
+	cost = 2100
+	contains = list(/obj/item/gun/energy/disabler/smg,
+					/obj/item/gun/energy/disabler/smg)
+	crate_name = "disabler SMG crate"
 
 /datum/supply_pack/security/forensics
 	name = "Forensics Crate"
@@ -139,7 +154,7 @@
 /datum/supply_pack/security/sechardsuit
 	name = "Sec Hardsuits crate"
 	desc = "Три защитных костюма для ловли негодяев в открытом космосе! В комплекте поставляется балон и маска."
-	cost = 9000 // half of SWAT gear for have the armor and half the gear
+	cost = 6000
 	contains = list(/obj/item/clothing/suit/space/hardsuit/security,
 					/obj/item/tank/internals/air,
 					/obj/item/clothing/mask/gas,

@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 // Utility Procs
 // ---------------------------------------------------------------------------
-proc/string_repeat(string, count)
+/proc/string_repeat(string, count)
 	var/result = ""
 	for(var/i in range(1, count))
 		result += string
@@ -141,6 +141,7 @@ proc/string_repeat(string, count)
 	RegisterSignal(host_mob, COMSIG_MOB_PRE_PLAYER_CHANGE, PROC_REF(on_mob_key_change))
 	// Реконнект клиента к телу: мобовый сигнал, клиентский COMSIG_CLIENT_MOB_LOGIN на мобе не приходит
 	RegisterSignal(host_mob, COMSIG_MOB_CLIENT_LOGIN, PROC_REF(on_client_reconnect))
+	RegisterSignal(host_mob, COMSIG_MOB_CLIENT_LOGOUT, PROC_REF(on_client_logout))
 
 	RegisterSignal(host_mob, COMSIG_NEURAL_INTERFACE_ADD_SOURCE, PROC_REF(on_add_source))
 	RegisterSignal(host_mob, COMSIG_NEURAL_INTERFACE_REMOVE_SOURCE, PROC_REF(on_remove_source))
@@ -161,6 +162,7 @@ proc/string_repeat(string, count)
 		COMSIG_MOB_KEY_CHANGE,
 		COMSIG_MOB_PRE_PLAYER_CHANGE,
 		COMSIG_MOB_CLIENT_LOGIN,
+		COMSIG_MOB_CLIENT_LOGOUT,
 		COMSIG_NEURAL_INTERFACE_ADD_SOURCE,
 		COMSIG_NEURAL_INTERFACE_REMOVE_SOURCE,
 		COMSIG_NEURAL_INTERFACE_WRITE_LOG,
@@ -214,6 +216,13 @@ proc/string_repeat(string, count)
 	attached_client = null
 	is_client_attached = FALSE
 
+/// Игрок вышел из игры: ссылка на ушедшего клиента пережила бы логаут, и BYOND искал бы её обходом мира. Реконнект подключит заново.
+/datum/component/neural_interface/proc/on_client_logout(mob/source)
+	SIGNAL_HANDLER
+
+	attached_client = null
+	is_client_attached = FALSE
+
 // ---------------------------------------------------------------------------
 // Signals
 // ---------------------------------------------------------------------------
@@ -237,10 +246,20 @@ proc/string_repeat(string, count)
 	var/datum/neural_interface_module/image_highlight/module = modules["image"]
 	return module.write_image_data(key, overlay, target, text, decay_duration, pixel_x_text, pixel_y_text, text_size)
 
-/datum/component/neural_interface/proc/on_relay_data(datum/source, signal, force, radius = 15, ...)
+/datum/component/neural_interface/proc/on_relay_data(datum/source, datum/source_atom, signal, force, radius = 15, ...)
 	var/list/arguments = args.Copy()
-	arguments.Remove(2, 3, 4)
-	if(!force && isatom(source) && get_dist(get_turf(source), get_turf(host_mob)) > radius)
+	arguments.Cut(2, 6)
+	if(force)
+		return src._SendSignal(signal, arguments)
+	if(!isatom(source_atom))
+		return FALSE
+	var/turf/source_turf = get_turf(source_atom)
+	var/turf/target_turf = get_turf(host_mob)
+	if(!source_turf || !target_turf)
+		return FALSE
+	if(source_turf.z != target_turf.z)
+		return FALSE
+	if(get_dist(source_turf, target_turf) > radius)
 		return FALSE
 	return src._SendSignal(signal, arguments)
 

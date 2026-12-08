@@ -17,6 +17,8 @@
 
 	baseturfs = /turf/open/floor/plating
 
+	rcd_memory = RCD_MEMORY_WALL
+
 	explosion_flags = EXPLOSION_FLAG_HARD_OBSTACLE
 	/// Explosion power to disintegrate the wall
 	var/explosion_power_to_scrape = EXPLOSION_POWER_WALL_SCRAPE
@@ -69,11 +71,12 @@
 /turf/closed/wall/attack_tk()
 	return
 
-/turf/closed/wall/proc/dismantle_wall(devastated=0, explode=0)
+/turf/closed/wall/proc/dismantle_wall(devastated=0, explode=0, silent = FALSE)
 	if(devastated)
 		devastate_wall()
 	else
-		playsound(src, 'sound/items/welder.ogg', 100, 1)
+		if(!silent)
+			playsound(src, 'sound/items/welder.ogg', 100, 1)
 		var/newgirder = break_wall()
 		if(newgirder) //maybe we don't /want/ a girder!
 			transfer_fingerprints_to(newgirder)
@@ -352,7 +355,7 @@
 /turf/closed/wall/rcd_act(mob/user, obj/item/construction/rcd/the_rcd, passed_mode)
 	switch(passed_mode)
 		if(RCD_DECONSTRUCT)
-			to_chat(user, "<span class='notice'>You deconstruct the wall.</span>")
+			to_chat(user, span_notice("Вы разбираете стену."))
 			ScrapeAway()
 			return TRUE
 	return FALSE

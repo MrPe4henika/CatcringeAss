@@ -14,6 +14,8 @@ GLOBAL_VAR(lighting_deferred_z_cache) // Кэш списка z с запарко
 GLOBAL_VAR_INIT(starlight_color_dirty, FALSE) // Set by SSnightshift when solar starlight color/power changes. Drained incrementally by SSlighting.
 GLOBAL_LIST_EMPTY(nightshift_apc_queue) // APCs queued for batched indoor nightshift propagation.
 GLOBAL_LIST_EMPTY(nightshift_light_queue) // Lamps queued for batched indoor nightshift refresh.
+GLOBAL_VAR_INIT(nightshift_animate_override, 0)
+GLOBAL_VAR_INIT(nightshift_animate_until, 0)
 
 /// Admin verb: change the global starlight color at runtime, or reset to solar cycle.
 /client/proc/cmd_admin_set_starlight()
@@ -31,7 +33,7 @@ GLOBAL_LIST_EMPTY(nightshift_light_queue) // Lamps queued for batched indoor nig
 		return
 	if(choice != "Выбрать цвет")
 		return
-	var/new_color = input(src, "Выберите цвет освещения космоса:", "Цвет звёздного света", COLOR_STARLIGHT) as color|null
+	var/new_color = tgui_input_color(src, "Выберите цвет освещения космоса:", "Цвет звёздного света", COLOR_STARLIGHT)
 	if(!new_color)
 		return
 	SSnightshift.starlight_override = TRUE
@@ -181,8 +183,8 @@ SUBSYSTEM_DEF(lighting)
 	/// Снимок GLOB.all_light_sources для фазы 0 и курсор по нему.
 	var/list/teardown_sources
 	var/teardown_source_index = 0
-	/// Множество уже запаркованных атомов на время фазы 0: дедуп парковки за O(1).
-	var/list/teardown_parked_lookup
+	/// Множество уже запаркованных атомов на время фазы 0. alist: обычный list с атомами-ключами на 260k записей строится 11 с, alist - 42 мс.
+	var/alist/teardown_parked_lookup
 	/// Кэш турфов уровня для фаз 1-2 и курсор по нему.
 	var/list/teardown_turfs
 	var/teardown_turf_index = 0
@@ -302,6 +304,8 @@ SUBSYSTEM_DEF(lighting)
 		var/k = 0
 		for(k in 1 to GLOB.lighting_starlight_queue.len)
 			var/turf/open/space/S = GLOB.lighting_starlight_queue[k]
+			if(S)
+				S.lighting_flags &= ~TURF_STARLIGHT_QUEUED
 			if(!QDELETED(S) && istype(S))
 				S.update_starlight()
 			if(init_tick_checks)
@@ -470,7 +474,12 @@ SUBSYSTEM_DEF(lighting)
 		var/_cbz_len = length(clients_by_z)
 		z_has_clients = new /list(_cbz_len)
 		for(var/_zz in 1 to _cbz_len)
-			z_has_clients[_zz] = !!length(clients_by_z[_zz])
+			if(!length(clients_by_z[_zz]))
+				continue
+			//Этажи под клиентом видны сквозь дыры: их объекты света обновляются как видимые.
+			for(var/visible_z in SSmapping.get_levels_visible_from(_zz))
+				if(visible_z <= _cbz_len)
+					z_has_clients[visible_z] = TRUE
 	if(!init_tick_checks)
 		objects_cap = clamp(max(LIGHTING_OBJECTS_MIN_CAP, corners_done * LIGHTING_OBJECTS_CAP_MULT), LIGHTING_OBJECTS_MIN_CAP, LIGHTING_OBJECTS_HARD_CEILING)
 		// Proactive budget check: reduce cap if previous phases consumed most of the tick
@@ -549,12 +558,10 @@ SUBSYSTEM_DEF(lighting)
 		wait = pending > LIGHTING_IDLE_WAIT_THRESHOLD ? 1 : 2
 
 /datum/controller/subsystem/lighting/proc/process_nightshift_queues(init_tick_checks = FALSE, track_peak = FALSE)
-	// Phase -3: Batched indoor nightshift APC propagation.
-	// Runs before lamp refresh so APC refreshes can enqueue lights and have them
-	// processed in the same fire.
-	// Phase -2.5 then drains the lamp queue before light sources.
 	if(!(GLOB.nightshift_apc_queue.len || GLOB.nightshift_light_queue.len))
 		return
+	GLOB.nightshift_animate_override = LIGHTING_ANIMATE_TIME_NIGHTSHIFT
+	GLOB.nightshift_animate_until = world.time + 30
 	if(track_peak)
 		var/ns_queue_len = GLOB.nightshift_apc_queue.len + GLOB.nightshift_light_queue.len
 		if(ns_queue_len > peak_nightshift)
@@ -653,14 +660,16 @@ SUBSYSTEM_DEF(lighting)
 	// |= dedups numeric z values as list ELEMENTS (a numeric assoc key would index out of bounds in DM).
 	var/list/parked_z = GLOB.lighting_deferred_z_cache
 	if(isnull(parked_z))
+		// Пересборка уступает тик, поэтому кэш публикуется сразу: парковка во время сна допишет свой z сюда же.
 		parked_z = list()
+		GLOB.lighting_deferred_z_cache = parked_z
 		for(var/atom/deferred_atom as anything in GLOB.lighting_deferred_atoms)
 			if(QDELETED(deferred_atom))
 				continue
 			var/turf/atom_turf = get_turf(deferred_atom)
 			if(atom_turf)
 				parked_z |= atom_turf.z
-		GLOB.lighting_deferred_z_cache = parked_z
+			CHECK_TICK
 	// Recover only z-levels with a present occupant (see zlevel_has_occupant). A parked-but-empty reserved z stays
 	// deferred on purpose; force-initing it would defeat the deferral optimization.
 	for(var/z in parked_z)
@@ -734,7 +743,13 @@ SUBSYSTEM_DEF(lighting)
 			continue
 		idle_since_by_z[key] = since
 	// Гейт стоит после прохода: книга простоя обязана тикать и ниже порога.
-	if(!lighting_teardown_pressure_allows(pressure))
+	var/growth_mb_per_minute
+	var/list/sample_times = SStime_track?.memory_sample_times
+	if(length(sample_times) >= 2)
+		var/latest_sample = sample_times[length(sample_times)]
+		if(latest_sample - sample_times[1] >= LIGHTING_TEARDOWN_FORECAST_TIME && ISINRANGE(world.time - latest_sample, 0, LIGHTING_TEARDOWN_FORECAST_MAX_AGE))
+			growth_mb_per_minute = SStime_track.memory_growth_mb_per_minute
+	if(!lighting_teardown_pressure_allows(pressure, growth_mb_per_minute, SStime_track?.process_address_ceiling_mb))
 		return
 	if(!length(idle_since_by_z))
 		return
@@ -850,11 +865,13 @@ SUBSYSTEM_DEF(lighting)
 		// update_starlight(), поэтому при обратном подъёме он вернётся сам.
 		var/turf/open/space/space_turf = source_atom
 		GLOB.starlight -= space_turf
+		space_turf.lighting_flags &= ~TURF_STARLIT
 		space_turf.set_light(l_range = 0)
 		return TRUE
 	if(!teardown_parked_lookup[source_atom])
 		teardown_parked_lookup[source_atom] = TRUE
 		GLOB.lighting_deferred_atoms += source_atom
+		source_atom.flags_1 |= LIGHTING_DEFERRED_PARKED_1
 		note_deferred_lighting_z(z)
 	if(source_atom.light == source)
 		QDEL_NULL(source_atom.light)
@@ -892,7 +909,7 @@ SUBSYSTEM_DEF(lighting)
 			teardown_sources = GLOB.all_light_sources.Copy()
 			teardown_source_index = 1
 			// Дедуп через |= по самой отложке квадратичен: индекс строится один раз за снос.
-			teardown_parked_lookup = list()
+			teardown_parked_lookup = alist()
 			for(var/atom/parked as anything in GLOB.lighting_deferred_atoms)
 				teardown_parked_lookup[parked] = TRUE
 		// Снимок держит источники всего мира, поэтому тик-чек на каждой итерации, не только на снятом.
@@ -1068,9 +1085,16 @@ SUBSYSTEM_DEF(lighting)
 		count++
 	return count
 
-/// Есть ли на z кто-то, ради кого свет уровня строят и держат: живой клиент - всегда,
-/// наблюдатель - только с включённой темнотой (см. ghost_holds_zlevel_lighting).
+/// Жилец этажа выше видит z сквозь дыры, поэтому держит его свет так же, как свой.
 /datum/controller/subsystem/lighting/proc/zlevel_has_occupant(z)
+	for(var/viewing_z in SSmapping.get_levels_viewing(z))
+		if(zlevel_has_own_occupant(viewing_z))
+			return TRUE
+	return FALSE
+
+/// Есть ли на самом z кто-то, ради кого свет уровня строят и держат: живой клиент - всегда,
+/// наблюдатель - только с включённой темнотой (см. ghost_holds_zlevel_lighting).
+/datum/controller/subsystem/lighting/proc/zlevel_has_own_occupant(z)
 	for(var/mob/occupant as anything in SSmobs.clients_on_zlevel(z))
 		if(!QDELETED(occupant))
 			return TRUE
@@ -1161,6 +1185,7 @@ SUBSYSTEM_DEF(lighting)
 				continue
 			var/turf/T = get_turf(A)
 			if(T?.z == z)
+				A.flags_1 &= ~LIGHTING_DEFERRED_PARKED_1
 				A.update_light()
 			else
 				remaining += A
@@ -1179,7 +1204,7 @@ SUBSYSTEM_DEF(lighting)
 		var/list/remaining_starlight = list()
 		for(var/turf/open/space/S in GLOB.lighting_deferred_starlight)
 			if(S.z == z)
-				GLOB.lighting_starlight_queue |= S
+				S.queue_starlight()
 			else
 				remaining_starlight[S] = TRUE
 			if(MC_TICK_CHECK)

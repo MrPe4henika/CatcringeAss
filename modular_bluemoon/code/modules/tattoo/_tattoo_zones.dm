@@ -252,13 +252,15 @@ GLOBAL_LIST_INIT(tattoo_ink_colors, list(
 	var/obj/item/organ/genital/G = target.getorganslot(organ_slot)
 	if(!G)
 		return null
+	if(istype(G, /obj/item/organ/genital/penis))
+		var/obj/item/organ/genital/penis/penis = G
+		var/mutable_appearance/overlay = penis.get_display_overlay()
+		return overlay ? image(overlay) : image(G.icon, icon_state = G.icon_state)
 
 	var/datum/sprite_accessory/S
 	var/size = G.size_to_state()
 
 	switch(G.type)
-		if(/obj/item/organ/genital/penis)
-			S = GLOB.cock_shapes_list[G.shape]
 		if(/obj/item/organ/genital/testicles)
 			S = GLOB.balls_shapes_list[G.shape]
 		if(/obj/item/organ/genital/vagina)
@@ -356,10 +358,10 @@ GLOBAL_LIST_INIT(tattoo_ink_colors, list(
 		return TRUE
 	return FALSE
 
-/// Проверяет, закрыт ли хвост костюмом (HIDETAUR через flags_inv)
+/// Проверяет, закрыт ли хвост костюмом (HIDETAIL через flags_inv)
 /// Используется для татуировок на хвосте
 /proc/is_tail_covered(mob/living/carbon/human/H)
-	if(H.wear_suit?.flags_inv & HIDETAUR)
+	if(H.wear_suit?.flags_inv & HIDETAIL)
 		return TRUE
 	return FALSE
 

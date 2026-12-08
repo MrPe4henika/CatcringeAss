@@ -113,7 +113,7 @@
 
 /obj/effect/abstract/liquid_turf/proc/dry()
 	SIGNAL_HANDLER
-	if(immutable)
+	if(immutable || istype(my_turf, /turf/open/pool))
 		return
 	qdel(src, TRUE)
 
@@ -304,12 +304,9 @@
 /obj/effect/abstract/liquid_turf/proc/make_liquid_overlay(overlay_state, overlay_layer, overlay_plane)
 	PRIVATE_PROC(TRUE)
 
-	return mutable_appearance(
-		'modular_bluemoon/modules/liquids/icons/obj/effects/liquid_overlays.dmi',
-		overlay_state,
-		overlay_layer,
-		overlay_plane,
-	)
+	var/mutable_appearance/overlay = mutable_appearance('modular_bluemoon/modules/liquids/icons/obj/effects/liquid_overlays.dmi', overlay_state, overlay_layer, overlay_plane)
+	SET_PLANE_W_SCALAR(overlay, overlay_plane, GET_TURF_PLANE_OFFSET(src))
+	return overlay
 
 /**
  * Returns a list of over and underlays for different liquid states.
@@ -420,8 +417,10 @@
 		if(LIQUID_FIRE_STATE_INFERNO)
 			fire_icon_state = "fire_big"
 
-	. += mutable_appearance(icon, fire_icon_state, BELOW_MOB_LAYER, GAME_PLANE, appearance_flags = RESET_COLOR|RESET_ALPHA)
-	. += emissive_appearance(icon, fire_icon_state, layer = BELOW_MOB_LAYER, alpha = src.alpha)
+	var/mutable_appearance/fire_overlay = mutable_appearance(icon, fire_icon_state, BELOW_MOB_LAYER, GAME_PLANE, appearance_flags = RESET_COLOR|RESET_ALPHA)
+	SET_PLANE_W_SCALAR(fire_overlay, GAME_PLANE, GET_TURF_PLANE_OFFSET(src))
+	. += fire_overlay
+	. += emissive_appearance(icon, fire_icon_state, BELOW_MOB_LAYER, alpha = src.alpha, offset_spokesman = src)
 
 //LIQUIDS ADD - standalone smoothing (the /tg SMOOTH_BITMASK system the water icons were made for is not present in this codebase)
 /**
@@ -619,10 +618,10 @@
 		//Splash
 		if(prob(WATER_HEIGH_DIFFERENCE_SOUND_CHANCE))
 			var/sound_to_play = pick(list(
-				'modular_bluemoon/modules/liquids/sound/effects/water_wade1.ogg',
-				'modular_bluemoon/modules/liquids/sound/effects/water_wade2.ogg',
-				'modular_bluemoon/modules/liquids/sound/effects/water_wade3.ogg',
-				'modular_bluemoon/modules/liquids/sound/effects/water_wade4.ogg'
+				'sound/effects/water_wade1.ogg',
+				'sound/effects/water_wade2.ogg',
+				'sound/effects/water_wade3.ogg',
+				'sound/effects/water_wade4.ogg'
 				))
 			playsound(my_turf, sound_to_play, 60, 0)
 		var/obj/splashy = new /obj/effect/temp_visual/liquid_splash(my_turf)
@@ -683,18 +682,18 @@
 	var/turf/T = source
 	if(isobserver(AM))
 		return //ghosts, camera eyes, etc. don't make water splashy splashy
-	if(isrobotic(AM) && HAS_TRAIT(AM, TRAIT_BLUEMOON_WATER_VULNERABILITY))
+	if(isrobotic(AM) && HAS_TRAIT(AM, TRAIT_BLUEMOON_WATER_VULNERABILITY) && !(AM.movement_type & (FLYING|FLOATING)))
 		INVOKE_ASYNC(GLOBAL_PROC, /proc/synth_water_damage_start, AM)
 	if(liquid_state >= LIQUID_STATE_ANKLES)
 		if(prob(30))
 			var/sound_to_play = pick(list(
-				'modular_bluemoon/modules/liquids/sound/effects/water_wade1.ogg',
-				'modular_bluemoon/modules/liquids/sound/effects/water_wade2.ogg',
-				'modular_bluemoon/modules/liquids/sound/effects/water_wade3.ogg',
-				'modular_bluemoon/modules/liquids/sound/effects/water_wade4.ogg'
+				'sound/effects/water_wade1.ogg',
+				'sound/effects/water_wade2.ogg',
+				'sound/effects/water_wade3.ogg',
+				'sound/effects/water_wade4.ogg'
 				))
 			playsound(T, sound_to_play, 50, 0)
-		if(iscarbon(AM))
+		if(iscarbon(AM) && !(AM.movement_type & (FLYING|FLOATING)))
 			var/mob/living/carbon/C = AM
 			C.apply_status_effect(/datum/status_effect/water_affected)
 			if(liquid_state >= LIQUID_STATE_WAIST)
@@ -704,10 +703,10 @@
 		if(!(L.movement_type & FLYING))
 			if(prob(18)) // splash when walking through a shallow puddle
 				playsound(T, pick(list(
-					'modular_bluemoon/modules/liquids/sound/effects/water_wade1.ogg',
-					'modular_bluemoon/modules/liquids/sound/effects/water_wade2.ogg',
-					'modular_bluemoon/modules/liquids/sound/effects/water_wade3.ogg',
-					'modular_bluemoon/modules/liquids/sound/effects/water_wade4.ogg'
+					'sound/effects/water_wade1.ogg',
+					'sound/effects/water_wade2.ogg',
+					'sound/effects/water_wade3.ogg',
+					'sound/effects/water_wade4.ogg'
 					)), 35, 0)
 			if(prob(7))
 				L.slip(1 SECONDS, T, NO_SLIP_WHEN_WALKING, 2 SECONDS, TRUE)
@@ -718,7 +717,7 @@
 	SIGNAL_HANDLER
 	var/turf/T = source
 	if(liquid_state >= LIQUID_STATE_ANKLES && T.has_gravity(T))
-		playsound(T, 'modular_bluemoon/modules/liquids/sound/effects/splash.ogg', 50, 0)
+		playsound(T, 'sound/effects/splash.ogg', 50, 0)
 		if(iscarbon(M))
 			var/mob/living/carbon/falling_carbon = M
 
@@ -746,7 +745,7 @@
 /obj/effect/abstract/liquid_turf/proc/ExposeMyTurf()
 	var/datum/reagents/tempr = simulate_reagents_threshold(LIQUID_REAGENT_THRESHOLD_TURF_EXPOSURE)
 	if(tempr.total_volume > 0)
-		tempr.reaction(my_turf, TOUCH, tempr.total_volume)
+		tempr.reaction(my_turf, TOUCH, tempr.total_volume, from_liquid = TRUE)
 	qdel(tempr)
 
 /obj/effect/abstract/liquid_turf/proc/ChangeToNewTurf(turf/NewT)

@@ -21,6 +21,18 @@
 	var/point_type = POINT_TYPE_SCIENCE
 	var/max_repeat_usage = 6
 	var/slaver_mode = FALSE
+	var/datum/techweb/linked_techweb //BLUEMOON ADD: связанная исследовательская сеть
+
+/obj/machinery/research_table/LateInitialize()
+	. = ..()
+	AddComponent(/datum/component/techweb_holder)
+	RegisterSignal(src, COMSIG_ATOM_TECHWEB_CHANGED, PROC_REF(on_techweb_changed))
+	SEND_SIGNAL(src, COMSIG_ATOM_SET_TECHWEB, find_rnd_network_for_object(src))
+
+/obj/machinery/research_table/proc/on_techweb_changed(datum/source, datum/techweb/new_web)
+	SIGNAL_HANDLER
+
+	linked_techweb = new_web
 
 /obj/machinery/research_table/examine(mob/user)
 	. = ..()
@@ -96,7 +108,6 @@
 		else
 			to_chat(user, "<span class='warning'>You fail to unbuckle [buckled_mob].</span>")
 		return
-	UnregisterSignal(buckled_mob, COMSIG_MOB_POST_CAME)
 	say("User left, resetting scanners.")
 	return ..()
 
@@ -108,10 +119,14 @@
 			return FALSE
 	return TRUE
 
-/obj/machinery/research_table/buckle_mob(mob/living/buckled_mob, force, check_loc)
+/obj/machinery/research_table/post_buckle_mob(mob/living/buckled_mob)
+	. = ..()
 	RegisterSignal(buckled_mob, COMSIG_MOB_POST_CAME, PROC_REF(on_cum))
 	say("New user detected, tracking data.")
+
+/obj/machinery/research_table/post_unbuckle_mob(mob/living/buckled_mob)
 	. = ..()
+	UnregisterSignal(buckled_mob, COMSIG_MOB_POST_CAME)
 
 /obj/machinery/research_table/RefreshParts()
 	var/parts = 0
@@ -121,20 +136,20 @@
 		parts++
 	tier /= parts
 
-/obj/machinery/research_table/proc/on_cum(mob/living/carbon/buckled_mob, obj/item/organ/genital/target_orifice, mob/living/partner)
+/obj/machinery/research_table/proc/on_cum(mob/living/carbon/buckled_mob, target_orifice, mob/living/partner, cumin, obj/item/organ/genital/source_genital, is_hidden)
 	if(is_centcom_level(src.z) && !slaver_mode) //BLUEMOON ADD защита от абузов и набивания очков через гост кафе
 		return
 	if(!configured)
-		say("Failed to get any data, the table is not configured!")
+		announce_climax_result("Стол не настроен. Данные не получены.", is_hidden)
 		return
 	if(!istype(buckled_mob))
-		say("Failed to get any data from the subject, it is not a human.")
+		announce_climax_result("Данные получены только от людей. Этот испытуемый не подходит.", is_hidden)
 		return
 	if((buckled_mob.last_partner && buckled_mob.last_partner == buckled_mob) || buckled_mob == partner)
-		say("Failed to get any data from the subject, two are needed for the experiment!")
+		announce_climax_result("Для сбора данных нужны двое участников.", is_hidden)
 		return
 	if(users[buckled_mob.name] > (max_repeat_usage * tier))
-		say("There is already too much data from this subject.")
+		announce_climax_result("Достигнут предел данных от этого испытуемого.", is_hidden)
 		return
 	users[buckled_mob.name] += 1
 	var/points_awarded = 0
@@ -148,20 +163,21 @@
 	points_awarded *= CONFIG_GET(number/sex_table_multiplier)
 	switch(point_type)
 		if(POINT_TYPE_SCIENCE)
-			SSresearch.science_tech.add_point_list(list(TECHWEB_POINT_TYPE_GENERIC = points_awarded))
+			linked_techweb?.add_point_list(list(TECHWEB_POINT_TYPE_GENERIC = points_awarded))
 		else
 			if(slaver_mode) // Slaver version generates money for the slavers instead.
 				GLOB.slavers_credits_balance += points_awarded
 			else
 				var/datum/bank_account/D = SSeconomy.get_dep_account(ACCOUNT_CAR)
-				if(D)
-					D.adjust_money(points_awarded)
-	if(points_awarded)
-		var/add_s = points_awarded == 1 ? "" : "s"
-		say("Obtained [points_awarded] [point_type == POINT_TYPE_SCIENCE ? "point" : "credit"][add_s] from the session.")
+				D?.credit(points_awarded, ECON_WORK, memo = "Исследовательская сессия")
+	announce_climax_result("Результат сеанса в [point_type == POINT_TYPE_SCIENCE ? "очках исследования" : "кредитах"] — [points_awarded].", is_hidden)
+	playsound(src, 'sound/machines/chime.ogg', 30, 1, INTERACTION_SOUND_EXTRARANGE(is_hidden, 0), local_only = is_hidden)
+
+/obj/machinery/research_table/proc/announce_climax_result(message, is_hidden)
+	if(is_hidden)
+		audible_message(span_notice("<b>[src]</b> сообщает: «[message]»"), hearing_distance = HIDDEN_INTERACTION_RANGE, local_only = is_hidden)
 	else
-		say("Obtained no [point_type == POINT_TYPE_SCIENCE ? "points" : "credits"] from the session.") // Probably has no genitals at all
-	playsound(src, 'sound/machines/chime.ogg', 30, 1)
+		say(message)
 
 /obj/machinery/research_table/slaver
 	slaver_mode = TRUE

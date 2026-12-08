@@ -258,6 +258,13 @@
 	// unregister() на нём выдавал "docking_port unregistered multiple times".
 	if(force && registered)
 		unregister()
+	// Шаттл в полёте помнит точку отлёта, а её удаляет очистка z-уровня руины
+	if(force)
+		for(var/obj/docking_port/mobile/shuttle in SSshuttle.mobile)
+			if(shuttle.previous == src)
+				shuttle.previous = null
+			if(shuttle.destination == src)
+				shuttle.destination = null
 	. = ..()
 
 /obj/docking_port/stationary/Moved(atom/oldloc, dir, forced)
@@ -280,8 +287,8 @@
 		if(!roundstart_template)
 			CRASH("Invalid path ([sid]/[roundstart_template]) passed to docking port.")
 
-	if(roundstart_template)
-		SSshuttle.action_load(roundstart_template, src)
+	if(roundstart_template && !SSshuttle.action_load(roundstart_template, src))
+		stack_trace("Шаттл [roundstart_template.name] не встал в док [shuttle_id] ([x],[y],[z])")
 
 //returns first-found touching shuttleport
 /obj/docking_port/stationary/get_docked()
@@ -655,6 +662,12 @@
 	var/list/ripple_turfs = list()
 
 	for(var/i in 1 to L0.len)
+		//WHITE-STEEL PORT: у стыковочных портов могут быть разные размеры
+		//(например временный порт случайной посадки), из-за чего L1 короче L0.
+		//Без этой проверки ripple_area падает "list index out of bounds" и
+		//check_effects() прерывается - шаттл вообще не приземляется.
+		if(i > L1.len)
+			continue  // out of bounds
 		var/turf/T0 = L0[i]
 		var/turf/T1 = L1[i]
 		if(!T0 || !T1)
@@ -858,20 +871,20 @@
  */
 /obj/docking_port/mobile/proc/get_status_text_tgui()
 	var/obj/docking_port/stationary/dockedAt = get_docked()
-	var/docked_at = dockedAt?.name || "Unknown"
+	var/docked_at = dockedAt?.name || "Неизвестно"
 	if(istype(dockedAt, /obj/docking_port/stationary/transit))
 		if(timeLeft() > 1 HOURS)
-			return "Hyperspace"
+			return "Гиперпространство"
 		else
 			var/obj/docking_port/stationary/dst
 			if(mode == SHUTTLE_RECALL)
 				dst = previous
 			else
 				dst = destination
-			return "In transit to [dst?.name || "unknown location"]"
+			return "В пути: [dst?.name || "пункт назначения неизвестен"]"
 	// custom shuttle
 	if(mode == SHUTTLE_RECHARGING)
-		return "[docked_at], recharging [getTimerStr()]"
+		return "[docked_at], перезарядка: [getTimerStr()]"
 	else
 		return docked_at
 

@@ -160,6 +160,15 @@
 /proc/html_encode_readable(t)
 	return readd_quotes(html_encode(t))
 
+// Записи персонажа хранятся экранированными. Ограничиваем длину до кодирования.
+/proc/encode_character_record(text)
+	if(!istext(text))
+		return ""
+	return html_encode_readable(strip_control_chars(copytext_char(text, 1, MAX_FLAVOR_LEN)))
+
+/proc/normalize_character_record(text)
+	return istext(text) ? encode_character_record(html_decode(text)) : ""
+
 /// Shared finalizer for stripped_* input procs: sanitize then bound to max_length.
 /// Returns null on null input so callers can distinguish Cancel from empty text.
 /proc/finalize_stripped_input(name, max_length, no_trim)
@@ -559,29 +568,47 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 			return
 	return FALSE
 
-/proc/parsemarkdown_basic_step1(t, limited=FALSE)
+/proc/parsemarkdown_basic_step1(t, limited=FALSE, barebones=FALSE)
 	if(length(t) <= 0)
 		return
 
 	// This parses markdown with no custom rules
 
 	// Escape backslashed
+	if(!barebones)
+		t = replacetext(t, "$", "$-")
+		t = replacetext(t, "\\\\", "$1")
+		t = replacetext(t, "\\**", "$2")
+		t = replacetext(t, "\\*", "$3")
+		t = replacetext(t, "\\__", "$4")
+		t = replacetext(t, "\\_", "$5")
+		t = replacetext(t, "\\^", "$6")
+		t = replacetext(t, "\\((", "$7")
+		t = replacetext(t, "\\))", "$8")
+		t = replacetext(t, "\\|", "$9")
+		t = replacetext(t, "\\%", "$0")
+		t = replacetext(t, "\\!", "$a")
 
-	t = replacetext(t, "$", "$-")
-	t = replacetext(t, "\\\\", "$1")
-	t = replacetext(t, "\\**", "$2")
-	t = replacetext(t, "\\*", "$3")
-	t = replacetext(t, "\\__", "$4")
-	t = replacetext(t, "\\_", "$5")
-	t = replacetext(t, "\\^", "$6")
-	t = replacetext(t, "\\((", "$7")
-	t = replacetext(t, "\\))", "$8")
-	t = replacetext(t, "\\|", "$9")
-	t = replacetext(t, "\\%", "$0")
+		// Разбираем !текст! до того, как разметка из звёздочек использует ! как служебный маркер.
+		if(findtextEx(t, "!"))
+			var/static/regex/bold_exclamation = regex(@"!(?!\s)([^!\r\n]+?)(?<!\s)!", "g")
+			t = replacetext(t, bold_exclamation, "<b>$1</b>")
 
-	// Escape  single characters that will be used
-
+	// Сохраняем обычные восклицательные знаки.
 	t = replacetext(t, "!", "$a")
+
+	// Parse colour (Twilight Axis style: -=RRGGBB text =- )
+	if(!barebones)
+		var/regex/hexgex = regex(@"(?<=-=)(.{6})")
+		while(hexgex.Find(t))
+			var/endblock = findtext(t, "=-", hexgex.index)
+			if(!endblock)
+				break
+			var/c_code = sanitize_hexcolor(hexgex.match, 6, TRUE)
+			var/prefix = copytext(t, 1, hexgex.index - 2)
+			var/middle = copytext(t, hexgex.index + 6, endblock)
+			var/suffix = copytext(t, endblock + 2)
+			t = prefix + "<font color='[c_code]'>" + middle + "</font>" + suffix
 
 	// Parse hr and small
 
@@ -641,25 +668,31 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 
 	// Parse headers
 
-	t = replacetext(t, regex("^#(?!#) ?(.+)$", "gm"), "<h2>$1</h2>")
-	t = replacetext(t, regex("^##(?!#) ?(.+)$", "gm"), "<h3>$1</h3>")
-	t = replacetext(t, regex("^###(?!#) ?(.+)$", "gm"), "<h4>$1</h4>")
-	t = replacetext(t, regex("^#### ?(.+)$", "gm"), "<h5>$1</h5>")
+	if(!barebones)
+		t = replacetext(t, regex("^#(?!#) ?(.+)$", "gm"), "<h2>$1</h2>")
+		t = replacetext(t, regex("^##(?!#) ?(.+)$", "gm"), "<h3>$1</h3>")
+		t = replacetext(t, regex("^###(?!#) ?(.+)$", "gm"), "<h4>$1</h4>")
+		t = replacetext(t, regex("^#### ?(.+)$", "gm"), "<h5>$1</h5>")
 
 	// Parse most rules
 
-	t = replacetext(t, regex("\\*(\[^\\*\]*)\\*", "g"), "<i>$1</i>")
-	t = replacetext(t, regex("_(\[^_\]*)_", "g"), "<i>$1</i>")
-	t = replacetext(t, "<i></i>", "!")
-	t = replacetext(t, "</i><i>", "!")
-	t = replacetext(t, regex("\\!(\[^\\!\]+)\\!", "g"), "<b>$1</b>")
-	t = replacetext(t, regex("\\^(\[^\\^\]+)\\^", "g"), "<font size=\"4\">$1</font>")
-	t = replacetext(t, regex("\\|(\[^\\|\]+)\\|", "g"), "<center>$1</center>")
-	t = replacetext(t, "!", "</i><i>")
+	if(!barebones)	//Barebones swaps * for + and | for bold and italics respectively, used in say / emote code.
+		t = replacetext(t, regex("\\*(\[^\\*\]*)\\*", "g"), "<i>$1</i>")
+		t = replacetext(t, regex("_(\[^_\]*)_", "g"), "<i>$1</i>")
+		t = replacetext(t, "<i></i>", "!")
+		t = replacetext(t, "</i><i>", "!")
+		t = replacetext(t, regex("\\!(\[^\\!\]+)\\!", "g"), "<b>$1</b>")
+		t = replacetext(t, regex("\\^(\[^\\^\]+)\\^", "g"), "<font size=\"4\">$1</font>")
+		t = replacetext(t, regex("\\|(\[^\\|\]+)\\|", "g"), "<center>$1</center>")
+		t = replacetext(t, "!", "</i><i>")
+	else
+		t = replacetext(t, regex("\\+(\[^\\+\]+)\\+", "g"), "<b>$1</b>")
+		t = replacetext(t, regex("\\|(\[^\\|\]+)\\|", "g"), "<i>$1</i>")
+		t = replacetext(t, regex("\\_(\[^\\_\]+)\\_", "g"), "<u>$1</u>")
 
 	return t
 
-/proc/parsemarkdown_basic_step2(t)
+/proc/parsemarkdown_basic_step2(t, hyperlink=FALSE)
 	if(length(t) <= 0)
 		return
 
@@ -681,11 +714,14 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 	t = replacetext(t, "$0", "%")
 	t = replacetext(t, "$-", "$")
 
+	if(hyperlink)
+		t = replacetext(t, regex(@"https?:\/\/[^\s$.?#].[^\s]*", "gi"), "<a href=\"$0\">$0</a>")
+
 	return t
 
-/proc/parsemarkdown_basic(t, limited=FALSE)
-	t = parsemarkdown_basic_step1(t, limited)
-	t = parsemarkdown_basic_step2(t)
+/proc/parsemarkdown_basic(t, limited=FALSE, barebones=FALSE, hyperlink=FALSE)
+	t = parsemarkdown_basic_step1(t, limited, barebones)
+	t = parsemarkdown_basic_step2(t, hyperlink)
 	return t
 
 /proc/parsemarkdown(t, mob/user=null, limited=FALSE)
@@ -702,6 +738,7 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 	t = replacetext(t, regex("%f(?:ield)?(?=\\s|$)", "igm"), "<span class=\"paper_field\"></span>")
 
 	t = parsemarkdown_basic_step2(t)
+	// Keep hyperlink off for paper; flavor texts enable it explicitly via parsemarkdown_basic(..., hyperlink=TRUE)
 
 	// Manage whitespace
 
@@ -928,6 +965,10 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 /proc/random_capital_letter()
 	return uppertext(pick(GLOB.alphabet))
 
+/// Регэксп, в котором body стоит целым словом. \b в BYOND не считает кириллицу буквами. body уже экранирован (REGEX_QUOTE).
+/proc/whole_word_regex(body, flags)
+	return regex(@"(?<![\wа-яёА-ЯЁ])" + body + @"(?![\wа-яёА-ЯЁ])", flags)
+
 /proc/unintelligize(message)
 	var/regex/word_boundaries = regex(@"\b[\S]+\b", "g")
 	var/prefix = message[1]
@@ -961,7 +1002,8 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 		if(!replace_whitespace && (char in whitespace))
 			out += char
 			continue
-		if(replace_letters_only && (!ISINRANGE(char, 65, 90) && !ISINRANGE(char, 97, 122)))
+		var/code = text2ascii(char)
+		if(replace_letters_only && (!ISINRANGE(code, 65, 90) && !ISINRANGE(code, 97, 122)))
 			out += char
 			continue
 		out += prob(replaceprob)? pick(replacementchars) : char
@@ -1050,7 +1092,7 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 		BODY_ZONE_R_LEG = "правой ноге",
 		BODY_ZONE_PRECISE_L_FOOT = "левой ступне",
 		BODY_ZONE_PRECISE_R_FOOT = "правой ступне",
-		"chest" = "груди",
+		"chest" = "туловище",
 		"mouth" = "ротовой полости",
 		"groin" = "паховой области",
 		"head" = "голове",
@@ -1067,7 +1109,7 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 		"правая нога" = "правой ноги",
 		"левая ступня" = "левой ступни",
 		"правая ступня" = "правой ступни",
-		"грудь" = "груди",
+		"туловище" = "туловища",
 		"рот" = "ротовой полости",
 		"пах" = "паховой области",
 		"голова" = "головы",
@@ -1084,7 +1126,7 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 		"правая нога" = "правой ногой",
 		"левая ступня" = "левой ступней",
 		"правая ступня" = "правой ступней",
-		"грудь" = "грудью",
+		"туловище" = "туловищем",
 		"рот" = "ртом",
 		"пах" = "пахом",
 		"голова" = "головой",
@@ -1093,7 +1135,8 @@ GLOBAL_LIST_INIT(binary, list("0","1"))
 
 /proc/ru_exam_parse_zone(zone)
 	var/static/list/zone_names = list(
-		"chest" = "грудь",
+		"грудь" = "туловище",
+		"chest" = "туловище",
 		"mouth" = "рот",
 		"groin" = "пах",
 		"head" = "голова",

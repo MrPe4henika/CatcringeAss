@@ -1,35 +1,37 @@
-/// Повторная установка ДНК-замка не должна менять описание шасси, в том числе после применения emag.
-/datum/unit_test/mecha_dna_lock_description/proc/operate_lock(obj/vehicle/sealed/mecha/mech, list/href_list)
-	mech.Topic(null, href_list)
+// Повторная установка ДНК-замка не должна менять описание шасси, в том числе после применения emag.
+/datum/unit_test/mecha_dna_lock_description/proc/operate_lock(obj/vehicle/sealed/mecha/mech, datum/tgui/ui, action)
+	return mech.ui_act(action, list(), ui, ui.state)
 
 /datum/unit_test/mecha_dna_lock_description/Run()
 	var/obj/vehicle/sealed/mecha/working/ripley/mech = allocate(/obj/vehicle/sealed/mecha/working/ripley)
 	var/mob/living/carbon/human/pilot = allocate(/mob/living/carbon/human)
 	pilot.forceMove(mech)
 	mech.add_occupant(pilot)
-	mech.desc = "Custom chassis description."
+	var/datum/tgui/ui = allocate(/datum/tgui, pilot, mech, "Mecha")
+	mech.desc = "Особое описание шасси."
 	var/original_description = mech.desc
 	for(var/cycle in 1 to 2)
-		pilot.name = "Test Pilot [cycle]"
-		world.PushUsr(pilot, CALLBACK(src, PROC_REF(operate_lock)), mech, list("dna_lock" = "1"))
-		TEST_ASSERT_EQUAL(mech.dna_lock, pilot.dna.unique_enzymes, "The pilot must actually set the lock")
-		TEST_ASSERT_EQUAL(mech.dna_lock_name, pilot.name, "The lock must remember its owner's name")
+		pilot.real_name = "Test Pilot [cycle]"
+		pilot.name = "Masked Pilot [cycle]"
+		world.PushUsr(pilot, CALLBACK(src, PROC_REF(operate_lock)), mech, ui, "dna_lock")
+		TEST_ASSERT_EQUAL(mech.dna_lock, pilot.dna.unique_enzymes, "Пилот должен установить ДНК-замок через TGUI")
+		TEST_ASSERT_EQUAL(mech.dna_lock_name, pilot.real_name, "Замок должен запоминать настоящее имя пилота, даже если он скрывает его маской")
 		var/list/locked_examine = mech.examine(pilot)
 		var/lock_lines = 0
 		for(var/line in locked_examine)
 			if(findtext(line, "Этот мех заблокирован ДНК"))
 				lock_lines++
-		TEST_ASSERT_EQUAL(lock_lines, 1, "Examine must contain exactly one DNA lock notice")
-		TEST_ASSERT_EQUAL(mech.desc, original_description, "Locking must not edit desc")
-		world.PushUsr(pilot, CALLBACK(src, PROC_REF(operate_lock)), mech, list("reset_dna" = "1"))
-		TEST_ASSERT_NULL(mech.dna_lock, "Reset must clear the lock")
-		TEST_ASSERT_NULL(mech.dna_lock_name, "Reset must clear the display name")
-		TEST_ASSERT(!findtext(jointext(mech.examine(pilot), "\n"), "Этот мех заблокирован ДНК"), "Unlocked examine must not show a stale lock")
-	world.PushUsr(pilot, CALLBACK(src, PROC_REF(operate_lock)), mech, list("dna_lock" = "1"))
+		TEST_ASSERT_EQUAL(lock_lines, 1, "Осмотр должен содержать ровно одно сообщение о ДНК-замке")
+		TEST_ASSERT_EQUAL(mech.desc, original_description, "Установка замка не должна изменять desc")
+		world.PushUsr(pilot, CALLBACK(src, PROC_REF(operate_lock)), mech, ui, "reset_dna")
+		TEST_ASSERT_NULL(mech.dna_lock, "Сброс должен удалять ДНК-замок")
+		TEST_ASSERT_NULL(mech.dna_lock_name, "Сброс должен удалять сохранённое имя владельца")
+		TEST_ASSERT(!findtext(jointext(mech.examine(pilot), "\n"), "Этот мех заблокирован ДНК"), "После снятия замка осмотр не должен сообщать о блокировке")
+	world.PushUsr(pilot, CALLBACK(src, PROC_REF(operate_lock)), mech, ui, "dna_lock")
 	var/obj/item/card/emag/emag = allocate(/obj/item/card/emag)
 	mech.emag_act(pilot, emag)
-	TEST_ASSERT_NULL(mech.dna_lock_name, "Emag must also clear the display name")
-	TEST_ASSERT_EQUAL(mech.desc, original_description, "Emag must preserve unrelated custom descriptions")
+	TEST_ASSERT_NULL(mech.dna_lock_name, "Взлом emag должен удалять сохранённое имя владельца")
+	TEST_ASSERT_EQUAL(mech.desc, original_description, "Взлом emag должен сохранять описание шасси")
 
 /datum/unit_test/portable_turret_relocation/Run()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human)
@@ -121,6 +123,105 @@
 
 /datum/unit_test/mime_pda_and_lipstick
 	var/saved_debug_signal
+
+/datum/unit_test/pda_camera_share_photo
+	var/saved_debug_signal
+
+/datum/unit_test/pda_messenger_new_recipient_draft/Run()
+	var/obj/item/modular_computer/pda/source = allocate(/obj/item/modular_computer/pda)
+	var/obj/item/modular_computer/pda/target = allocate(/obj/item/modular_computer/pda)
+	target.imprint_id("Тестовый получатель", "Повар")
+	var/datum/computer_file/program/messenger/source_app = locate() in source.get_all_files()
+	var/datum/computer_file/program/messenger/target_app = locate() in target.get_all_files()
+	var/target_ref = REF(target_app)
+	GLOB.pda_messenger_directory_time = -1
+	TEST_ASSERT(target_ref in source_app.get_messengers(), "Получателя нет в адресной книге.")
+	source_app.view_messages(target_ref)
+	TEST_ASSERT_NULL(source_app.find_chat_by_recipient(target_ref), "Открытие нового адресата создало пустой чат.")
+	source_app.view_messages(null, "")
+	TEST_ASSERT_NULL(source_app.find_chat_by_recipient(target_ref), "Выход без черновика создал пустой чат.")
+
+	source_app.view_messages(target_ref)
+	source_app.view_messages(null, "Черновик новому адресату")
+	var/datum/pda_chat/chat = source_app.find_chat_by_recipient(target_ref)
+	TEST_ASSERT_NOTNULL(chat, "Выход с черновиком не создал чат.")
+	TEST_ASSERT_EQUAL(chat.message_draft, "Черновик новому адресату", "Черновик нового адресата потерян.")
+	TEST_ASSERT(chat.visible_in_recents, "Чат с черновиком пропал из недавних.")
+	source_app.view_messages(target_ref)
+	TEST_ASSERT_EQUAL(source_app.viewing_messages_of, REF(chat), "Адресная книга не открыла чат с черновиком.")
+	source_app.view_messages(null, "")
+	TEST_ASSERT_EQUAL(chat.message_draft, "", "Пустой ввод не очистил предыдущий черновик.")
+
+/datum/unit_test/pda_camera_share_photo/Destroy()
+	if(!isnull(saved_debug_signal))
+		SSnetworks.ntnet_debug_global_signal = saved_debug_signal
+	return ..()
+
+/datum/unit_test/pda_camera_share_photo/Run()
+	var/mob/living/carbon/human/sender = allocate(/mob/living/carbon/human)
+	var/obj/item/modular_computer/pda/source = allocate(/obj/item/modular_computer/pda)
+	var/obj/item/modular_computer/pda/target = allocate(/obj/item/modular_computer/pda)
+	sender.put_in_hands(source)
+	source.imprint_id("Фотограф", "Ассистент")
+	target.imprint_id("Получатель", "Повар")
+	var/datum/computer_file/program/pda_camera/camera = locate() in source.get_all_files()
+	var/datum/computer_file/program/messenger/source_app = locate() in source.get_all_files()
+	var/datum/computer_file/program/messenger/target_app = locate() in target.get_all_files()
+	TEST_ASSERT(camera && source_app && target_app, "На тестовых ПДА отсутствует камера или мессенджер.")
+	saved_debug_signal = SSnetworks.ntnet_debug_global_signal
+	SSnetworks.ntnet_debug_global_signal = TRUE
+	GLOB.pda_messenger_directory_time = -1
+	camera.share_contacts = source_app.get_messengers()
+	var/contact_ref = REF(target_app)
+	TEST_ASSERT(contact_ref in camera.share_contacts, "Получателя нет в адресной книге.")
+	TEST_ASSERT_EQUAL(camera.get_share_messenger(sender), source_app, "Камера не видит мессенджер своего ПДА.")
+	remove_messenger(source_app)
+	remove_messenger(target_app)
+
+	var/datum/picture/draft = allocate(/datum/picture)
+	draft.picture_image = icon('icons/obj/items_and_weapons.dmi', "photo")
+	source.picture = draft
+	source_app.admin_photo_url = "https://example.invalid/draft.png"
+	var/datum/picture/local_photo = new
+	local_photo.picture_image = icon('icons/effects/camera_image_base.dmi', "")
+	camera.tab = "local"
+	camera.selected_id = "local"
+	camera.local_photos = list("local" = local_photo)
+	TEST_ASSERT(camera.share_photo(sender, contact_ref), "Локальный снимок не попал в черновик.")
+	TEST_ASSERT_EQUAL(source.active_program, source_app, "После выбора получателя не открылся мессенджер.")
+	TEST_ASSERT_NULL(target_app.find_chat_by_recipient(REF(source_app)), "Выбор получателя отправил сообщение без подтверждения.")
+	var/datum/pda_chat/draft_chat = source_app.get_compose_chat()
+	var/base64 = local_photo.get_base64()
+	TEST_ASSERT_EQUAL(draft_chat?.photo_attachment, "data:image/png;base64,[base64]", "В черновик попал другой снимок.")
+	TEST_ASSERT(source_app.send_chat_message(sender, "Подпись к снимку", draft_chat), "Снимок с подписью не отправился.")
+	TEST_ASSERT_NULL(draft_chat.photo_attachment, "Успешно отправленное вложение осталось в черновике.")
+	var/datum/pda_chat/chat = target_app.find_chat_by_recipient(REF(source_app))
+	TEST_ASSERT(chat && length(chat.messages) == 1, "Получатель не получил локальный снимок.")
+	var/datum/pda_message/received = chat.messages[1]
+	TEST_ASSERT_EQUAL(received.photo_name, "data:image/png;base64,[base64]", "Получен другой снимок.")
+	TEST_ASSERT_EQUAL(received.message, "Подпись к снимку", "Текст не прошёл вместе с вложением.")
+	TEST_ASSERT_EQUAL(source.picture, draft, "Снимок в черновике мессенджера заменён.")
+	TEST_ASSERT_EQUAL(source_app.admin_photo_url, "https://example.invalid/draft.png", "Ссылка в черновике мессенджера сброшена.")
+
+	COOLDOWN_RESET(source_app, last_text)
+	TEST_ASSERT(source.switch_program(camera, sender), "Не удалось перейти к галерее.")
+	camera.tab = "cloud"
+	camera.selected_id = "cloud"
+	camera.cloud_selection = new
+	var/album_url = "https://example.invalid/album.png"
+	camera.cloud_selection.picture_url = album_url
+	draft_chat.message_draft = "Текст до выбора снимка"
+	camera.share_contacts = source_app.get_messengers()
+	target.toff = TRUE
+	TEST_ASSERT(!camera.share_photo(sender, contact_ref), "Выключенный ПДА получил снимок.")
+	target.toff = FALSE
+	TEST_ASSERT(camera.open_photo_chat(sender, source_app, draft_chat, camera.get_selection()), "Облачный снимок не попал в черновик.")
+	TEST_ASSERT_EQUAL(draft_chat.message_draft, "Текст до выбора снимка", "Выбор снимка стёр набранный текст.")
+	TEST_ASSERT_EQUAL(draft_chat.photo_attachment, album_url, "После закрытия галереи вложение пропало.")
+	TEST_ASSERT(source_app.send_chat_message(sender, draft_chat.message_draft, draft_chat), "Не удалось отправить облачный снимок.")
+	TEST_ASSERT_EQUAL(length(chat.messages), 2, "Облачный снимок не появился в переписке.")
+	received = chat.messages[2]
+	TEST_ASSERT_EQUAL(received.photo_name, album_url, "Потеряна ссылка на снимок из альбома.")
 
 /datum/unit_test/mime_pda_and_lipstick/Destroy()
 	if(!isnull(saved_debug_signal))

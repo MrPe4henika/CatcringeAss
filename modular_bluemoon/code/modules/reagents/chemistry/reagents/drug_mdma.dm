@@ -69,7 +69,7 @@
 	var/datum/component/mood/mood = M.GetComponent(/datum/component/mood)
 	mood?.setSanity(SANITY_NEUTRAL)
 	var/sound/sound = sound(pick('modular_bluemoon/sound/hallucinations/mdma/slowslippy.ogg'), TRUE)
-	sound.environment = 35
+	sound.environment = SOUND_ENVIRONMENT_DRUGGED
 	sound.volume = 75
 	SEND_SOUND(M.client, sound)
 	M.sound_environment_override = SOUND_ENVIRONMENT_DRUGGED
@@ -137,7 +137,7 @@
 /obj/item/reagent_containers/pill/powder_mdma
 	name = "МДМА"
 	desc = "Горстка небольших кристаликов нежно-розового цвета."
-	icon = 'modular_bluemoon/icons/obj/moredrugs.dmi'
+	icon = 'modular_bluemoon/icons/obj/drugs.dmi'
 	icon_state = "mdmapowder"
 	volume = 5
 	list_reagents = list(/datum/reagent/drug/mdma = 5)

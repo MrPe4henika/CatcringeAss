@@ -2,7 +2,7 @@
 	name ="explosive bolt"
 	icon_state= "bolter"
 	damage = 50
-	armour_penetration = BULLET_BR2   // BLUEMOON ADD
+	armour_penetration = BULLET_BR20 //вообще всё равно - щитспавн оружие
 
 /obj/item/projectile/bullet/gyro/on_hit(atom/target, blocked = FALSE)
 	..()
@@ -15,17 +15,18 @@
 	desc = "Boom."
 	icon_state= "missile"
 	damage = 75
-	armour_penetration = BULLET_BR5   // BLUEMOON ADD: ракета = BR5
+	armour_penetration = BULLET_BR13
 	sharpness = NONE
 	shrapnel_type = null
 	ricochets_max = 0
 	/// Whether we do extra damage when hitting a mech or silicon
 	var/anti_armour_damage = 75
 	/// Whether the rocket is capable of instantly killing a living target
+	var/allow_crit_gib = TRUE
 
 /obj/item/projectile/bullet/a84mm/on_hit(atom/target, blocked = 0, pierce_hit)
 	var/random_crit_gib = FALSE
-	if(isliving(target) && prob(5))
+	if(allow_crit_gib && isliving(target) && prob(5))
 		var/mob/living/gibbed_dude = target
 		// if(gibbed_dude.stat < UNCONSCIOUS)
 		gibbed_dude.say("ЭТО ЁБАННАЯ РАКЕТ-", forced = "hit by rocket")
@@ -62,6 +63,7 @@ among other potential differences. This granularity is helpful for things like t
 	armour_penetration = 100
 	dismemberment = 100
 	anti_armour_damage = 25
+	armour_penetration = BULLET_BR10
 
 /obj/item/projectile/bullet/a84mm/he/do_boom(atom/target, blocked=0)
 	explosion(target, devastation_range = -1, heavy_impact_range = 1, light_impact_range = 3, flame_range = 4, flash_range = 1, adminlog = FALSE)
@@ -71,7 +73,7 @@ among other potential differences. This granularity is helpful for things like t
 	desc = "Boom."
 	icon_state = "missile"
 	damage = 50
-	armour_penetration = BULLET_BR5   // BLUEMOON ADD
+	armour_penetration = BULLET_BR13
 	dismemberment = 50
 	anti_armour_damage = 50
 

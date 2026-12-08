@@ -109,6 +109,8 @@ GLOBAL_PROTECT(admin_verbs_admin)
 	/client/proc/reload_director_config,	/*горячая перезагрузка config/director.json*/
 	/client/proc/director_simulate_verb,	/*оффлайн-прогон битов директора без ожидания реального времени*/
 	/client/proc/director_panel_verb,	/*TGUI-панель директора*/
+	/client/proc/economy_panel,	/*TGUI-панель экономики: журнал, счета, рынок, конфиг*/
+	/client/proc/democracy_admin,	/*BLUEMOON ADD - панель демократических голосований*/
 	)
 GLOBAL_LIST_INIT(admin_verbs_ban, list(/client/proc/DB_ban_panel, /client/proc/stickybanpanel))
 GLOBAL_PROTECT(admin_verbs_ban)
@@ -183,12 +185,16 @@ GLOBAL_LIST_INIT(admin_verbs_debug, world.AVerbsDebug())
 GLOBAL_PROTECT(admin_verbs_debug)
 /world/proc/AVerbsDebug()
 	return list(
+	/client/proc/inspect_player_saves,
 	/client/proc/restart_controller,
 	/client/proc/cmd_admin_list_open_jobs,
 	/client/proc/Debug2,
+	/client/proc/force_knot,
 	/client/proc/toggle_ntnet_debug,
 	/client/proc/set_parallax_profile,
 	/client/proc/show_parallax_state,
+	/client/proc/multiz_debug_panel,
+	/client/proc/space_sectors_panel,
 	/client/proc/cmd_debug_make_powernets,
 	/client/proc/cmd_debug_mob_lists,
 	/client/proc/cmd_admin_delete,
@@ -197,11 +203,14 @@ GLOBAL_PROTECT(admin_verbs_debug)
 	/client/proc/enable_debug_verbs,
 	/client/proc/callproc,
 	/client/proc/callproc_datum,
+#ifdef ENABLE_SDQL2
 	/client/proc/SDQL2_query,
+#endif
 	/client/proc/test_movable_UI,
 	/client/proc/test_snap_UI,
 	/client/proc/debugNatureMapGenerator,
 	/client/proc/movement_probe_toggle,
+	/client/proc/fractional_movement_toggle,
 	/client/proc/check_bomb_impacts,
 	/proc/machine_upgrade,
 	/client/proc/populate_world,
@@ -218,6 +227,7 @@ GLOBAL_PROTECT(admin_verbs_debug)
 	/client/proc/map_template_upload,
 	/client/proc/jump_to_ruin,
 	/client/proc/clear_dynamic_transit,
+	/client/proc/reset_tram,
 	/client/proc/toggle_medal_disable,
 	/client/proc/view_runtimes,
 	/client/proc/view_gc_failures,
@@ -252,6 +262,8 @@ GLOBAL_PROTECT(admin_verbs_debug)
 	/client/proc/discordnulls,
 	/client/proc/generate_wikichem_list, //DO NOT PRESS UNLESS YOU WANT SUPERLAG
 	/client/proc/allow_browser_inspect,
+	/client/proc/loadout_crypto_debug,
+	/client/proc/democracy_admin,	/*BLUEMOON ADD - панель демократических голосований*/
 	#ifdef TESTING
 	/datum/admins/proc/machines_benchmark,
 	#endif
@@ -349,7 +361,8 @@ GLOBAL_LIST_INIT(admin_verbs_hideable, list(
 	/client/proc/debug_huds,
 	/client/proc/cmd_admin_man_up, //CIT CHANGE - adds man up verb
 	/client/proc/cmd_admin_man_up_global, //CIT CHANGE - ditto
-	/client/proc/allow_browser_inspect
+	/client/proc/allow_browser_inspect,
+	/client/proc/loadout_crypto_debug,
 	))
 GLOBAL_PROTECT(admin_verbs_hideable)
 

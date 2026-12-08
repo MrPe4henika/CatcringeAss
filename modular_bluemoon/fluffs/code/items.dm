@@ -220,7 +220,7 @@
 	if(istype(cl, /obj/item/clothing/under))
 		var/obj/item/clothing/under/u = cl
 		u.can_adjust = FALSE
-	cl.armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 0, ACID = 0)
+	cl.set_armor_type(/datum/armor/none)
 	cl.body_parts_covered = NONE
 	user.visible_message(span_warning("[user] modifies [cl], now it not have armor and not covering anything!"),span_warning("You modify the [cl], now it not have armor and not covering anything!"))
 	uses--
@@ -228,3 +228,92 @@
 		qdel(src)
 
 ////////////////////////
+
+/obj/item/modkit/kumiko_ncr_riot_helmet
+	name = "NCR riot helmet kit"
+	desc = "A modkit for making a riot helmet into ncr riot helmet."
+	product = /obj/item/clothing/head/helmet/riot/kumiko_ncr_riot_helmet
+	fromitem = list(/obj/item/clothing/head/helmet/riot)
+
+/obj/item/modkit/kumiko_ncr_bulletproof_helmet
+	name = "NCR plate bulletproof helmet kit"
+	desc = "A modkit for making a bulletproof helmet into ncr bulletproof helmet."
+	product = /obj/item/clothing/head/helmet/alt/kumiko_ncr_bulletproof_helmet
+	fromitem = list(/obj/item/clothing/head/helmet/alt)
+
+/obj/item/modkit/kumiko_ncr_armor_vest
+	name = "NCR armor vest kit"
+	desc = "A modkit for making a plate carrier into a ncr duster."
+	product = /obj/item/clothing/suit/armor/vest/alt/kumiko_ncr_ranger
+	fromitem = list(/obj/item/clothing/suit/armor/vest/alt)
+
+/obj/item/modkit/kumiko_ncr_bulletproof
+	name = "NCR ranger bulletproof kit"
+	desc = "A modkit for making a bulletproof armor into a ncr ranger duster."
+	product = /obj/item/clothing/suit/armor/bulletproof/kumiko_ncr_custom
+	fromitem = list(/obj/item/clothing/suit/armor/bulletproof)
+
+/obj/item/modkit/kumiko_ncr_riot
+	name = "NCR ranger riot kit"
+	desc = "A modkit for making a riot armor into a ncr ranger duster."
+	product = /obj/item/clothing/suit/armor/riot/kumiko_ncr_elite_desert
+	fromitem = list(/obj/item/clothing/suit/armor/riot)
+
+/////////////////////
+
+///obj/item/shovel/spade/pan
+//	name = "pan"
+//	desc = "Old and fancy"
+//	hitsound = "modular_bluemoon/sound/items/frying_pan.ogg"
+//	icon_state = "pan"
+//	icon = "modular_bluemoon/fluffs/icons/obj/melee.dmi"
+
+/obj/item/modkit/snub
+	name = "Revolver snub conversion"
+	desc = "A modkit for making an old version."
+	product = /obj/item/gun/ballistic/revolver/Apostle/snub/old
+	fromitem = list(/obj/item/gun/ballistic/revolver/Apostle/snub)
+
+/obj/item/modkit/anathema
+	name = "Anathema revolver conversion"
+	desc = "A modkit for making a jukebox into an acradorian version."
+	product = /obj/item/gun/ballistic/revolver/anathema/old
+	fromitem = list(/obj/item/gun/ballistic/revolver/anathema)
+
+/obj/item/modkit/irae
+	name = "Irae Revolver conversion"
+	desc = "A modkit for making a jukebox into an acradorian version."
+	product = /obj/item/gun/ballistic/revolver/Dies_Irae/old
+	fromitem = list(/obj/item/gun/ballistic/revolver/Dies_Irae)
+
+/obj/item/modkit/apostle
+	name = "Revolver conversion"
+	desc = "A modkit for making a jukebox into an acradorian version."
+	product = /obj/item/gun/ballistic/revolver/Apostle/old
+	fromitem = list(/obj/item/gun/ballistic/revolver/Apostle)
+
+/obj/item/choice_beacon/pet/grindelpukh
+	name = "Маяк призыва Гриндельпуха"
+	desc = "Заказывает доставку красной панды по кличке Гриндельпух."
+	pets = list("Гриндельпух" = /mob/living/simple_animal/pet/redpanda/grindelpukh)
+	allow_custom_pet_name = FALSE
+	var/static/once_used = FALSE
+
+/obj/item/choice_beacon/pet/grindelpukh/canUseBeacon(mob/living/user)
+	if(once_used)
+		to_chat(user, span_warning("Этот питомец уже был вызван."))
+		return FALSE
+	. = ..()
+
+/obj/item/choice_beacon/pet/grindelpukh/create_choice_atom(atom/choice, mob/owner)
+	. = ..()
+	if(.)
+		once_used = TRUE
+
+/mob/living/simple_animal/pet/redpanda/grindelpukh
+	name = "Гриндельпух"
+	gold_core_spawnable = NO_SPAWN
+
+/mob/living/simple_animal/pet/redpanda/grindelpukh/Initialize(mapload)
+	. = ..()
+	update_size(2)

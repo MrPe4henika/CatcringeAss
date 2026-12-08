@@ -77,20 +77,13 @@
 ///Фолбэк пола, пока конфиг не загружен. Живое значение - GLOB.ai_pursuit_min_move_delay.
 #define AI_PURSUIT_MIN_MOVE_DELAY AI_LEGACY_MOVE_DELAY_DS(AI_PURSUIT_BASELINE_MOVE_TO_DELAY)
 
-///Во сколько раз обычная фауна медленнее БЕГУЩЕГО игрока. Пол больше не
-///константа: числа выше калибровали, когда в репозиторном конфиге стоял
-///RUN_DELAY 2.5, и 1.5 дс были 0.6 от скорости игрока. На проде RUN_DELAY всегда
-///был 1.5, то есть пол по факту означал ПАРИТЕТ, а комментарий про "не быстрее
-///1.25x" описывал несуществующее поведение. Привязка к живому конфигу убирает
-///весь этот класс расхождений: правка скорости игрока сама тянет за собой мобов.
-///
-///Оговорка про квантование, и она определяет само число: цена шага кратна
-///world.tick_lag, а movement_quantize_delay округляет к ближайшей ступени с
-///ничьей ВНИЗ (round() в DM это floor). При RUN_DELAY 1.5 и тике 0.5 всё, что
-///меньше 1.75, схлопывается обратно в 1.5, то есть в паритет. Промежуточных
-///значений на этой сетке не существует: соседние достижимые скорости - 1.5
-///(паритет) и 2.0. Коэффициент выбран так, чтобы попасть во вторую.
-#define AI_PURSUIT_SPEED_RATIO 1.25
+///Во сколько раз обычная фауна медленнее бегущего игрока: пол погони = RUN_DELAY * это число.
+///При RUN_DELAY 1.5 даёт те же 2.0 дс, на которых фауна жила до дробного шага игрока.
+#define AI_PURSUIT_SPEED_RATIO (4 / 3)
+
+///Бег игрока (дс), под который балансировались move_to_delay мобов. Задержки ИИ
+///масштабируются на RUN_DELAY / это число, так что отношение скоростей к игроку не меняется.
+#define AI_SPEED_REFERENCE_RUN_DELAY 1.5
 
 ///Потолок дальности стрельбы AI (тайлы). Экран игрока - радиус 7, а легаси
 ///стрелял по всему vision_range 9: жертва получала очередь от стрелка, которого
@@ -115,6 +108,10 @@
 ///around a corner keeps its reach; raise it if playtesting still sees mobs give up on reachable
 ///prey behind cover, lower it to reclaim more of the failed-search saving.
 #define AI_JPS_DETOUR_SLACK 16
+///Союзник встал на маршрут: короткий поиск в обход ведёт к клетке маршрута на столько шагов впереди
+#define AI_JPS_REPAIR_SPAN 4
+///Запас радиуса короткого обхода сверх расстояния до точки возврата на маршрут
+#define AI_JPS_REPAIR_SLACK 4
 
 ///Ключ отчёта get_path_to(): TRUE = JPS исчерпал открытый список и доказал, что чистого
 ///маршрута в радиусе поиска нет. Ранние выходы и отмена ключ не ставят.
@@ -314,6 +311,18 @@
 #define BB_AI_OBSTACLE_POLICY "BB_ai_obstacle_policy"
 ///Типкэш объектов, которые МОЖНО ломать на пути (null = любые плотные)
 #define BB_AI_OBSTACLE_WHITELIST "BB_ai_obstacle_whitelist"
+///Слабая ссылка на преграду, по которой моб бьёт сейчас
+#define BB_AI_SMASH_BLOCKER "BB_ai_smash_blocker"
+///Сколько ударов подряд ушло в эту преграду
+#define BB_AI_SMASH_ATTEMPTS "BB_ai_smash_attempts"
+///Брошенные преграды: слабая ссылка -> world.time, до которого их не трогать
+#define BB_AI_ABANDONED_OBSTACLES "BB_ai_abandoned_obstacles"
+///Преграду, на которую нужно больше ударов, моб не ломает, а ищет другой путь
+#define AI_OBSTACLE_MAX_SMASH_HITS 15
+///Столько ударов подряд по одной преграде - и моб сдаётся: её урон не виден оценке (иммунитет, ремонт)
+#define AI_OBSTACLE_SMASH_ATTEMPT_LIMIT 20
+///Сколько брошенная преграда не рассматривается ни маршрутом, ни ударом
+#define AI_OBSTACLE_ABANDON_TIME (2 MINUTES)
 
 // ===== Тактические сабтри =====
 
@@ -339,6 +348,26 @@
 #define BB_AI_APPROACH_TILE_AT "BB_ai_approach_tile_at"
 ///Как часто мили-моб перевыбирает тайл подхода
 #define AI_APPROACH_REPICK_COOLDOWN (1 SECONDS)
+///Экономия ИИ орды (общая память стаи, пропуск неизменных подхода и плана). Бенч орды
+///(--define=AI_HORDE_BENCH) переключает её на лету, чтобы мерить с ней и без в одном мире.
+#ifdef AI_HORDE_BENCH
+#define AI_HORDE_SAVINGS GLOB.ai_horde_savings
+#else
+#define AI_HORDE_SAVINGS TRUE
+#endif
+///Экономия поиска пути ИИ; бенч орды (hostile_ai_path_bench) переключает её на лету
+#ifdef AI_HORDE_BENCH
+#define AI_PATH_SAVINGS GLOB.ai_path_savings
+#else
+#define AI_PATH_SAVINGS TRUE
+#endif
+///Экономия большой толпы (дальний обзор объектов, отказы стаи, окно ячеек); бенч драки
+///орды (hostile_ai_horde_brawl_bench) переключает её на лету
+#ifdef AI_HORDE_BENCH
+#define AI_CROWD_SAVINGS GLOB.ai_crowd_savings
+#else
+#define AI_CROWD_SAVINGS TRUE
+#endif
 ///Дальше этого виляние/окружение не планируем - просто бежим к цели
 #define AI_WEAVE_MAX_DIST 7
 ///Дальность уклончивого подхода против ОПОЗНАННОГО стрелка. Обычная семёрка -

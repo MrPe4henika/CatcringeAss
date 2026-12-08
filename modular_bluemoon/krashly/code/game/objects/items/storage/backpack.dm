@@ -40,11 +40,20 @@
 	item_state = "inteq_webbing"
 	content_overlays = FALSE
 
+/obj/item/storage/belt/military/inteq/full/PopulateContents()
+	new /obj/item/ammo_box/magazine/ak12/ap(src)
+	new /obj/item/ammo_box/magazine/ak12/ap(src)
+	new /obj/item/ammo_box/magazine/ak12/ap(src)
+	new /obj/item/grenade/plastic/x4(src)
+	new /obj/item/grenade/clusterbuster(src)
+	new /obj/item/grenade/syndieminibomb(src)
+	new /obj/item/grenade/syndieminibomb(src)
+
 //Duffels
 
 /obj/item/storage/backpack/duffelbag/syndie/inteq
 	name = "Suspicious Looking Duffel Bag"
-	desc = "A large duffel bag for holding extra tactical supplies."
+	desc = "Вместительная сумка-баул для хранения и транспортировки тактического снаряжения. Продуманный объем позволяет легко разместить всю необходимую экипировку, а фирменные литые шевроны ИнтеКью по бокам подчеркивают надежность и стиль изделия."
 	icon = 'modular_bluemoon/krashly/icons/obj/clothing/backpack.dmi'
 	mob_overlay_icon = 'modular_bluemoon/krashly/icons/mob/clothing/backpack.dmi'
 	icon_state = "duffel-inteq"
@@ -224,7 +233,7 @@
 	new /obj/item/ammo_box/magazine/pistolm9mm(src)
 	new /obj/item/ammo_box/magazine/pistolm9mm(src)
 	new /obj/item/reagent_containers/food/drinks/bottle/vodka/badminka(src)
-	new /obj/item/reagent_containers/syringe/stimulants(src)
+	new /obj/item/reagent_containers/hypospray/medipen/stimulants(src)
 	new /obj/item/grenade/syndieminibomb(src)
 
 /obj/item/storage/backpack/duffelbag/syndie/inteq/shredderbundle

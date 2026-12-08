@@ -259,7 +259,7 @@
 	TEST_ASSERT_EQUAL(subject.active_hotspot, burning, "premise: the tile must own the hotspot we just built")
 	// The fixture has to be able to sustain a fire, or both branches below would
 	// bail out on the fuel check and the test would prove nothing.
-	TEST_ASSERT(turf_has_fire_fuel(subject.air, burning.temperature, subject.z), "premise: the fixture tile must hold burnable fuel")
+	TEST_ASSERT(turf_has_fire_fuel(subject.air, burning.temperature), "premise: the fixture tile must hold burnable fuel")
 	TEST_ASSERT(subject.air.get_oxidation_power(burning.temperature) >= 0.5, "premise: the fixture tile must hold an oxidiser")
 
 	var/temperature_before = burning.temperature
@@ -437,6 +437,8 @@
 
 	// Карта загружена - тот же вызов обязан будить как раньше. Это путь турфа,
 	// ставшего планетарным уже в игре, и именно он в симуляции и важен.
+	// Пробуждение отложено до StopLoadingMap(), а его тест не зовёт.
+	SSair.queued_for_activation -= subject
 	SSair.map_loading = FALSE
 	subject.update_air_ref(AIR_REF_PLANETARY_TURF)
 	TEST_ASSERT_EQUAL(length(SSair.active_turfs), baseline + 1, "вне загрузки карты планетарный турф не попал в очередь")

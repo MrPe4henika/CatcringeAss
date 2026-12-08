@@ -207,7 +207,7 @@
 		QDEL_NULL(cable)
 
 /mob/living/silicon/pai/proc/process_heartbeat()
-	var/mob/living/M = card.loc
+	var/mob/living/M = remote_control || card.loc
 	var/count = 0
 	while(!isliving(M))
 		if(!M || !M.loc || count >= 6)
@@ -228,12 +228,16 @@
 /mob/living/silicon/pai/Login()
 	..()
 	usr << browse_rsc('html/paigrid.png')			// Go ahead and cache the interface resources as early as possible
-	if(client)
-		client.perspective = EYE_PERSPECTIVE
-		if(holoform)
-			client.eye = src
-		else
-			client.eye = card
+	reset_perspective()
+
+/mob/living/silicon/pai/proc/get_camera_target()
+	var/obj/item/mod/control/mod = remote_control
+	if(istype(mod) && mod.ai == src && loc == mod)
+		return mod
+	return holoform ? src : card
+
+/mob/living/silicon/pai/reset_perspective(atom/target)
+	return ..(target || get_camera_target())
 
 /mob/living/silicon/pai/get_status_tab_items()
 	. += ..()
@@ -825,6 +829,7 @@
 			data["crew_manifest"] += list(list(
 				"name" = t.fields["name"],
 				"rank" = t.fields["rank"],
+				"head" = is_manifest_record_head(t.fields["real_rank"], t.fields["rank"], t.fields["custom_job"]),
 			))
 
 	// Medical records list
@@ -872,7 +877,7 @@
 			"alg_d" = medicalActive2.fields["alg_d"],
 			"cdi" = medicalActive2.fields["cdi"],
 			"cdi_d" = medicalActive2.fields["cdi_d"],
-			"notes" = medicalActive2.fields["notes"],
+			"notes" = html_decode(medicalActive2.fields["notes"]),
 		)
 
 	// Active security record
@@ -896,7 +901,7 @@
 			"mi_crim_d" = securityActive2.fields["mi_crim_d"],
 			"ma_crim" = securityActive2.fields["ma_crim"],
 			"ma_crim_d" = securityActive2.fields["ma_crim_d"],
-			"notes" = securityActive2.fields["notes"],
+			"notes" = html_decode(securityActive2.fields["notes"]),
 		)
 
 	// Atmosphere
@@ -924,7 +929,7 @@
 	// Bioscan data
 	data["bioscan"] = null
 	if(subscreen == 1 && screen == "medicalhud")
-		var/mob/living/M = card.loc
+		var/mob/living/M = remote_control || card.loc
 		var/count = 0
 		while(!isliving(M))
 			if(!M || !M.loc || count >= 6)
@@ -1106,7 +1111,7 @@
 			signaler.code = max(1, signaler.code)
 			return TRUE
 		if("directive_dna")
-			var/mob/living/M = card.loc
+			var/mob/living/M = remote_control || card.loc
 			var/count = 0
 			while(!isliving(M))
 				if(!M || !M.loc)

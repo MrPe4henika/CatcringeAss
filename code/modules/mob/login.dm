@@ -42,12 +42,20 @@
 		hud_used.show_hud(hud_used.hud_version)
 		hud_used.update_ui_style(ui_style2icon(client.prefs?.UI_style)) // клиент может быть в разборке: ui_style2icon(null) отдаёт стиль по умолчанию
 
-	. = ..()
+	// Встроенный Login ищет мобу без места свободную клетку возле (1,1,1) обходом карты:
+	// вход HK-47, которого сажают в капсулу уже после ключа, стоил 3.6 с стоп-кадра (раунд 10618).
+	if(loc)
+		. = ..()
+	else
+		client.statobj = src
+		. = TRUE
 
 	if(!client)
 		return FALSE
 
-	// SEND_SIGNAL(src, COMSIG_MOB_LOGIN)
+	SEND_SIGNAL(src, COMSIG_MOB_LOGIN)
+	if(!client)
+		return FALSE
 
 	if (key != client.key)
 		key = client.key
@@ -75,6 +83,7 @@
 	update_client_colour()
 	update_mouse_pointer()
 	if(client)
+		client.update_right_click_mode()
 		client.view_size?.resetToDefault()
 		if(client.player_details && istype(client.player_details))
 			if(client.player_details.player_actions.len)
@@ -96,10 +105,8 @@
 	if(has_field_of_vision && CONFIG_GET(flag/use_field_of_vision))
 		LoadComponent(/datum/component/field_of_vision, field_of_vision_type)
 
-	// Rendering is already (re)loaded twice by this point: show_hud() above runs
-	// reload_rendering() (hud.dm), and view_size.resetToDefault() runs change_view()
-	// which does the same clickcatcher + parallax Reset + fullscreen reload. A third
-	// full parallax rebuild per Login was pure waste.
+	// Rendering is already reloaded by this point: show_hud() above runs reload_rendering() (hud.dm),
+	// and view_size.resetToDefault() runs change_view(). No parallax rebuild is needed here.
 
 	AddElement(/datum/element/weather_listener, /datum/weather/ash_storm, ZTRAIT_ASHSTORM, GLOB.ash_storm_sounds)
 

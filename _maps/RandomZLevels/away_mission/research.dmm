@@ -1823,7 +1823,7 @@
 /area/awaymission/research/interior/security)
 "dU" = (
 /obj/structure/rack,
-/obj/item/gun/ballistic/automatic/fal,
+/obj/item/gun/ballistic/automatic/wt550/standart,
 /obj/item/ammo_box/magazine/fal,
 /obj/item/ammo_box/magazine/fal,
 /obj/effect/turf_decal/tile/red{
@@ -3147,7 +3147,7 @@
 	name = "Geneticist";
 	oxy_damage = 55;
 	suit = /obj/item/clothing/suit/toggle/labcoat/genetics;
-	uniform = /obj/item/clothing/under/rank/medical/geneticist
+	uniform = /obj/item/clothing/under/rank/rnd/geneticist
 	},
 /obj/effect/decal/cleanable/blood,
 /obj/effect/turf_decal/tile/purple{
@@ -4261,7 +4261,7 @@
 	name = "Geneticist";
 	oxy_damage = 55;
 	suit = /obj/item/clothing/suit/toggle/labcoat/genetics;
-	uniform = /obj/item/clothing/under/rank/medical/geneticist
+	uniform = /obj/item/clothing/under/rank/rnd/geneticist
 	},
 /obj/effect/decal/cleanable/blood,
 /obj/effect/turf_decal/tile/purple{
@@ -5111,7 +5111,7 @@
 	name = "Geneticist";
 	oxy_damage = 55;
 	suit = /obj/item/clothing/suit/toggle/labcoat/genetics;
-	uniform = /obj/item/clothing/under/rank/medical/geneticist
+	uniform = /obj/item/clothing/under/rank/rnd/geneticist
 	},
 /obj/effect/decal/cleanable/blood,
 /obj/effect/turf_decal/tile/blue{
@@ -5986,7 +5986,7 @@
 	name = "Geneticist";
 	oxy_damage = 55;
 	suit = /obj/item/clothing/suit/toggle/labcoat/genetics;
-	uniform = /obj/item/clothing/under/rank/medical/geneticist
+	uniform = /obj/item/clothing/under/rank/rnd/geneticist
 	},
 /turf/open/floor/mineral/titanium/blue,
 /area/awaymission/research/exterior)

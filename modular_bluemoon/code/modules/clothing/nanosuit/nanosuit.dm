@@ -43,7 +43,7 @@
 	desc = "Boots part of a nanosuit. Slip resistant. Property of CryNet Systems."
 	clothing_flags = NOSLIP
 	gas_transfer_coefficient = 0.01
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 100, FIRE = 0, ACID = 0)
+	armor_type = /datum/armor/bio100
 	resistance_flags = INDESTRUCTIBLE | FIRE_PROOF | ACID_PROOF | FREEZE_PROOF
 	item_flags = DROPDEL
 
@@ -57,7 +57,7 @@
 	desc = "CryNet-issue guerrilla tackling gloves built into the nanosuit. Fireproof, shock resistant, and tuned for devastating rushes."
 	resistance_flags = INDESTRUCTIBLE | FIRE_PROOF | ACID_PROOF | FREEZE_PROOF
 	gas_transfer_coefficient = 0.01
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 100, FIRE = 0, ACID = 0)
+	armor_type = /datum/armor/bio100
 	item_flags = DROPDEL
 	tackle_stam_cost = 35
 	base_knockdown = 1.5 SECONDS
@@ -176,7 +176,8 @@
 	item_state = "nanosuit"
 	name = "nanosuit"
 	desc = "Some sort of alien future suit. It looks very robust. Property of CryNet Systems."
-	armor = list(MELEE = 45, BULLET = 45, LASER = 45, ENERGY = 50, BOMB = 80, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 40)
+	armor_type = /datum/armor/nano
+	brc_mitigation_bonus = 15  // BLUEMOON ADD
 	allowed = list(/obj/item/gun, /obj/item/melee, /obj/item/grenade, /obj/item/nullrod, /obj/item/ammo_box, /obj/item/ammo_casing, /obj/item/tank/internals)
 	heat_protection = CHEST|GROIN|LEGS|FEET|ARMS|HANDS					//Uncomment to enable firesuit protection
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
@@ -597,7 +598,7 @@
 	//item_color = "nano"
 	siemens_coefficient = 0
 	gas_transfer_coefficient = 0.01
-	armor = list(MELEE = 45, BULLET = 45, LASER = 45, ENERGY = 50, BOMB = 80, BIO = 100, RAD = 100, FIRE = 100, ACID = 100, WOUND = 40)
+	armor_type = /datum/armor/nano
 	resistance_flags = INDESTRUCTIBLE | FIRE_PROOF | ACID_PROOF | FREEZE_PROOF //No longer shall our kind be foiled by lone chemists with spray bottles!
 	heat_protection = HEAD
 	max_heat_protection_temperature = FIRE_IMMUNITY_MAX_TEMP_PROTECT
@@ -726,6 +727,7 @@
 		Wearer.verbs -= help_verb
 
 /obj/item/clothing/suit/space/hardsuit/nano/proc/bootSequence()
+//Перевести на таймеры надо :(
 	helmet.display_visor_message("Crynet - UEFI v1.32 Syndicate Systems")
 	sleep(10)
 	helmet.display_visor_message("P.O.S.T. Загрузка...")
@@ -796,8 +798,7 @@
 		return TRUE
 	if(findtext(streak,HEAD_EXPLOSION))
 		streak = ""
-		HeadStomp(A,D)
-		return TRUE
+		return HeadStomp(A,D)
 	return FALSE
 
 /datum/martial_art/nanosuit/proc/PowerPunch(mob/living/carbon/human/A, mob/living/carbon/human/D)
@@ -813,6 +814,8 @@
 	return TRUE
 
 /datum/martial_art/nanosuit/proc/HeadStomp(mob/living/carbon/human/A, mob/living/carbon/human/D)
+	if(!A.get_num_supporting_limbs())
+		return FALSE
 	var/obj/item/bodypart/head/head = D.get_bodypart(BODY_ZONE_HEAD)
 	if(head)
 		head.drop_limb()
@@ -842,10 +845,11 @@
 	return TRUE
 
 /datum/martial_art/nanosuit/harm_act(var/mob/living/carbon/human/A, var/mob/living/carbon/D)
-	var/picked_hit_type = pick("бьёт", "пинает")
+	var/has_legs = A.get_num_supporting_limbs() > 0
+	var/picked_hit_type = has_legs ? pick("бьёт", "пинает") : "бьёт"
 	var/bonus_damage = 15 // must exceed TRAIT_TOUGHT_DAMAGE (10) to harm tough targets
 	var/quick = FALSE
-	if(D.resting || !(D.mobility_flags & MOBILITY_STAND))//we can hit ourselves
+	if(has_legs && (D.resting || !(D.mobility_flags & MOBILITY_STAND))) // Придавливать цель можно ногой или действующим опорным хвостом.
 		bonus_damage += 5
 		picked_hit_type = "топчется по"
 		if(A.zone_selected == BODY_ZONE_HEAD && D.get_bodypart(BODY_ZONE_HEAD) && (!A.resting || (A.mobility_flags & MOBILITY_STAND)))
@@ -873,9 +877,9 @@
 			D.Paralyze(60)
 			D.visible_message("<span class='warning'>[A] бьет [D] очень сильно!", \
 							span_userdanger("[A] бьет меня очень сильно"))
-		else if(A.resting && (D.mobility_flags & MOBILITY_STAND)) //but we can't legsweep ourselves!
-			D.visible_message("<span class='warning'>[A] ломает колено [D]!", \
-								span_userdanger("[A] ломает тебе колено!"))
+		else if(has_legs && D.get_num_supporting_limbs() && A.resting && (D.mobility_flags & MOBILITY_STAND)) // Подсечка действует и на опорный хвост.
+			D.visible_message(span_warning("[A] подсекает [D] [HAS_TRAIT(A, TRAIT_NAGA_ANATOMY) ? "хвостом" : "ногой"]!"), \
+				span_userdanger("[A] подсекает вас [HAS_TRAIT(A, TRAIT_NAGA_ANATOMY) ? "хвостом" : "ногой"]!"))
 			playsound(get_turf(A), 'sound/effects/hit_kick.ogg', 50, TRUE, -1)
 			bonus_damage += 5
 			D.Paralyze(60)
@@ -893,8 +897,12 @@
 							span_userdanger("[A] промахивается по мне!"))
 			playsound(get_turf(D), 'sound/weapons/punchmiss.ogg', 25, TRUE, -1)
 			return TRUE
-	D.visible_message(span_danger("[A] [quick?"быстро":""] [picked_hit_type] [D]!") , \
-					span_userdanger("[A] [quick?"быстро":""] [picked_hit_type] меня!"))
+	if(HAS_TRAIT(A, TRAIT_NAGA_ANATOMY) && (picked_hit_type == "пинает" || picked_hit_type == "топчется по"))
+		D.visible_message(span_danger("[A] [quick ? "быстро " : ""][picked_hit_type == "топчется по" ? "с силой придавливает" : "бьёт"] [D] хвостом!"), \
+			span_userdanger("[A] [quick ? "быстро " : ""][picked_hit_type == "топчется по" ? "с силой придавливает" : "бьёт"] вас хвостом!"))
+	else
+		D.visible_message(span_danger("[A] [quick?"быстро":""] [picked_hit_type] [D]!") , \
+						span_userdanger("[A] [quick?"быстро":""] [picked_hit_type] меня!"))
 	if(picked_hit_type == "пинает" || picked_hit_type == "топчется по")
 		A.do_attack_animation(D, ATTACK_EFFECT_KICK)
 		playsound(get_turf(D), 'sound/weapons/cqchit2.ogg', 50, TRUE, -1)

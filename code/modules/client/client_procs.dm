@@ -28,6 +28,8 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 #define CHURN_REPORT_THRESHOLD 10
 /// Сколько РАЗНЫХ ckey должны переподключиться за окно, чтобы это считалось штормом.
 #define CHURN_ALERT_DISTINCT_CKEYS 5
+/// Доля онлайна, с которой начинается шторм: при сотне игроков фон - около двух реконнектов за окно.
+#define CHURN_ALERT_ONLINE_FRACTION 0.1
 /// Окно наблюдения за переподключениями.
 #define CHURN_ALERT_WINDOW (2 MINUTES)
 /// Не чаще одного крика в эфир за этот срок.
@@ -51,7 +53,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 			stale += key
 	GLOB.recent_reconnects -= stale
 	var/distinct = length(GLOB.recent_reconnects)
-	if(distinct < CHURN_ALERT_DISTINCT_CKEYS)
+	if(distinct < max(CHURN_ALERT_DISTINCT_CKEYS, round(length(GLOB.clients) * CHURN_ALERT_ONLINE_FRACTION)))
 		return
 	GLOB.last_churn_alert = world.time
 	var/list/who = list()
@@ -97,6 +99,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 
 #undef CHURN_REPORT_THRESHOLD
 #undef CHURN_ALERT_DISTINCT_CKEYS
+#undef CHURN_ALERT_ONLINE_FRACTION
 #undef CHURN_ALERT_WINDOW
 #undef CHURN_ALERT_COOLDOWN
 
@@ -122,9 +125,11 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	If you have any  questions about this stuff feel free to ask. ~Carn
 	*/
 
-///Дорогой Topic раньше был неотличим от анонимного "DM вне МК" в логе тик-спайков:
-///замеряет синхронную часть (до первого сна) и пишет медленные в кольцо SStick_spikes
-/client/proc/record_slow_topic(topic_started, href, context)
+///Дорогой Topic раньше был неотличим от анонимного "DM вне МК" в логе тик-спайков: медленные пишутся в кольцо SStick_spikes.
+///Уснувший Topic (alert, input, stoplag) не пишется: разность TICK_USAGE по разным тикам приписала бы ему чужую работу тика пробуждения.
+/proc/record_slow_topic(ckey, topic_started, topic_started_time, href, context)
+	if(world.time != topic_started_time)
+		return
 	var/cost_ms = TICK_DELTA_TO_MS(TICK_USAGE - topic_started)
 	if(!SStick_spikes || cost_ms < SStick_spikes.slow_work_threshold_ms)
 		return
@@ -140,6 +145,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 		return
 
 	var/topic_started = TICK_USAGE
+	var/topic_started_time = world.time
 
 	// asset_cache
 	var/asset_cache_job
@@ -164,7 +170,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 			"ingress usr=[usr] usr_eq_mob=[usr == mob] type=[topic_type] window_id=[window_id] payload_len=[payload_len] href=[href_preview]",
 			context = "client/Topic")
 	if(tgui_Topic(href_list))
-		record_slow_topic(topic_started, href, "tgui")
+		record_slow_topic(ckey, topic_started, topic_started_time, href, "tgui")
 		return
 
 	if(href_list["legacy_zoom_set"])
@@ -209,6 +215,18 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 			return
 	if(href_list["reload_tguipanel"])
 		nuke_chat()
+	if(href_list["statbrowser_pick_color"])
+		var/color_key = href_list["statbrowser_pick_color"]
+		var/static/list/color_keys = list(
+			"--bg-primary", "--bg-secondary", "--text-primary", "--text-secondary", "--text-muted", "--accent", "--border", "--health-good", "--health-warn", "--health-bad",
+			"--emote-button-bg", "--emote-button-hover", "--emote-button-text", "--emote-button-border", "--emote-button-custom-bg", "--emote-button-me-bg", "--emote-accent",
+		)
+		if(!(color_key in color_keys))
+			return
+		var/new_color = tgui_input_color(src, "Выберите цвет оформления панели.", "Цвет панели", href_list["color"])
+		if(new_color && statbrowser_ready)
+			src << output("[url_encode(color_key)];[url_encode(new_color)]", "statbrowser:set_settings_color")
+		return
 	if(href_list["reload_statbrowser"])
 		statbrowser_ready = FALSE
 		statpanel_protocol_acked = FALSE
@@ -221,6 +239,13 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	log_href("[src] (usr:[usr]\[[COORD(usr)]\]) : [hsrc ? "[hsrc] " : ""][href]")
 
 	last_activity = world.time
+
+	var/emote_action = href_list["statpanel_emotes"]
+	if(emote_action)
+		if(statbrowser_ready && prefs)
+			if(emote_action == "emotes/resetOrder" || (text2num(href_list["slot"]) == prefs.default_slot && (stat_tab == STATPANEL_EMOTES_TAB || emote_action == "emotes/setSync")))
+				tgui_panel?.emotes_handle_stat_action(href_list)
+		return
 
 	//byond bug ID:2256651
 	if (asset_cache_job && (asset_cache_job in completed_asset_jobs))
@@ -267,13 +292,13 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 			if (inprefs)
 				return
 			inprefs = TRUE
-			. = prefs.process_link(usr,href_list)
+			. = prefs.process_antag_opt_in_href(usr, href_list)
 			inprefs = FALSE
-			record_slow_topic(topic_started, href, "prefs")
+			record_slow_topic(ckey, topic_started, topic_started_time, href, "prefs")
 			return
 		if("vars")
 			. = view_var_Topic(href,href_list,hsrc)
-			record_slow_topic(topic_started, href, "vars")
+			record_slow_topic(ckey, topic_started, topic_started_time, href, "vars")
 			return .
 
 	switch(href_list["action"])
@@ -285,13 +310,16 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 			return
 
 	..()	//redirect to hsrc.Topic()
-	record_slow_topic(topic_started, href, hsrc ? "hsrc [hsrc]" : "base")
+	record_slow_topic(ckey, topic_started, topic_started_time, href, hsrc ? "hsrc [hsrc]" : "base")
 
 /client/proc/handle_statpanel_click(list/href_list)
 	var/atom/target = locate(href_list["statpanel_item_target"])
 	if(!target)
 		return
 	var/turf/listed = mob?.listed_turf
+	// Игрок кликает из панели только по осматриваемой клетке, админ и ментор - по ссылкам тикетов и SDQL
+	if(!holder && !mentor_datum && (!listed || (target != listed && target.loc != listed)))
+		return
 	var/refresh_listed_turf = listed && get_turf(target) == listed
 	if(refresh_listed_turf)
 		mark_listed_turf_dirty(force_icon_refresh = TRUE)
@@ -376,7 +404,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 		update_listed_turf_watch(T)
 		mark_listed_turf_dirty()
 		return
-	if(old_listed)
+	if(old_listed && old_listed.name != T?.name)
 		panel_tabs -= old_listed.name
 	mob.listed_turf = T
 	update_listed_turf_watch(T)
@@ -388,13 +416,24 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	listed_turf_dirty = !!T
 	listed_turf_icon_refresh_pending = FALSE
 
-/client/proc/open_listed_turf(turf/T)
+/client/proc/list_turf_from_alt_click(turf/target, atom/clicked)
+	var/mode = prefs ? prefs.alt_click_turf_mode : ALT_CLICK_TURF_ALWAYS
+	var/switch_tab = mode == ALT_CLICK_TURF_ALWAYS || (mode == ALT_CLICK_TURF_ONLY && clicked == target)
+	open_listed_turf(target, switch_tab)
+
+/client/proc/open_listed_turf(turf/T, switch_tab = TRUE)
 	if(!mob || !T)
+		return
+	var/turf/current_turf = mob.listed_turf
+	// Фоновый просмотр не заменяет тайл, вкладка которого открыта у игрока.
+	if(!switch_tab && current_turf && current_turf != T && stat_tab == current_turf.name)
 		return
 	set_listed_turf(T)
 	if(!statbrowser_ready)
+		listed_turf_switch_pending = switch_tab
 		return
-	src << output("[url_encode(json_encode(T.name))];", "statbrowser:create_listedturf")
+	listed_turf_switch_pending = FALSE
+	src << output("[url_encode(json_encode(T.name))];[switch_tab ? 1 : 0]", "statbrowser:create_listedturf")
 	SSstatpanels.refresh_listed_turf(src, force_send = TRUE)
 
 /client/proc/clear_listed_turf(send_output = TRUE)
@@ -412,6 +451,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	listed_turf_dirty = FALSE
 	listed_turf_dirty_at = 0
 	listed_turf_icon_refresh_pending = FALSE
+	listed_turf_switch_pending = FALSE
 	if(send_output && statbrowser_ready)
 		src << output("", "statbrowser:remove_listedturf")
 
@@ -503,10 +543,6 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 /// ответа клиента, и на плохом канале это секунды - результат нужен только ради текста
 /// предупреждения, так что на пути входа в игру ему делать нечего.
 #define ASSET_CACHE_BROWSER_CHECK_DELAY (10 SECONDS)
-/// Через сколько после логина подгонять вьюпорт. fit_viewport - это winget на размеры
-/// плюс до трёх round-trip'ов коррекции подряд; путь change_view откладывает его ровно
-/// по той же причине.
-#define LOGIN_FIT_VIEWPORT_DELAY (1 SECONDS)
 
 /client/New(TopicData)
 	last_activity = world.time
@@ -516,6 +552,8 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 
 	if(connection != "seeker" && connection != "web")//Invalid connection type.
 		return null
+
+	fractional_movement = new(FRACTIONAL_MOVEMENT_NATIVE)
 
 	// Цена этого подключения по этапам - см. client_connect_probe.dm
 	var/datum/client_connect_probe/connect_probe = new(ckey)
@@ -544,6 +582,8 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 		GLOB.preferences_datums[ckey] = prefs
 
 	addtimer(CALLBACK(src, PROC_REF(ensure_keys_set), prefs), 10)	//prevents possible race conditions
+	// Разносим прогрев справочников по времени, чтобы массовый вход не собирал их в одном тике.
+	addtimer(CALLBACK(prefs, TYPE_PROC_REF(/datum/preferences, prewarm_character_setup)), rand(2 SECONDS, 5 SECONDS), TIMER_UNIQUE | TIMER_OVERRIDE)
 
 	prefs.last_ip = address				//these are gonna be used for banning
 	prefs.last_id = computer_id			//these are gonna be used for banning
@@ -594,7 +634,8 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 			var/datum/admin_rank/localhost_rank = new("!localhost!", R_EVERYTHING, R_DBRANKS, R_EVERYTHING) //+EVERYTHING -DBRANKS *EVERYTHING
 			new /datum/admins(localhost_rank, ckey, 1, 1)
 
-	if(fexists(roundend_report_file()))
+	// tgui-снимок может существовать без старого HTML-отчёта (и наоборот).
+	if(fexists(roundend_report_file()) || fexists(roundend_report_tgui_file()))
 		add_verb(src, /client/proc/show_previous_roundend_report)
 
 	var/full_version = "[byond_version].[byond_build ? byond_build : "xxx"]"
@@ -693,6 +734,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	var/breaking_version = CONFIG_GET(number/client_error_version)
 	var/breaking_build = CONFIG_GET(number/client_error_build)
 	var/warn_version = CONFIG_GET(number/client_warn_version)
+	var/warn_build = CONFIG_GET(number/client_warn_build)
 	if (byond_version < breaking_version || (byond_version == breaking_version && byond_build < breaking_build))		//Out of date client.
 		to_chat_immediate(src, span_danger("<b>Your version of BYOND is too old:</b>"))
 		to_chat_immediate(src, CONFIG_GET(string/client_error_message))
@@ -706,19 +748,20 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 			disconnect_reason = "сервер: версия BYOND ниже минимальной"
 			qdel(src)
 			return FALSE
-	else if (byond_version < warn_version)	// Bluemoon Edit: Better byond warning //We have words for this client.
+	else if (byond_version < warn_version || (byond_version == warn_version && byond_build < warn_build))
 		if(CONFIG_GET(flag/client_warn_popup))
-			var/msg = "<b>Your version of byond may be getting out of date:</b><br>"
+			var/msg = "<html><head><meta charset='UTF-8'><title>Версия BYOND</title></head><body>"
+			msg += "<b>Доступна рекомендуемая версия BYOND:</b><br>"
 			msg += CONFIG_GET(string/client_warn_message) + "<br><br>"
-			msg += "Your version: [byond_version]<br>"
-			msg += "Required version to remove this message: [warn_version] or later<br>" // Bluemoon Edit: Better byond warning
-			msg += "Visit <a href=\"https://secure.byond.com/download\">BYOND's website</a> to get the latest version of BYOND.<br>"
+			msg += "Ваша версия: [byond_version].[byond_build]<br>"
+			msg += "Рекомендуемая версия: [warn_version].[warn_build] или новее<br>"
+			msg += "Обновление доступно на <a href=\"https://www.byond.com/download/\">сайте BYOND</a>.<br></body></html>"
 			src << browse(msg, "window=warning_popup")
 		else
-			to_chat(src, "<span class='danger'><b>Your version of byond may be getting out of date:</b></span>")
+			to_chat(src, span_notice("<b>Доступна рекомендуемая версия BYOND:</b>"))
 			to_chat(src, CONFIG_GET(string/client_warn_message))
-			to_chat(src, "Your version: [byond_version]")
-			to_chat(src, "Required version to remove this message: [warn_version] or later") // Bluemoon Edit: Better byond warning
+			to_chat(src, "Ваша версия: [byond_version].[byond_build]. Рекомендуемая версия: [warn_version].[warn_build] или новее.")
+			to_chat(src, "Обновление доступно на <a href=\"https://www.byond.com/download/\">сайте BYOND</a>.")
 
 	if (connection == "web" && !connecting_admin)
 		if (!CONFIG_GET(flag/allow_webclient))
@@ -837,7 +880,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	normalize_ui_layout()
 	// Подгонка вьюпорта - самая тяжёлая пачка round-trip'ов на логине: winget на размеры
 	// плюс цикл коррекции. Откладываем, как это уже делает change_view.
-	addtimer(CALLBACK(src, VERB_REF(fit_viewport)), LOGIN_FIT_VIEWPORT_DELAY)
+	queue_fit_viewport()
 	Master.UpdateTickRate()
 	connect_probe.mark("хвост")
 	connect_probe.finish(round_login_index)
@@ -851,7 +894,6 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	to_chat(src, "<span class='warning'>Unable to access asset cache browser, if you are using a custom skin file, please allow DS to download the updated version, if you are not, then make a bug report. This is not a critical issue but can cause issues with resource downloading, as it is impossible to know when extra resources arrived to you.</span>")
 
 #undef ASSET_CACHE_BROWSER_CHECK_DELAY
-#undef LOGIN_FIT_VIEWPORT_DELAY
 
 //////////////
 //DISCONNECT//
@@ -1127,6 +1169,10 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	winset(src, "statwindow", "is-minimized=false")
 
 /client/Del()
+	var/screen_count = length(screen)
+	var/image_count = length(images)
+	var/mob/logout_mob = mob
+	var/destroy_started = TICK_USAGE_REAL
 	if(!gc_destroyed)
 		// Клиента удаляет сам BYOND, минуя qdel() - а COMSIG_PARENT_QDELETING рассылает
 		// именно qdel(). Без этой рассылки при обычном дисконнекте не срабатывала ни одна
@@ -1134,20 +1180,22 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 		// клиентом, а держатели экранных объектов не успевали снять их до screen.Cut().
 		SEND_SIGNAL(src, COMSIG_PARENT_QDELETING, FALSE)
 		Destroy() //Clean up signals and timers.
-	// ..() здесь - это встроенное удаление, внутри которого BYOND и обходит мир,
-	// вычищая уцелевшие ссылки. Меряем именно его: половина дисконнектов прошлого
-	// раунда стоила около полусекунды заморозки, и без этой отметки детектор
-	// спайков валит их в общую кучу "внешний столл", где они выглядят как проблема
-	// хоста, а не наша. Порог тот же, что у остальной медленной работы.
-	var/deletion_started = TICK_USAGE
+	var/destroy_cost_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - destroy_started)
+	var/refs_before_logout = refcount(src)
 	. = ..()
 	if(!SStick_spikes)
 		return
-	var/deletion_cost_ms = TICK_DELTA_TO_MS(TICK_USAGE - deletion_started)
-	if(deletion_cost_ms >= SStick_spikes.slow_work_threshold_ms)
-		SStick_spikes.record_slow_work("del", "/client (логаут)", deletion_cost_ms)
+	var/report = "[ckey]: Destroy [round(destroy_cost_ms, 0.1)]мс, refcount до Logout [refs_before_logout], моб [logout_mob ? logout_mob.type : "нет"], экран [screen_count], картинок [image_count]"
+	// Встроенный ..() mob.Logout() не зовёт: BYOND вызывает его уже после выхода из Del(), сразу за ним
+	// освобождает клиента и уцелевшие ссылки на него ищет обходом мира. Итог подводит /mob/Logout().
+	if(logout_mob)
+		logout_mob.logout_report = list("\ref[src]", report, destroy_cost_ms)
+	else
+		SStick_spikes.record_slow_work("логаут", report, destroy_cost_ms)
 
 /client/Destroy()
+	QDEL_NULL(fractional_movement)
+	QDEL_NULL(viewport_fit_queue)
 	GLOB.clients -= src
 	GLOB.directory -= ckey
 	log_access("Logout: [key_name(src)] | [connection_forensics()]")
@@ -1162,8 +1210,8 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	// Отложенные одиночные записи префов ждут таймера склейки. Игрок уходит - дописываем
 	// их сейчас: датум префов переживёт логаут и таймер бы отработал, но настройка,
 	// изменённая в последние секунды, иначе доедет до диска только если сервер доживёт до
-	// срабатывания. Пустой буфер до диска не доходит, так что обычный логаут бесплатен.
-	prefs?.flush_single_prefs()
+	// срабатывания.
+	prefs?.flush_single_prefs(TRUE)
 	// Tear down listed-turf signals and any queued icon work so we don't leak refs through the signal subsystem.
 	if(listed_turf_watched || mob?.listed_turf)
 		clear_listed_turf(send_output = FALSE)
@@ -1183,8 +1231,14 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 		SSblackbox.exp_update_queue -= src
 	if(SSparallax?.currentrun)
 		SSparallax.currentrun -= src
+	// Окно голосования снимает клиента в ui_close() через user.client, а в Logout он уже null:
+	// вышедший посреди автоголосования оставался в списке, и BYOND искал эту ссылку обходом мира.
+	SSvote?.voting -= src
+	SSping_diag?.forget_client(src)
+	QDEL_NULL(ping_diag_ui)
 	if(GLOB.ahelp_tickets)
 		GLOB.ahelp_tickets.ClientLogout(src)
+	GLOB.mentor_tickets?.ClientLogout(src)
 
 	if(credits)
 		QDEL_LIST(credits)
@@ -1209,7 +1263,6 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 			)
 
 			send2adminchat("Server", "[cheesy_message] (No admins online)")
-	clear_character_previews()
 	// seen_messages = null
 	Master.UpdateTickRate()
 	. = ..() //Even though we're going to be hard deleted there are still some things that want to know the destroy is happening
@@ -1265,6 +1318,22 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	QDEL_NULL(void)
 	QDEL_NULL(void_right)
 	QDEL_NULL(void_bottom)
+	SSmouse_entered.hovers -= src
+	SSchat.payload_by_client -= src
+	GLOB.requests.client_logout(src)
+	if(plug13?.owner == src)
+		plug13.owner = null
+	if(mentor_datum?.owner == src)
+		mentor_datum.owner = null
+	GLOB.mentors -= src
+	var/datum/tattoo_manager/tattoo_manager = GLOB.tattoo_managers[ckey]
+	if(tattoo_manager)
+		GLOB.tattoo_managers -= ckey
+		qdel(tattoo_manager)
+	for(var/menu_id in GLOB.radial_menus)
+		var/datum/radial_menu/menu = GLOB.radial_menus[menu_id]
+		if(menu?.current_user == src)
+			menu.current_user = null
 	screen.Cut()
 	images.Cut()
 
@@ -1291,7 +1360,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	return max(REALTIMEOFDAY - connection_realtimeofday, 0) / 10
 
 /client/proc/connection_forensics()
-	var/list/parts = list("вход №[round_login_index]")
+	var/list/parts = list(round_login_index ? "вход №[round_login_index]" : "не дошёл до входа")
 	if(connection_realtimeofday)
 		parts += "жил [round(connection_lifetime_seconds(), 0.1)]с"
 	if(connection_time)
@@ -1300,7 +1369,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 		parts += "последний пинг [round((world.time - lastping_at) / 10, 0.1)]с назад, rtt [round(lastping_rtt_raw, 1)]мс (сред [round(avgping_rtt || 0, 1)], джиттер [round(avgping_jitter || 0, 1)])"
 	else
 		parts += "пинга не было ни разу"
-	parts += "без ввода [round(inactivity / 10, 0.1)]с"
+	parts += "без ввода [round((world.time - last_activity) / 10, 0.1)]с"
 	parts += "моб [mob ? "[mob.type]" : "нет"]"
 	parts += "инициатор: [disconnect_reason || "клиент/сеть"]"
 	return parts.Join(" | ")
@@ -1611,6 +1680,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	. = token
 	log_access("Failed Login: [key] [computer_id] [address] - CID randomizer check")
 	var/url = tracked_winget(src, null, "url")
+	disconnect_reason = "сервер: CID-проверка, редирект на реконнект с токеном"
 	//special javascript to make them reconnect under a new window.
 	src << browse({"<a id='link' href="byond://[url]?token=[token]">byond://[url]?token=[token]</a><script type="text/javascript">document.getElementById("link").click();window.location="byond://winset?command=.quit"</script>"}, "border=0;titlebar=0;size=1x1;window=redirect")
 	to_chat(src, {"<a href="byond://[url]?token=[token]">You will be automatically taken to the game, if not, click here to be taken manually</a>"})
@@ -1656,6 +1726,9 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 		ip_intel = res.intel
 
 /client/Click(atom/object, atom/location, control, params, ignore_spam = FALSE, extra_info, ignore_last_click = FALSE)
+	// боковые кнопки мыши - это бинды из MouseDown, а не ЛКМ
+	if(mouse_event_side_button_key(params))
+		return
 	if(!ignore_last_click && last_click > world.time - world.tick_lag)
 		return
 	last_activity = world.time
@@ -1672,7 +1745,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 		click_intercept_time = 0 //Just reset. Let's not keep re-checking forever.
 	var/list/modifiers = params2list(params)
 
-	if(modifiers[DRAG])
+	if(click_is_drag_leftover(modifiers))
 		return
 
 	var/mcl = CONFIG_GET(number/minute_click_limit)
@@ -1727,6 +1800,11 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 
 	..()
 
+/client/DblClick(object, location, control, params)
+	if(mouse_event_side_button_key(params))
+		return
+	return ..()
+
 /client/proc/add_verbs_from_config()
 	if(CONFIG_GET(flag/see_own_notes))
 		add_verb(src, /client/proc/self_notes)
@@ -1760,15 +1838,12 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 		//load info on what assets the client has
 		src << browse('code/modules/asset_cache/validate_assets.html', "window=asset_cache_browser")
 
-		// BLUEMOON EDIT: defer the heavyweight preload (asset cache + VOX, multi-MB) until the
-		// statbrowser is up. The BYOND browse() queue is single-threaded per client; if we
-		// enqueue megabytes ahead of statbrowser.html, clients sit on "Downloading resources"
-		// while critical UI never arrives and players perceive a disconnect.
+		// Предзагрузка ассетов ждёт статпанель: очередь browse() у клиента одна, и мегабайты
+		// перед statbrowser.html держат игрока на "Downloading resources".
 		INVOKE_ASYNC(src, PROC_REF(preload_resources_when_ui_ready))
 
-/// BLUEMOON EDIT: heavyweight preload (asset cache + VOX) that fires AFTER the statbrowser
-/// is loaded so the UI reaches the player first. Has a hard timeout so clients whose
-/// statbrowser never reports ready still get their resources eventually.
+/// Предзагрузка ассетов после статпанели, с потолком ожидания для клиентов, чья статпанель так и не ответила.
+/// Слова VOX сюда не входят: их получают слушатели конкретного объявления (play_vox_announcement).
 /client/proc/preload_resources_when_ui_ready()
 	set waitfor = FALSE
 	var/deadline = world.time + 60 SECONDS
@@ -1782,23 +1857,6 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	//Precache the client with all other assets slowly, so as to not block other browse() calls
 	if (CONFIG_GET(flag/asset_simple_preload))
 		addtimer(CALLBACK(SSassets.transport, TYPE_PROC_REF(/datum/asset_transport, send_assets_slow), src, SSassets.transport.preload), 5 SECONDS)
-
-	#if (PRELOAD_RSC == 0)
-	// Книга недатумных аллокаций: каталог VOX уходит каждому входящему по игровому
-	// соединению отдельной копией, и бюджет на него держит preload_size_budgets.dm.
-	// Отмечаем весь каталог одной записью и по общему промеру: per-file length(file)
-	// завышал впятеро и заодно дёргал книгу 1596 раз на каждый вход.
-	note_nondatum_alloc(NONDATUM_LEDGER_RSC_BYTES, get_vox_preload_bytes())
-	for (var/type in GLOB.vox_types)
-		if(QDELETED(src))
-			return
-		for(var/word in GLOB.vox_types[type])
-			if(QDELETED(src))
-				return
-			var/file = GLOB.vox_types[type][word]
-			Export("##action=load_rsc", file)
-			stoplag()
-	#endif
 
 
 //Hook, override it to run code when dir changes
@@ -1848,8 +1906,10 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	var/list/old_view = getviewsize(view)
 	view = new_size
 	var/list/actualview = getviewsize(view)
+	var/size_changed = old_view[1] != actualview[1] || old_view[2] != actualview[2]
 	update_clickcatcher()
-	parallax_holder?.Reset()
+	if(size_changed)
+		parallax_holder?.Reset()
 	mob?.hud_used?.screentip_text?.update_view()
 	// Гарды на mob здесь и на SEND_SIGNAL ниже: change_view зовётся из /datum/view_data/New()
 	// (view.dm:86 apply -> chief.change_view) ещё внутри /client/New() - client_procs.dm:826,
@@ -1863,10 +1923,11 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	if (isliving(mob))
 		var/mob/living/M = mob
 		M.update_damage_hud()
-	if (prefs.auto_fit_viewport)
-		// Отложено, чтобы не дёргать winget во время логина. Задержка обязана стоять
-		// аргументом addtimer: внутри CALLBACK она уходит в сам верб, и таймер срабатывает сразу.
-		addtimer(CALLBACK(src, VERB_REF(fit_viewport)), 1 SECONDS)
+	// Подгонка зависит только от пропорций вида. Без смены размера звать её незачем, а
+	// зовут часто: прицел и бинокль пересчитывают вид на каждый поворот, логин в моба -
+	// на каждую смену тела.
+	if (size_changed && prefs.auto_fit_viewport)
+		queue_fit_viewport()
 	if(mob)
 		SEND_SIGNAL(mob, COMSIG_MOB_CLIENT_CHANGE_VIEW, src, old_view, actualview)
 
@@ -1890,80 +1951,22 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	if(prefs && prefs.chat_toggles & CHAT_PULLR)
 		to_chat(src, announcement)
 
-/client/proc/show_character_previews(mutable_appearance/source)
-	LAZYINITLIST(char_render_holders)
-	if(!LAZYLEN(char_render_holders))
-		for(var/plane_master_path as anything in subtypesof(/atom/movable/screen/plane_master))
-			var/atom/movable/screen/plane_master/plane_master = new plane_master_path()
-			var/holder_key = "plane_master-[plane_master.plane]"
-			//WALL_PLANE, ABOVE_WALL_PLANE и GAME_PLANE - одно и то же число (-3),
-			//поэтому ключа по плоскости на всех не хватает: два плейн-мастера из
-			//трёх затирались в списке, но оставались в client.screen. Найти их
-			//clear_character_previews() уже не мог, и каждая пересборка превью
-			//оставляла по два бессмертных экранных объекта.
-			if(char_render_holders[holder_key])
-				holder_key = "plane_master-[plane_master.type]"
-			char_render_holders[holder_key] = plane_master
-			plane_master.backdrop(mob)
-			screen |= plane_master
-			plane_master.screen_loc = "character_preview_map:0,CENTER"
-		// Disable lighting on the preview — no lighting objects exist there,
-		// and the blur edge-fix filter would force the empty plane opaque black
-		var/atom/movable/screen/plane_master/lighting_pm = char_render_holders["plane_master-[LIGHTING_PLANE]"]
-		if(lighting_pm)
-			lighting_pm.alpha = LIGHTING_PLANE_ALPHA_INVISIBLE
-			lighting_pm.filters = null
-		// The emissive plane only exists to feed the lighting plane's alpha mask, which is disabled
-		// above. Without that mask the raw white emissive overlays would blow out the whole preview,
-		// so hide the emissive plane in the character preview too.
-		var/atom/movable/screen/plane_master/emissive_pm = char_render_holders["plane_master-[EMISSIVE_PLANE]"]
-		if(emissive_pm)
-			emissive_pm.alpha = LIGHTING_PLANE_ALPHA_INVISIBLE
-			emissive_pm.filters = null
-
-	var/pos = 0
-	for(var/dir in GLOB.cardinals)
-		pos++
-		var/atom/movable/screen/preview = char_render_holders["preview-[dir]"]
-		if(!preview)
-			preview = new
-			char_render_holders["preview-[dir]"] = preview
-			screen |= preview
-		preview.appearance = source
-		preview.dir = dir
-		preview.screen_loc = "character_preview_map:0,[pos]"
-
-/client/proc/clear_character_previews()
-	if(!LAZYLEN(char_render_holders))
-		char_render_holders = null
-		return
-
-	var/list/char_render_holders_copy = char_render_holders.Copy()
-	char_render_holders = null
-
-	for(var/index in char_render_holders_copy)
-		var/atom/movable/screen/S = char_render_holders_copy[index]
-		S.vis_contents.Cut()
-		S.overlays.Cut()
-		S.underlays.Cut()
-		S.filters = null
-		S.maptext = null
-		S.icon = null
-		S.screen_loc = null
-		S.appearance = null
-		screen -= S
-		qdel(S)
-
 /client/proc/can_have_part(part_name)
 	return prefs.pref_species.mutant_bodyparts[part_name] || (part_name in GLOB.unlocked_mutant_parts)
 
 ///Redirect proc that makes it easier to call the unlock achievement proc. Achievement type is the typepath to the award, user is the mob getting the award, and value is an optional variable used for leaderboard value increments
 /client/proc/give_award(achievement_type, mob/user, value = 1)
+	if(user?.training_origin)
+		return FALSE
 	return	player_details.achievements.unlock(achievement_type, user, value)
 
 ///Redirect proc that makes it easier to get the status of an achievement. Achievement type is the typepath to the award.
 /client/proc/get_award_status(achievement_type, mob/user, value = 1)
 	return	player_details.achievements.get_achievement_status(achievement_type)
+
+/// Перенеправляем ачивку в статус
+/client/proc/set_award_status(achievement_type, value)
+	return	player_details.achievements.set_achievement_status(achievement_type, value)
 
 ///Redirect proc that makes it easier to get the status of an achievement. Achievement type is the typepath to the award.
 /client/proc/award_heart(heart_reason)
@@ -1975,7 +1978,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	sync_hearted_pref(prefs)
 	if(!src)
 		return
-	prefs.save_preferences()
+	prefs.save_pref_var("hearted_until")
 
 /// compiles a full list of verbs and sends it to the browser
 /client/proc/init_verbs()
@@ -1989,6 +1992,7 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 		for(var/AM in mob.contents)
 			var/atom/movable/thing = AM
 			verbstoprocess += thing.verbs
+	check_verb_proc_ids(verbstoprocess)
 	panel_tabs.Cut() // panel_tabs get reset in init_verbs on JS side anyway
 	for(var/thing in verbstoprocess)
 		var/procpath/verb_to_init = thing
@@ -2009,8 +2013,9 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 	// Fallback for clients where Panel-Ready bridge callback is delayed/missing.
 	statbrowser_ready = TRUE
 	init_verbs()
+	tgui_panel?.emotes_send_sync_state()
 	if(mob?.listed_turf)
-		open_listed_turf(mob.listed_turf)
+		open_listed_turf(mob.listed_turf, switch_tab = listed_turf_switch_pending)
 
 //increment progress for an unlockable loadout item
 /client/proc/increment_progress(key, amount)
@@ -2047,6 +2052,15 @@ GLOBAL_VAR_INIT(last_churn_alert, 0)
 
 	var/mob/dead/observer/observer = mob
 	observer.ManualFollow(target)
+
+/// Единственный путь смены client.eye: худ узнаёт о новом глазе по сигналу.
+/client/proc/set_eye(atom/new_eye)
+	if(new_eye == eye)
+		return
+	var/atom/old_eye = eye
+	eye = new_eye
+	SEND_SIGNAL(src, COMSIG_CLIENT_SET_EYE, old_eye, new_eye)
+	mob?.refresh_hud_view_group()
 
 /// Clears the client's screen, aside from ones that opt out
 /client/proc/clear_screen()

@@ -41,15 +41,24 @@
 	var/list/snapshot = list(
 		"ceiling" = SStime_track.process_address_ceiling_mb,
 		"vsz" = SStime_track.memory_last_vsz_mb,
+		"sample_times" = SStime_track.memory_sample_times,
+		"sample_vsz" = SStime_track.memory_sample_vsz,
+		"growth" = SStime_track.memory_growth_mb_per_minute,
 	)
 	SStime_track.process_address_ceiling_mb = LIGHTING_TEST_PRESSURE_CEILING_MB
 	SStime_track.memory_last_vsz_mb = LIGHTING_TEST_PRESSURE_CEILING_MB * fraction
+	SStime_track.memory_sample_times = list()
+	SStime_track.memory_sample_vsz = list()
+	SStime_track.memory_growth_mb_per_minute = 0
 	return snapshot
 
 /// Возвращает замер давления, снятый force_memory_pressure().
 /datum/unit_test/proc/restore_memory_pressure(list/snapshot)
 	SStime_track.process_address_ceiling_mb = snapshot["ceiling"]
 	SStime_track.memory_last_vsz_mb = snapshot["vsz"]
+	SStime_track.memory_sample_times = snapshot["sample_times"]
+	SStime_track.memory_sample_vsz = snapshot["sample_vsz"]
+	SStime_track.memory_growth_mb_per_minute = snapshot["growth"]
 
 /// Возвращает флаги поднятости, снятые isolate_lit_deferred_zlevels().
 /datum/unit_test/proc/restore_lit_deferred_zlevels(list/snapshot)
@@ -169,6 +178,38 @@
 	SSlighting.abort_zlevel_lighting_teardown()
 	force_memory_pressure(LIGHTING_TEARDOWN_PRESSURE_HIGH + 0.05)
 
+	level.lighting_initialized = TRUE
+	SSlighting.zlevel_empty_since[key] = world.time - LIGHTING_TEARDOWN_IDLE_TIME - 1
+	SStime_track.memory_sample_times = list(world.time - LIGHTING_TEARDOWN_FORECAST_TIME, world.time)
+	SStime_track.memory_sample_vsz = list(SStime_track.memory_last_vsz_mb - 25, SStime_track.memory_last_vsz_mb)
+	SStime_track.memory_growth_mb_per_minute = 2.5
+	SSlighting.scan_teardown_candidates()
+	var/picked_without_forecast_pressure = SSlighting.teardown_zlevel
+	SSlighting.abort_zlevel_lighting_teardown()
+	level.lighting_initialized = TRUE
+	SSlighting.zlevel_empty_since[key] = world.time - LIGHTING_TEARDOWN_IDLE_TIME - 1
+	SStime_track.memory_growth_mb_per_minute = 40
+	SStime_track.memory_sample_vsz = list(SStime_track.memory_last_vsz_mb - 400, SStime_track.memory_last_vsz_mb)
+	SSlighting.scan_teardown_candidates()
+	var/picked_with_forecast_pressure = SSlighting.teardown_zlevel
+	SSlighting.abort_zlevel_lighting_teardown()
+
+	level.lighting_initialized = TRUE
+	SSlighting.zlevel_empty_since[key] = world.time - LIGHTING_TEARDOWN_IDLE_TIME - 1
+	SStime_track.memory_growth_mb_per_minute = 0
+	SStime_track.memory_sample_times = list(world.time - LIGHTING_TEARDOWN_FORECAST_TIME + 1, world.time)
+	SStime_track.memory_sample_vsz = list(SStime_track.memory_last_vsz_mb, SStime_track.memory_last_vsz_mb)
+	SSlighting.scan_teardown_candidates()
+	var/picked_with_short_forecast = SSlighting.teardown_zlevel
+	SSlighting.abort_zlevel_lighting_teardown()
+	level.lighting_initialized = TRUE
+	SSlighting.zlevel_empty_since[key] = world.time - LIGHTING_TEARDOWN_IDLE_TIME - 1
+	SStime_track.memory_sample_times = list(world.time - LIGHTING_TEARDOWN_FORECAST_TIME - LIGHTING_TEARDOWN_FORECAST_MAX_AGE - 1, world.time - LIGHTING_TEARDOWN_FORECAST_MAX_AGE - 1)
+	SSlighting.scan_teardown_candidates()
+	var/picked_with_stale_forecast = SSlighting.teardown_zlevel
+	SSlighting.abort_zlevel_lighting_teardown()
+	force_memory_pressure(LIGHTING_TEARDOWN_PRESSURE_HIGH + 0.05)
+
 	// 2c. Пауза между сносами: после финала уровень не берётся, по её истечении и под критикой - берётся.
 	level.lighting_initialized = TRUE
 	SSlighting.teardown_zlevel = 0
@@ -240,6 +281,10 @@
 	TEST_ASSERT(dropped_timer, "таймер простоя не сброшен при старте сноса")
 	TEST_ASSERT(!picked_under_gate, "снос запустился при давлении под порогом (взят z[picked_under_gate]) - рычаг не работает, качание продолжится")
 	TEST_ASSERT(timer_started_under_gate, "скан под гейтом не завёл отметку простоя - гейт обязан стоять ПОСЛЕ учёта, иначе уровень получит отсрочку на ровном месте")
+	TEST_ASSERT(!picked_without_forecast_pressure, "при умеренном давлении и медленном росте снос не нужен")
+	TEST_ASSERT_EQUAL(picked_with_forecast_pressure, test_z, "прогноз критического давления должен открывать снос заранее")
+	TEST_ASSERT_EQUAL(picked_with_short_forecast, test_z, "короткое окно не должно откладывать снос под высоким давлением")
+	TEST_ASSERT_EQUAL(picked_with_stale_forecast, test_z, "устаревший прогноз не должен откладывать снос под высоким давлением")
 	TEST_ASSERT(!picked_during_spacing, "уровень взяли на снос сразу после финала прошлого сноса (z[picked_during_spacing]) - пауза между сносами не работает, при открытии гейта уровни уйдут под снос подряд")
 	TEST_ASSERT_EQUAL(picked_during_spacing_critical, test_z, "под критическим давлением пауза между сносами обязана сниматься")
 	TEST_ASSERT_EQUAL(picked_after_spacing, test_z, "по истечении паузы между сносами просроченный уровень обязан браться")
@@ -346,7 +391,7 @@
 		SSmobs.clients_by_zlevel[test_z] = saved_clients
 	if(saved_dead)
 		SSmobs.dead_players_by_zlevel[test_z] = saved_dead
-	GLOB.lighting_deferred_atoms = saved_deferred
+	restore_deferred_lighting_atoms(saved_deferred)
 	SSlighting.zlevel_empty_since = saved_empty
 	SSlighting.zlevel_teardown_payoff = saved_payoff
 	SSlighting.teardown_zlevel = old_teardown
@@ -802,6 +847,55 @@
  * Проверяется чистая половина решения. Живой путь (living_movement.dm) выдержки не имеет
  * намеренно и здесь не участвует.
  */
+/// Жилец верхнего этажа связки держит свет нижнего (видит его сквозь дыры), но не наоборот.
+/datum/unit_test/lighting_stack_occupant_keeps_levels_below
+
+/datum/unit_test/lighting_stack_occupant_keeps_levels_below/Run()
+	if(!SSmapping.max_plane_offset)
+		return // Односложный мир: связок нет.
+
+	var/upper_z
+	var/lower_z
+	for(var/z in 1 to world.maxz)
+		var/turf/probe = locate(1, 1, z)
+		var/turf/below = GET_TURF_BELOW(probe)
+		if(!below)
+			continue
+		upper_z = z
+		lower_z = below.z
+		break
+	TEST_ASSERT(upper_z && lower_z, "В мире со стопкой не нашлось пары этажей")
+	TEST_ASSERT(lower_z <= length(SSmobs.dead_players_by_zlevel) && upper_z <= length(SSmobs.dead_players_by_zlevel), "предпосылка: реестр гостов обязан покрывать оба этажа")
+	TEST_ASSERT(lower_z <= length(SSmobs.clients_by_zlevel) && upper_z <= length(SSmobs.clients_by_zlevel), "предпосылка: реестр клиентов обязан покрывать оба этажа")
+
+	TEST_ASSERT(lower_z in SSmapping.get_levels_visible_from(upper_z), "Нижний этаж обязан быть виден с верхнего")
+	TEST_ASSERT(!(upper_z in SSmapping.get_levels_visible_from(lower_z)), "Верхний этаж с нижнего не виден")
+	TEST_ASSERT(upper_z in SSmapping.get_levels_viewing(lower_z), "Верхний этаж обязан числиться смотрящим на нижний")
+
+	var/list/saved = list()
+	for(var/z in list(upper_z, lower_z))
+		saved["c[z]"] = SSmobs.clients_by_zlevel[z]
+		saved["d[z]"] = SSmobs.dead_players_by_zlevel[z]
+		SSmobs.clients_by_zlevel[z] = list()
+		SSmobs.dead_players_by_zlevel[z] = list()
+
+	var/empty_lower = SSlighting.zlevel_has_occupant(lower_z)
+	var/mob/dead/observer/watcher = occupant_ghost(run_loc_floor_bottom_left)
+	SSmobs.dead_players_by_zlevel[upper_z] = list(watcher)
+	var/lower_held_from_above = SSlighting.zlevel_has_occupant(lower_z)
+	SSmobs.dead_players_by_zlevel[upper_z] = list()
+	SSmobs.dead_players_by_zlevel[lower_z] = list(watcher)
+	var/upper_held_from_below = SSlighting.zlevel_has_occupant(upper_z)
+
+	for(var/z in list(upper_z, lower_z))
+		SSmobs.clients_by_zlevel[z] = saved["c[z]"]
+		SSmobs.dead_players_by_zlevel[z] = saved["d[z]"]
+
+	TEST_ASSERT(!empty_lower, "Пустая связка жильцов иметь не должна")
+	TEST_ASSERT(lower_held_from_above, "Гост на верхнем этаже обязан держать свет нижнего: он видит его сквозь дыры")
+	TEST_ASSERT(!upper_held_from_below, "Гост на нижнем этаже верхний не видит и держать его не должен")
+
+/// Отложенная постройка света по заявке госта отменяется, если гост улетел или ссылка протухла.
 /datum/unit_test/lighting_ghost_init_debounce_needs_occupant
 
 /datum/unit_test/lighting_ghost_init_debounce_needs_occupant/Run()
@@ -1279,6 +1373,16 @@
 	requires_full_map = FALSE
 
 /datum/unit_test/lighting_teardown_pressure_gate/Run()
+	TEST_ASSERT(!lighting_teardown_pressure_allows(0, 100, LIGHTING_TEST_PRESSURE_CEILING_MB), "прогноз не заменяет неизвестное давление")
+	TEST_ASSERT(!lighting_teardown_pressure_allows(0.79, 100, LIGHTING_TEST_PRESSURE_CEILING_MB), "прогноз не должен открывать снос ниже нижнего порога")
+	TEST_ASSERT(!lighting_teardown_pressure_allows(0.85, 0, LIGHTING_TEST_PRESSURE_CEILING_MB), "стабильная память ниже критического порога не требует сноса")
+	TEST_ASSERT(!lighting_teardown_pressure_allows(0.85, -10, LIGHTING_TEST_PRESSURE_CEILING_MB), "падающее давление не требует сноса")
+	TEST_ASSERT(!lighting_teardown_pressure_allows(0.81, 2.5, LIGHTING_TEST_PRESSURE_CEILING_MB), "медленный рост с большим запасом не требует сноса")
+	TEST_ASSERT(lighting_teardown_pressure_allows(0.81, 40, LIGHTING_TEST_PRESSURE_CEILING_MB), "быстрый рост должен открывать снос до критического порога")
+	TEST_ASSERT(lighting_teardown_pressure_allows(0.85, null, LIGHTING_TEST_PRESSURE_CEILING_MB), "без прогноза ранний снос должен оставаться доступным")
+	TEST_ASSERT(lighting_teardown_pressure_allows(0.85, 0, 0), "неизвестный потолок не должен делать прогноз успокаивающим")
+	TEST_ASSERT(lighting_teardown_pressure_allows(LIGHTING_TEARDOWN_PRESSURE_CRITICAL, 0, LIGHTING_TEST_PRESSURE_CEILING_MB), "критическое давление важнее стабильного прогноза")
+	TEST_ASSERT(lighting_teardown_pressure_allows(LIGHTING_TEARDOWN_PRESSURE_CRITICAL, -100, LIGHTING_TEST_PRESSURE_CEILING_MB), "критическое давление важнее падающего прогноза")
 	TEST_ASSERT(!lighting_teardown_pressure_allows(0.59), "при 59% потолка снос обязан быть запрещён - именно там раунд качал свет впустую")
 	TEST_ASSERT(!lighting_teardown_pressure_allows(0.67), "при 67% потолка снос обязан быть запрещён")
 	TEST_ASSERT(!lighting_teardown_pressure_allows(LIGHTING_TEARDOWN_PRESSURE_HIGH - 0.01), "под самым порогом снос обязан быть запрещён")
@@ -1542,6 +1646,8 @@
 	emitter.set_light(3, 1, COLOR_WHITE)
 	var/precond_live = !isnull(emitter.light)
 
+	// Удаление любого чужого запаркованного атома, пока тест уступает тик, обнулило бы кэш.
+	GLOB.lighting_deferred_atoms = list()
 	GLOB.lighting_deferred_z_cache = list()
 	SSlighting.abort_zlevel_lighting_teardown()
 	SSlighting.begin_zlevel_lighting_teardown(test_z)
@@ -1557,6 +1663,7 @@
 	SSlighting.abort_zlevel_lighting_teardown()
 
 	var/parked = (emitter in GLOB.lighting_deferred_atoms)
+	var/parked_flagged = (emitter.flags_1 & LIGHTING_DEFERRED_PARKED_1)
 	var/list/parked_snapshot = GLOB.lighting_deferred_atoms.Copy()
 	var/list/cache_after = GLOB.lighting_deferred_z_cache
 	var/cache_kept = islist(cache_after)
@@ -1584,8 +1691,50 @@
 
 	TEST_ASSERT(precond_live, "предпосылка: источник обязан быть живым до сноса")
 	TEST_ASSERT(parked, "фаза 0 не запарковала источник, тест проверил бы не то")
+	TEST_ASSERT(parked_flagged, "фаза 0 запарковала источник без признака парковки - его удаление оставит его в отложке")
 	TEST_ASSERT(cache_kept, "снос выбросил кэш отложенных z - сейфнет-скан пересоберёт его полным проходом")
 	TEST_ASSERT(cache_has_z, "снос не вписал свой z в кэш - сейфнет потеряет запаркованные им атомы")
 	TEST_ASSERT(scan_trusted_cache, "сейфнет-скан пересобрал кэш вместо того, чтобы ему поверить")
+
+/// В очередь GC встаёт лишь выборка удалённых объектов света, а не каждый.
+/datum/unit_test/lighting_object_gc_queue_sampled/Run()
+	var/turf/test_turf = run_loc_floor_bottom_left
+	ensure_lighting_object(test_turf)
+	var/destroyed = 0
+	var/queued_before = length(SSgarbage.queue_refs[GC_QUEUE_SOFTCHECK])
+	for(var/i in 1 to LIGHTING_GC_QUEUE_SAMPLE * 3)
+		var/atom/movable/lighting_object/object = test_turf.lighting_object
+		test_turf.lighting_clear_overlay()
+		if(QDELETED(object))
+			destroyed++
+		new /atom/movable/lighting_object(test_turf)
+	var/queued = length(SSgarbage.queue_refs[GC_QUEUE_SOFTCHECK]) - queued_before
+	TEST_ASSERT_EQUAL(destroyed, LIGHTING_GC_QUEUE_SAMPLE * 3, "lighting_clear_overlay() удалил не все объекты света")
+	TEST_ASSERT(queued <= 3, "в очередь GC встали [queued] из [destroyed] удалённых объектов света - очередь GC держит каждый не меньше секунды")
+	TEST_ASSERT(queued >= 1, "ни один объект света не попал в очередь GC - их хардделы стали невидимы")
+
+/// Угол, снёсший себя за ненадобностью, встаёт в очередь GC лишь выборкой.
+/datum/unit_test/lighting_corner_gc_queue_sampled/Run()
+	var/list/turfs = block(run_loc_floor_bottom_left, run_loc_floor_top_right)
+	var/destroyed = 0
+	var/queued_before = length(SSgarbage.queue_refs[GC_QUEUE_SOFTCHECK])
+	var/passes = 0
+	while(destroyed < LIGHTING_GC_QUEUE_SAMPLE * 3 && passes < 50)
+		passes++
+		for(var/turf/tile as anything in turfs)
+			tile.generate_missing_corners()
+		for(var/turf/tile as anything in turfs)
+			for(var/datum/lighting_corner/corner in list(tile.lc_topright, tile.lc_bottomright, tile.lc_bottomleft, tile.lc_topleft))
+				if(QDELETED(corner) || LAZYLEN(corner.affecting))
+					continue
+				corner.self_destruct_if_idle()
+				if(QDELETED(corner))
+					destroyed++
+	var/queued = length(SSgarbage.queue_refs[GC_QUEUE_SOFTCHECK]) - queued_before
+	for(var/turf/tile as anything in turfs)
+		tile.generate_missing_corners()
+	TEST_ASSERT(destroyed >= LIGHTING_GC_QUEUE_SAMPLE * 3, "предпосылка: за [passes] проходов снесено лишь [destroyed] пустых углов")
+	TEST_ASSERT(queued <= CEILING(destroyed / LIGHTING_GC_QUEUE_SAMPLE, 1), "в очередь GC встали [queued] из [destroyed] снесённых углов - очередь GC держит каждый не меньше секунды")
+	TEST_ASSERT(queued >= 1, "ни один угол не попал в очередь GC - их хардделы стали невидимы")
 
 #undef LIGHTING_TEST_PRESSURE_CEILING_MB

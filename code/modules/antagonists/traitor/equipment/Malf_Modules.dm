@@ -35,6 +35,17 @@ GLOBAL_LIST_INIT(blacklisted_malf_machines, typecacheof(list(
 	..()
 	desc = "[desc] It has [uses] use\s remaining."
 
+/datum/action/innate/ai/Destroy()
+	owner_AI = null
+	return ..()
+
+/// Удаление ИИ снимает действия с моба раньше, чем /mob/Destroy() их удаляет: модуль без ядра бесполезен, а дальнобойный ещё и держит ядро циклом с proc_holder.
+/datum/action/innate/ai/clear_ref(datum/ref)
+	if(ref == owner_AI && !QDELETED(src))
+		qdel(src)
+		return
+	return ..()
+
 /datum/action/innate/ai/Grant(mob/living/L)
 	. = ..()
 	if(!isAI(owner))
@@ -131,6 +142,9 @@ GLOBAL_LIST_INIT(blacklisted_malf_machines, typecacheof(list(
 /datum/module_picker/New()
 	possible_modules = list()
 	for(var/type in typesof(/datum/AI_Module))
+		var/datum/AI_Module/module_type = type
+		if(initial(module_type.training_only))
+			continue
 		var/datum/AI_Module/AM = new type
 		if((AM.power_type && AM.power_type != /datum/action/innate/ai) || AM.upgrade)
 			possible_modules += AM
@@ -238,6 +252,8 @@ GLOBAL_LIST_INIT(blacklisted_malf_machines, typecacheof(list(
 	var/upgrade //If the module gives a passive upgrade, use this. Mutually exclusive with power_type.
 	var/unlock_text = "<span class='notice'>Hello World!</span>" //Text shown when an ability is unlocked
 	var/unlock_sound //Sound played when an ability is unlocked
+	/// Учебный модуль полигона: его предлагает только выбор учебного ИИ.
+	var/training_only = FALSE
 
 /datum/AI_Module/proc/upgrade(mob/living/silicon/ai/AI) //Apply upgrades!
 	return
@@ -717,7 +733,8 @@ GLOBAL_LIST_INIT(blacklisted_malf_machines, typecacheof(list(
 	to_chat(owner, "<span class='warning'>You are no longer able to shunt your core to APCs.</span>")
 	adjust_uses(-1)
 
-/mob/living/silicon/ai/proc/remove_transformer_image(client/C, image/I, turf/T)
+/mob/living/silicon/ai/proc/remove_transformer_image(datum/weakref/client_ref, image/I, turf/T)
+	var/client/C = client_ref?.resolve()
 	if(C && I.loc == T)
 		C.images -= I
 
@@ -744,7 +761,7 @@ GLOBAL_LIST_INIT(blacklisted_malf_machines, typecacheof(list(
 		I.loc = T
 		client.images += I
 		I.icon_state = "[success ? "green" : "red"]Overlay" //greenOverlay and redOverlay for success and failure respectively
-		addtimer(CALLBACK(src, PROC_REF(remove_transformer_image), client, I, T), 30)
+		addtimer(CALLBACK(src, PROC_REF(remove_transformer_image), WEAKREF(client), I, T), 30)
 	if(!success)
 		to_chat(src, "<span class='warning'>[alert_msg]</span>")
 	return success
@@ -841,6 +858,8 @@ GLOBAL_LIST_INIT(blacklisted_malf_machines, typecacheof(list(
 		if(!uses)
 			break
 		var/obj/machinery/camera/C = V
+		if(!antag_training_camera_visible(C, owner_AI))
+			continue
 		if(!C.status || C.view_range != initial(C.view_range))
 			C.toggle_cam(owner_AI, 0) //Reactivates the camera based on status. Badly named proc.
 			C.view_range = initial(C.view_range)
@@ -872,7 +891,7 @@ GLOBAL_LIST_INIT(blacklisted_malf_machines, typecacheof(list(
 	var/upgraded_cameras = 0
 	for(var/V in GLOB.cameranet.cameras)
 		var/obj/machinery/camera/C = V
-		if(C.assembly)
+		if(C.assembly && antag_training_camera_visible(C, AI))
 			var/upgraded = 0
 
 			if(!C.isXRay())

@@ -1,6 +1,9 @@
 
 
 /mob/living/carbon/apply_damage(damage, damagetype = BRUTE, def_zone = null, blocked = FALSE, forced = FALSE, spread_damage = FALSE, wound_bonus = 0, bare_wound_bonus = 0, sharpness = SHARP_NONE)
+	if(xen_aegis > 0 && !forced)
+		balloon_alert_to_viewers("ineffective!")
+		return FALSE
 	SEND_SIGNAL(src, COMSIG_MOB_APPLY_DAMAGE, damage, damagetype, def_zone)
 	var/hit_percent = (100-blocked)/100
 	if(!forced && hit_percent <= 0)
@@ -38,6 +41,10 @@
 		if(CLONE)
 			adjustCloneLoss(damage_amount, forced = forced)
 		if(STAMINA)
+			// Трейт должен блокировать любой положительный стамина-урон, в том числе
+			// идущий напрямую в конечность в обход adjustStaminaLoss().
+			if(!forced && damage_amount > 0 && HAS_TRAIT(src, TRAIT_NO_STAMINA_DAMAGE))
+				return FALSE
 			if(BP)
 				if(damage > 0 ? BP.receive_damage(0, 0, damage_amount) : BP.heal_damage(0, 0, abs(damage_amount), FALSE, FALSE))
 					update_damage_overlays()
@@ -124,6 +131,8 @@
 
 /mob/living/carbon/adjustStaminaLoss(amount, updating_health = TRUE, forced = FALSE)
 	if(!forced && (status_flags & GODMODE))
+		return FALSE
+	if(!forced && HAS_TRAIT(src, TRAIT_STAMINA_IMMUNE))
 		return FALSE
 	if(amount > 0)
 		take_overall_damage(0, 0, amount, updating_health)
@@ -218,8 +227,11 @@
 	if(!parts.len)
 		return
 	var/obj/item/bodypart/picked = pick(parts)
+	var/damage_before = picked.brute_dam + picked.burn_dam + picked.stamina_dam
 	if(picked.heal_damage(brute, burn, stamina, only_robotic, only_organic))
 		update_damage_overlays()
+	// TRUE, если часть реально зажила: по нему вызывающий решает, нужен ли пересчёт моба.
+	return picked.brute_dam + picked.burn_dam + picked.stamina_dam != damage_before
 
 //Damages ONE bodypart randomly selected from damagable ones.
 //It automatically updates damage overlays if necessary
@@ -229,12 +241,14 @@
 	if(!parts.len)
 		return
 	var/obj/item/bodypart/picked = pick(parts)
-	if(picked.receive_damage(brute, burn, stamina,check_armor ? run_armor_check(picked, (brute ? MELEE : burn ? FIRE : stamina ? BULLET : null)) : FALSE, wound_bonus = wound_bonus, bare_wound_bonus = bare_wound_bonus, sharpness = sharpness))
+	if(picked.receive_damage(brute, burn, stamina,check_armor ? run_armor_check(picked, (brute ? MELEE : burn ? FIRE : stamina ? ENERGY : null)) : FALSE, wound_bonus = wound_bonus, bare_wound_bonus = bare_wound_bonus, sharpness = sharpness))
 		update_damage_overlays()
 
 //Heal MANY bodyparts, in random order
 /mob/living/carbon/heal_overall_damage(brute = 0, burn = 0, stamina = 0, only_robotic = FALSE, only_organic = TRUE, updating_health = TRUE, forced = FALSE)
 	var/list/obj/item/bodypart/parts = get_damaged_bodyparts(brute, burn, stamina)
+	if(!length(parts))
+		return
 
 	var/update = NONE
 	while(parts.len && (brute > 0 || burn > 0 || stamina > 0))

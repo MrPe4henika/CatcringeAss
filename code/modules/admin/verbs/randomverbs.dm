@@ -379,9 +379,11 @@ Traitors and the like can also be revived with the previous role mostly intact.
 		new_character.age = record_found.fields["age"]
 		new_character.hardset_dna(record_found.fields["identity"], record_found.fields["enzymes"], null, record_found.fields["name"], record_found.fields["blood_type"], new record_found.fields["species"], record_found.fields["features"])
 	else
-		var/datum/preferences/A = new()
+		var/datum/preferences/A = G_found.client?.prefs || new()
 		A.copy_to(new_character)
-		A.real_name = G_found.real_name
+		new_character.real_name = G_found.real_name
+		new_character.name = new_character.real_name
+		new_character.dna.real_name = new_character.real_name
 		new_character.dna.update_dna_identity()
 
 	new_character.name = new_character.real_name
@@ -394,6 +396,10 @@ Traitors and the like can also be revived with the previous role mostly intact.
 		new_character.mind.assigned_role = "Assistant"//If they somehow got a null assigned role.
 
 	G_found.transfer_ckey(new_character, FALSE)
+	if(new_character.client?.prefs)
+		new_character.client.prefs.apply_prefs_modified_limbs(new_character)
+		new_character.client.prefs.apply_prefs_body_mods(new_character)
+		new_character.update_body()
 
 	/*
 	The code below functions with the assumption that the mob is already a traitor if they have a special role.
@@ -631,18 +637,26 @@ Traitors and the like can also be revived with the previous role mostly intact.
 	if(!check_rights(R_ADMIN))
 		return
 
-	var/input = input(usr, "Enter a priority announcement. Ensure it makes sense IC.", "What?", "") as message|null
-	if(!input)
+	var/message = tgui_input_text(usr, "Введите текст приоритетного объявления. Для вложений можно использовать теги <img> и <video>.", "Приоритетное объявление", multiline = TRUE)
+	if(!message || !check_rights(R_ADMIN))
 		return
 
-	var/title = input(src, "What should the title be?", "What?","") as text|null
+	var/message_html = sanitize_announcement_media(message)
+	if(!isnull(message_html) && !length(message_html))
+		return
 
-	var/special_name = input(src, "Who is making the announcement?", "Who?", "") as text|null
-	priority_announce(input, title, sender_override = special_name)
+	var/title = tgui_input_text(usr, "Введите заголовок объявления.", "Заголовок объявления")
+	if(!check_rights(R_ADMIN))
+		return
+	var/special_name = tgui_input_text(usr, "Укажите, кто делает объявление.", "Отправитель объявления")
+	if(!check_rights(R_ADMIN))
+		return
 
-	log_admin("[key_name(src)] has sent a priority announcement: [input]")
-	message_admins("[key_name_admin(src)] has made a priority announcement")
-	SSblackbox.record_feedback("tally", "admin_verb", 1, "Make Priority Announcement") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
+	priority_announce(message, title, sender_override = special_name, body_html = message_html)
+
+	log_admin("[key_name(src)] отправил приоритетное объявление: [isnull(message_html) ? message : message_html]")
+	message_admins("[key_name_admin(src)] отправил приоритетное объявление.")
+	SSblackbox.record_feedback("tally", "admin_verb", 1, "Make Priority Announcement")
 
 /client/proc/cmd_change_command_name()
 	set category = "Admin.Events"
@@ -1192,7 +1206,7 @@ Traitors and the like can also be revived with the previous role mostly intact.
 
 	var/adding_hud = !has_antag_hud()
 
-	for(var/hudtype in list(DATA_HUD_SECURITY_ADVANCED, DATA_HUD_MEDICAL_ADVANCED, DATA_HUD_DIAGNOSTIC_ADVANCED, DATA_HUD_ANTAGTARGET)) // add data huds
+	for(var/hudtype in list(DATA_HUD_SECURITY_ADVANCED, DATA_HUD_MEDICAL_ADVANCED, DATA_HUD_DIAGNOSTIC_ADVANCED, DATA_HUD_ANTAGTARGET, DATA_HUD_ANTAG_OPT_IN)) // add data huds
 		var/datum/atom_hud/H = GLOB.huds[hudtype]
 		(adding_hud) ? H.add_hud_to(usr) : H.remove_hud_from(usr)
 	for(var/datum/atom_hud/antag/H in GLOB.all_huds) // add antag huds

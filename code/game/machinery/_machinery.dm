@@ -84,6 +84,7 @@ Class Procs:
 */
 
 /obj/machinery
+	armor_type = /datum/armor/machinery_standard
 	name = "machinery"
 	icon = 'icons/obj/stationobjs.dmi'
 	desc = "Какого-то рода машинерия."
@@ -167,8 +168,6 @@ Class Procs:
 	var/sleep_static_power_channel
 
 /obj/machinery/Initialize(mapload)
-	if(!armor)
-		armor = list(MELEE = 25, BULLET = 10, LASER = 10, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 50, ACID = 70)
 	. = ..()
 	set_is_operational(!(machine_stat & (NOPOWER|BROKEN|MAINT)))
 	SSmachines.register_machine(src)
@@ -253,10 +252,19 @@ Class Procs:
 		register_power_change_area(null)
 
 ///Signal wrapper: power_change() returns TRUE on a state flip, which must not leak into the signal's return bitfield.
+///APC щёлкает каналами по одному, а сигнал слышит вся область: машина, которой щелчок ничего не меняет, его пропускает.
 /obj/machinery/proc/on_area_power_change(datum/source)
 	SIGNAL_HANDLER
 	SHOULD_CALL_PARENT(TRUE)
+	if(!area_power_change_relevant())
+		return
 	power_change()
+
+///Сменит ли power_change() флаг NOPOWER машины.
+/obj/machinery/proc/area_power_change_relevant()
+	var/has_power = powered(power_channel) ? TRUE : FALSE
+	var/flagged_unpowered = (machine_stat & NOPOWER) ? TRUE : FALSE
+	return has_power == flagged_unpowered
 
 /obj/machinery/proc/locate_machinery()
 	return
@@ -518,11 +526,8 @@ Class Procs:
 		return FALSE
 
 	if(transaction_cost)
-		if(!account.adjust_money(-transaction_cost))
+		if(!SSeconomy.move(account, SSeconomy.get_dep_account(payment_department), transaction_cost, ECON_PURCHASE, memo = "Оплата: [name]"))
 			return FALSE
-		var/datum/bank_account/D = SSeconomy.get_dep_account(payment_department)
-		if(D)
-			D.adjust_money(transaction_cost)
 	return TRUE
 
 /obj/machinery/proc/check_nap_violations()
@@ -538,13 +543,10 @@ Class Procs:
 				nap_violation(L)
 				return FALSE
 			else
-				if(!insurance.adjust_money(-fair_market_price))
+				if(!SSeconomy.move(insurance, SSeconomy.get_dep_account(payment_department), fair_market_price, ECON_PURCHASE, L, "Оплата: [name]"))
 					say("[market_verb] NAP Violation: Невозможно оплатить.")
 					nap_violation(L)
 					return FALSE
-				var/datum/bank_account/D = SSeconomy.get_dep_account(payment_department)
-				if(D)
-					D.adjust_money(fair_market_price)
 		else
 			say("[market_verb] NAP Violation: Карта не найдена.")
 			nap_violation(L)
@@ -587,7 +589,7 @@ Class Procs:
 	else
 		user.DelayNextAction(CLICK_CD_MELEE)
 		user.do_attack_animation(src, ATTACK_EFFECT_PUNCH)
-		user.visible_message("<span class='danger'>[user.name] бьёт \the [src.name] своими лапами.</span>", null, null, COMBAT_MESSAGE_RANGE)
+		user.visible_message("<span class='danger'>[user.name] бьёт [src.name] своими лапами.</span>", null, null, COMBAT_MESSAGE_RANGE)
 		take_damage(4, BRUTE, MELEE, 1)
 
 /obj/machinery/attack_robot(mob/user)
@@ -619,7 +621,7 @@ Class Procs:
 	. = !(state_open || panel_open || is_operational() || (flags_1 & NODECONSTRUCT_1)) && I.tool_behaviour == TOOL_CROWBAR
 	if(.)
 		I.play_tool_sound(src, 50)
-		visible_message("<span class='notice'>[usr] вскрывает \the [src].</span>", "<span class='notice'>Вы вскрыли \the [src].</span>")
+		visible_message(span_notice("[usr] вскрывает \the [src]."), span_notice("Вы вскрыли \the [src]."))
 		open_machine()
 
 /obj/machinery/proc/default_deconstruction_crowbar(obj/item/I, ignore_panel = 0)
@@ -706,10 +708,10 @@ Class Procs:
 	panel_open = !panel_open
 	if(panel_open)
 		icon_state = icon_state_open
-		to_chat(user, "<span class='notice'>Вы скручиваете винты панели обслуживания [src].</span>")
+		to_chat(user, span_notice("Вы скручиваете винты панели обслуживания [src]."))
 	else
 		icon_state = icon_state_closed
-		to_chat(user, "<span class='notice'>Вы вкручиваете панель обслуживания [src] обратно.</span>")
+		to_chat(user, span_notice("Вы вкручиваете панель обслуживания [src] обратно."))
 	update_icon()
 	return TRUE
 
@@ -717,14 +719,14 @@ Class Procs:
 	if(panel_open && I.tool_behaviour == TOOL_WRENCH)
 		I.play_tool_sound(src, 50)
 		setDir(turn(dir,-90))
-		to_chat(user, "<span class='notice'>Вы поворачиваете [src].</span>")
+		to_chat(user, span_notice("Вы поворачиваете [src]."))
 		return TRUE
 	return FALSE
 
 /obj/proc/can_be_unfasten_wrench(mob/user, silent) //if we can unwrench this object; returns SUCCESSFUL_UNFASTEN and FAILED_UNFASTEN, which are both TRUE, or CANT_UNFASTEN, which isn't.
 	if(!(isfloorturf(loc) || istype(loc, /turf/open/indestructible)) && !anchored)
 		if(!silent)
-			to_chat(user, "<span class='warning'>[src] должен находится на полу, чтобы закрутить!</span>")
+			to_chat(user, span_warning("[src] не выйдет прикрутить к поверхности, которой нет!"))
 		return FAILED_UNFASTEN
 	return SUCCESSFUL_UNFASTEN
 
@@ -734,12 +736,12 @@ Class Procs:
 		if(!can_be_unfasten || can_be_unfasten == FAILED_UNFASTEN)
 			return can_be_unfasten
 		if(time)
-			to_chat(user, "<span class='notice'>Вы начинаете [anchored ? "откручивать" : "вкручивать"] [src]...</span>")
+			to_chat(user, span_notice("Вы начинаете [anchored ? "откручивать" : "прикручивать"] [src]..."))
 		I.play_tool_sound(src, 50)
 		var/prev_anchored = anchored
 		//as long as we're the same anchored state and we're either on a floor or are anchored, toggle our anchored state
 		if(I.use_tool(src, user, time, extra_checks = CALLBACK(src, PROC_REF(unfasten_wrench_check), prev_anchored, user)))
-			to_chat(user, "<span class='notice'>Вы начинаете [anchored ? "откручивать" : "вкручивать"] [src].</span>")
+			to_chat(user, span_notice("Вы [anchored ? "открутили [src] от" : "прикрутили [src] к"] поверхности пола."))
 			setAnchored(!anchored)
 			check_on_table()
 			playsound(src, 'sound/items/deconstruct.ogg', 50, 1)
@@ -808,28 +810,93 @@ Class Procs:
 
 /obj/machinery/proc/display_parts(mob/user)
 	. = list()
-	. += "<span class='notice'>Содержит следующие детали:</span>"
+	. += span_notice("Содержит следующие детали:")
 	for(var/obj/item/C in component_parts)
-		. += "<span class='notice'>[icon2html(C, user)] \A [C].</span>"
+		. += span_notice("[icon2html(C, user)] [C].")
 	. = jointext(., "")
 
 /obj/machinery/examine(mob/user)
 	. = ..()
 	if(machine_stat & BROKEN)
-		. += "<span class='notice'>Выглядит сломанным и не рабочим.</span>"
+		. += span_notice("Выглядит сломанным и нерабочим.")
 	if(!(resistance_flags & INDESTRUCTIBLE))
 		if(resistance_flags & ON_FIRE)
-			. += "<span class='warning'>Оно горит!</span>"
-		var/healthpercent = (obj_integrity/max_integrity) * 100
+			. += span_warning("Оно горит!")
+		var/healthpercent = max_integrity ? round((obj_integrity / max_integrity) * 100) : 100
 		switch(healthpercent)
-			if(50 to 99)
+			if(51 to 99)
 				. += span_warning("Выглядит слегка поврежденным.")
-			if(25 to 50)
+			if(26 to 50)
 				. += span_warning("Выглядит крайне поврежденным.")
 			if(0 to 25)
 				. += span_warning("Вот-вот развалится!")
-	if(user.research_scanner && component_parts)
+	var/status_display = examine_display(user)
+	if(status_display)
+		. += status_display
+	if(HAS_TRAIT(user, TRAIT_RESEARCH_SCANNER) && component_parts)
 		. += display_parts(user, TRUE)
+
+/**
+ * Прок выведения экзамайн строки машины с гиперссылкой на статы, получаемые от деталей
+ */
+/obj/machinery/proc/examine_display(mob/user)
+	if(!examine_display_content(user))
+		return null
+	if(is_blind(user))
+		return span_warning("Вы ничего не можете разглядеть!")
+	var/is_close = isobserver(user) \
+		|| isAI(user) \
+		|| iscyborg(user) \
+		|| in_range(user, src) \
+		|| (HAS_TRAIT(user, TRAIT_RESEARCH_SCANNER) && can_see(user, src))
+	if(!is_close)
+		return span_warning("Издалека видно небольшой дисплей.")
+	var/isnt_working = !isobserver(user) \
+		&& ((machine_stat & (BROKEN|MAINT)) \
+		|| ((machine_stat & NOPOWER) && use_power != NO_POWER_USE))
+	if(isnt_working)
+		return span_warning("Статус-дисплей потух чёрным экраном.")
+
+	return span_notice("Вы видите работающий <a href='?src=[REF(src)];display_stats=1'>статус-дисплей</a>.")
+
+/**
+ * Прок содержимого гиперссылки со статами машины, вызывать его как родителя нельзя
+ */
+/obj/machinery/proc/examine_display_content(mob/user)
+	return FALSE
+
+/obj/machinery/Topic(href, href_list)
+	if(href_list["display_stats"])
+		if(!check_read_stats(usr)) // Да, здесь понадобится usr - это по сути верб-вызов гиперссылки из чата.
+			return TRUE // И я не хочу, чтобы описание дёргалось по предварительно экзамайнатой машине
+		if(!isobserver(usr) && ((machine_stat & (BROKEN|MAINT)) || ((machine_stat & NOPOWER) && use_power != NO_POWER_USE)))
+			to_chat(usr, span_warning("Статус-дисплей у [src] потух!"))
+			return TRUE
+
+		var/readout = span_notice("<b>Статус-дисплей [src]</b>\n")
+		readout += examine_display_content(usr)
+		if(readout)
+			to_chat(usr, examine_block(readout))
+		return TRUE
+	. = ..()
+	if(.)
+		return .
+
+/**
+ * Булевый прок-проверка.
+ *
+ * Проверяет является ли юзер: гостом, ИИ/киборгом, слепым; в радиусе ли 1 тайла он; имеет ли трейт научсканера и в радиусе видимости ли src
+ */
+/obj/machinery/proc/check_read_stats(mob/user)
+	if(isobserver(user) || isAI(user) || iscyborg(user))
+		return TRUE
+	if(is_blind(user))
+		to_chat(user, span_warning("Вы слепы и ничего не можете рассмотреть!"))
+		return FALSE
+	if(in_range(user, src) || (HAS_TRAIT(user, TRAIT_RESEARCH_SCANNER) && can_see(user, src)))
+		return TRUE
+	to_chat(user, span_warning("Вы не можете разглядеть статус-дисплей у [src] с этого расстояния!"))
+	return FALSE
 
 //called on machinery construction (i.e from frame to machinery) but not on initialization
 /obj/machinery/proc/on_construction()
@@ -888,9 +955,10 @@ Class Procs:
  * However, the proc may also be used elsewhere.
  */
 /obj/machinery/proc/AI_notify_hack()
-	var/alertstr = "<span class='userdanger'>Network Alert: Замечена попытка взлома[get_area(src)?" в [get_area_name(src, TRUE)]":". Невозможно отследить местоположение"].</span>"
+	var/alertstr = span_userdanger("Network Alert: Замечена попытка взлома[get_area(src)?" в [get_area_name(src, TRUE)]":". Невозможно отследить местоположение"].")
 	for(var/mob/living/silicon/ai/AI in GLOB.player_list)
-		to_chat(AI, alertstr)
+		if(is_antag_training_atom(AI) == is_antag_training_atom(src))
+			to_chat(AI, alertstr)
 
 /obj/machinery/proc/play_click_sound(custom_clicksound)
 	if((custom_clicksound||clicksound) && world.time > next_clicksound)
@@ -917,3 +985,36 @@ Class Procs:
 ///Called when the value of `is_operational` changes, so we can react to it.
 /obj/machinery/proc/on_set_is_operational(old_value)
 	return
+
+// Направленные подтипы для карт: смещения задаются здесь, а не в каждом объекте.
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/camera, 0)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/camera/motion, 0)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/computer/security/telescreen/entertainment, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/computer/security/telescreen/forgotten_ship/sci, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/defibrillator_mount, 28)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/digital_clock, 28)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/door/window/brigdoor/right, 0)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/door/window/left, 0)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/flasher, 26)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/health_station, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/incident_display/delam, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/iv_drip/health_station, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/newscaster, 30)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/power/apc/auto_name, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/requests_console, 30)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/ticket_machine, 32)
+MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/wall_healer/free, 32)
+
+// Карты используют путь через /power/, а сам генератор объявлен без него.
+/obj/machinery/power/shieldwallgen
+	parent_type = /obj/machinery/shieldwallgen
+
+/obj/machinery/power/shieldwallgen/anchored
+	anchored = TRUE
+
+/obj/machinery/power/shieldwallgen/unlocked
+	locked = FALSE
+
+/obj/machinery/vending/boozeomat/syndicate
+	parent_type = /obj/machinery/vending/boozeomat/syndicate_access
+

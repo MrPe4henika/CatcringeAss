@@ -31,7 +31,16 @@
 		if(!CHECK_MOBILITY(L, MOBILITY_USE))
 			to_chat(L, "<span class='warning'>You are unable to raise [src] right now!</span>")
 			return
+	if(builds_over_openspace() && target.z != user.z)
+		var/list/modifiers = params2list(params)
+		var/turf/hole = parse_caught_click_modifiers(modifiers, get_turf(user.client?.eye || user), user.client)
+		if(hole?.z == user.z && isopenspaceturf(hole) && user.CanReach(hole, src))
+			return melee_attack_chain(user, hole, list2params(modifiers))
 	return afterattack(target, user, FALSE, params)
+
+/// Дыра в полу прозрачна для мыши: клик попадает в то, что видно снизу. Такие предметы строят в самой дыре под курсором.
+/obj/item/proc/builds_over_openspace()
+	return FALSE
 
 // Called when the item is in the active hand, and clicked; alternately, there is an 'activate held object' verb or you can hit pagedown.
 /obj/item/proc/attack_self(mob/user)
@@ -100,7 +109,7 @@
 		user.client.give_award(/datum/award/achievement/misc/selfouch, user)
 
 	user.do_attack_animation(M)
-	M.attacked_by(src, user, attackchain_flags, damage_multiplier)
+	var/hit_landed = M.attacked_by(src, user, attackchain_flags, damage_multiplier)
 
 	log_combat(user, M, "attacked", src.name, "(INTENT: [uppertext(user.a_intent)]) (DAMTYPE: [uppertext(damtype)])")
 	add_fingerprint(user)
@@ -116,6 +125,9 @@
 					if(!CHECK_MOBILITY(M, MOBILITY_MOVE))
 						shake_camera(M, ((force - 10) * 0.015 + 1), ((force - 10) * 0.015))
 
+	if(hit_landed)
+		SEND_SIGNAL(src, COMSIG_ITEM_MELEE_IMPACT, M, user)
+
 //the equivalent of the standard version of attack() but for object targets.
 /obj/item/proc/attack_obj(obj/O, mob/living/user)
 	if(SEND_SIGNAL(src, COMSIG_ITEM_ATTACK_OBJ, O, user) & COMPONENT_NO_ATTACK_OBJ)
@@ -128,6 +140,8 @@
 	O.attacked_by(src, user)
 	if(force >= 20)
 		shake_camera(user, (min(0.75, (force - 15) * 0.01) + 1), (min(0.75, (force - 15) * 0.01)))
+
+	SEND_SIGNAL(src, COMSIG_ITEM_MELEE_IMPACT, O, user)
 
 /obj/item/proc/get_damage_to_obj(obj/O, mob/living/user)
 	return force

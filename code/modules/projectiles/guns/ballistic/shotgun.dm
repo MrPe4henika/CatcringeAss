@@ -54,8 +54,7 @@
 
 /obj/item/gun/ballistic/shotgun/blow_up(mob/user)
 	. = 0
-	if(chambered && chambered.BB)
-		process_fire(user, user, FALSE)
+	if(chambered?.BB && process_fire(user, user, FALSE))
 		. = 1
 
 /obj/item/gun/ballistic/shotgun/proc/pump(mob/M, visible = TRUE)
@@ -94,7 +93,7 @@
 	desc = "A sturdy shotgun with a longer magazine and a fixed tactical stock designed for non-lethal riot control."
 	icon_state = "riotshotgun"
 	item_state = "gun_wielded"
-	fire_delay = 5
+	fire_delay = 2
 	mag_type = /obj/item/ammo_box/magazine/internal/shot/riot
 	sawn_desc = "Come with me if you want to live."
 	spread = 0.5

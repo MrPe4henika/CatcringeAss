@@ -1,0 +1,139 @@
+.HereticBookAtmosphere {
+  --band-1: #7c382c;
+  --band-2: #e3cf9f;
+  --mote: #f1dca6;
+  --mote-glow: #f1dca666;
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  border-radius: inherit;
+  isolation: isolate;
+
+  /* Оковки на углах обложки */
+  &__corner {
+    position: absolute;
+    width: 46px;
+    height: 46px;
+    background: center / contain no-repeat;
+    filter: drop-shadow(1px 2px 2px #000b);
+    &::after { content: ''; position: absolute; left: 21%; top: 21%; width: 18px; height: 18px; margin: -9px; opacity: 0; background: radial-gradient(circle, #fff 0 1.2px, transparent 2.5px), conic-gradient(from 0deg, transparent 0 41deg, #ffffffcc 45deg, transparent 49deg 131deg, #ffffffcc 135deg, transparent 139deg 221deg, #ffffffcc 225deg, transparent 229deg 311deg, #ffffffcc 315deg, transparent 319deg); filter: drop-shadow(0 0 3px var(--mote-glow)); }
+  }
+  &__corner--tl { left: -6px; top: -6px; }
+  &__corner--tr { right: -6px; top: -6px; transform: scaleX(-1); }
+  &__corner--bl { left: -6px; bottom: -6px; transform: scaleY(-1); }
+  &__corner--br { right: -6px; bottom: -6px; transform: scale(-1, -1); }
+
+  /* Каптал: полосатая нить у головки и хвостика корешка */
+  &__headband {
+    position: absolute;
+    left: calc(50% - 10px);
+    width: 20px;
+    height: 7px;
+    border-radius: 4px;
+    background: repeating-linear-gradient(90deg, var(--band-1) 0 2px, var(--band-2) 2px 4px);
+    box-shadow: inset 0 1px 1px #fff5, inset 0 -1px 2px #0008, 0 1px 2px #0009;
+  }
+  &__headband--top { top: 8px; }
+  &__headband--bottom { bottom: 13px; }
+
+  /* Застёжка на обрезе: пластина держит цепочку с подвеской пути */
+  &__toy {
+    position: absolute;
+    right: -30px;
+    top: calc(50% - 26px);
+    width: 50px;
+    height: 148px;
+    padding: 0;
+    border: 0;
+    background: center top / contain no-repeat;
+    pointer-events: auto;
+    cursor: pointer;
+    transform-origin: 50% 8%;
+    filter: drop-shadow(2px 4px 3px #000b);
+    transition: filter 250ms ease;
+    &:hover { filter: drop-shadow(2px 4px 3px #000b) drop-shadow(0 0 6px var(--mote-glow)) brightness(1.12); }
+    &:focus-visible { outline: 2px solid #fff4c7; outline-offset: 3px; }
+  }
+
+  /* Частицы у кромок: каждый путь дышит по-своему */
+  &__motes { position: absolute; inset: 6px; overflow: hidden; border-radius: inherit; }
+  &__mote { position: absolute; overflow: visible; fill: var(--mote); stroke: var(--mote); stroke-width: 0; opacity: 0; filter: drop-shadow(0 0 3px var(--mote-glow)); }
+  &__motes--rise &__mote { animation-name: book-mote-rise; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+  &__motes--fall &__mote { animation-name: book-mote-fall; animation-timing-function: linear; animation-iteration-count: infinite; }
+  &__motes--drift &__mote { animation-name: book-mote-drift; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+  &__motes--twinkle &__mote { animation-name: book-mote-twinkle; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+  &__motes--ring &__mote { animation-name: book-mote-ring; animation-timing-function: ease-out; animation-iteration-count: infinite; }
+  &--reacting &__mote { filter: drop-shadow(0 0 6px var(--mote)) brightness(1.4); }
+
+  /* Металл, нить каптала и частицы каждого пути */
+  &--Ash { --band-1: #2a120a; --band-2: #d9662a; --mote: #ffb35a; --mote-glow: #ff6a1acc; }
+  &--Rust { --band-1: #435441; --band-2: #b0743a; --mote: #a8592c; --mote-glow: #0000; }
+  &--Flesh { --band-1: #7a2235; --band-2: #e8a7a4; --mote: #b8384f; --mote-glow: #ff6a8044; }
+  &--Void { --band-1: #5f8794; --band-2: #f2fbff; --mote: #ffffff; --mote-glow: #bfefffcc; }
+  &--Blade { --band-1: #2c313b; --band-2: #c9ced8; --mote: #ffffff; --mote-glow: #e8f0ffdd; }
+  &--Moon { --band-1: #6c5c80; --band-2: #ece6ff; --mote: #f4eeff; --mote-glow: #d9ccffcc; }
+  &--Cosmic { --band-1: #1b3a55; --band-2: #e9d48a; --mote: #fff6c8; --mote-glow: #8fe7ffdd; }
+  &--Lock { --band-1: #625341; --band-2: #d8b26e; --mote: #f3d48c; --mote-glow: #f3d48c88; }
+  &--Tide { --band-1: #1f4a4a; --band-2: #9fd6c8; --mote: #bff0e6; --mote-glow: #7fe0d866; }
+  &--Glass { --band-1: #3a5fb3; --band-2: #e3a43b; --mote: #f6d8ff; --mote-glow: #f0a0ffcc; }
+  &--Blood { --band-1: #6f1c2e; --band-2: #e0b080; --mote: #a8203a; --mote-glow: #ff3a5a55; }
+  &--Echo { --band-1: #64503b; --band-2: #e5c77a; --mote: #f1dfad; --mote-glow: #f1dfad99; }
+  &--Sand { --band-1: #426762; --band-2: #e0c48a; --mote: #e8cf98; --mote-glow: #0000; }
+  &--Wax { --band-1: #664151; --band-2: #efe2c4; --mote: #fff7e0; --mote-glow: #fff1b8aa; }
+  &--Spirit { --band-1: #385d59; --band-2: #c9efe3; --mote: #b9f5e0; --mote-glow: #9be8cfdd; }
+  &--Dance { --band-1: #8f1d21; --band-2: #f2c879; --mote: #c8303a; --mote-glow: #ff6a5a44; }
+  &--Dusk { --band-1: #1e1833; --band-2: #b39d66; --mote: #8c7f73; --mote-glow: #e08c3066; }
+  &--Dusk &__corner::after { left: 27%; top: 27%; background: radial-gradient(circle, #fbfaf0 0 1.2px, #dcdbc099 2.4px, transparent 7px); filter: none; }
+  &--Lead { --band-1: #3a4048; --band-2: #d7b56a; --mote: #e0c27a; --mote-glow: #ff5a4a33; }
+  &--Hammer { --band-1: #2a2220; --band-2: #c0662f; --mote: #f0a050; --mote-glow: #ff7a2a66; }
+  &--Plague { --band-1: #3d4a1a; --band-2: #c9b458; --mote: #c9b458; --mote-glow: #7a8c2e66; }
+
+  &__burst { position: absolute; right: -5px; top: calc(50% + 70px); width: 0; height: 0; }
+  &__burst i { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--mote); box-shadow: 0 0 6px var(--mote-glow); opacity: 0; }
+  &--living#{&}--reacting &__burst i { animation: book-burst 1.1s cubic-bezier(.2, .7, .3, 1) both; }
+  &--living &__corner::after { animation: book-gem-glint 9s ease-in-out infinite; }
+  &--living &__corner--tr::after { animation-delay: 2.3s; }
+  &--living &__corner--br::after { animation-delay: 4.6s; }
+  &--living &__corner--bl::after { animation-delay: 6.9s; }
+  &--reacting &__corner::after { animation: book-gem-glint 1.2s ease-out both; }
+  &--reacting &__toy { filter: drop-shadow(2px 4px 3px #000b) drop-shadow(0 0 10px var(--mote-glow)) brightness(1.3); }
+  &--living &__toy { animation: book-pendant-sway 4.6s ease-in-out infinite, book-charm-glow 3.4s ease-in-out infinite; }
+  &--living &__toy:hover { animation-duration: 2.2s, 1.6s; }
+  &--living#{&}--reacting &__toy { animation: book-pendant-swing 2.8s cubic-bezier(.3, 0, .3, 1) both, book-charm-glow .7s ease-in-out 4; }
+
+  /* Приглушённый режим: металл и подвеска без движения, частиц меньше */
+  &--muted &__mote { opacity: .5; }
+
+  /* Проп имеет тот же приоритет, что и системная настройка движения. */
+  &--still *, &--still *::before, &--still *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  &--still &__mote { opacity: .45; }
+}
+
+@keyframes book-mote-rise { 0% { transform: translate(0, 30px) scale(.6); opacity: 0; } 15% { opacity: .9; } 50% { transform: translate(6px, -60px) scale(1); } 85% { opacity: .6; } 100% { transform: translate(-4px, -150px) scale(.4); opacity: 0; } }
+@keyframes book-mote-fall { 0% { transform: translate(0, -30px) rotate(0); opacity: 0; } 12% { opacity: .85; } 50% { transform: translate(-8px, 70px) rotate(160deg); } 88% { opacity: .7; } 100% { transform: translate(6px, 170px) rotate(320deg); opacity: 0; } }
+@keyframes book-mote-drift { 0%, 100% { transform: translate(0, 0); opacity: 0; } 20% { opacity: .75; } 50% { transform: translate(10px, -26px); opacity: .9; } 80% { opacity: .5; transform: translate(-6px, -50px); } }
+@keyframes book-mote-twinkle { 0%, 100% { transform: scale(.2) rotate(0); opacity: 0; } 45% { transform: scale(1) rotate(45deg); opacity: 1; } 60% { transform: scale(.7) rotate(60deg); opacity: .6; } }
+@keyframes book-mote-ring { 0% { transform: scale(.2); opacity: 0; } 15% { opacity: .9; } 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes book-charm-glow { 0%, 100% { filter: drop-shadow(2px 4px 3px #000b); } 50% { filter: drop-shadow(2px 4px 3px #000b) drop-shadow(0 0 7px var(--mote-glow)) brightness(1.12); } }
+@keyframes book-gem-glint { 0%, 84%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 89% { opacity: 1; transform: scale(1.1) rotate(45deg); } 94% { opacity: .2; transform: scale(.6) rotate(80deg); } }
+@keyframes book-burst { 0% { opacity: 0; transform: rotate(var(--angle)) translateX(0) scale(.4); } 15% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--angle)) translateX(var(--reach)) scale(1); } }
+@keyframes book-pendant-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes book-pendant-swing { 0% { transform: rotate(0); } 15% { transform: rotate(-22deg); } 35% { transform: rotate(16deg); } 55% { transform: rotate(-9deg); } 75% { transform: rotate(4deg); } 100% { transform: rotate(0); } }
+
+@media (max-width: 720px) {
+  .HereticBookAtmosphere__toy { right: -22px; width: 40px; height: 118px; }
+  .HereticBookAtmosphere__corner { width: 34px; height: 34px; }
+}
+
+@media (max-width: 600px) {
+  .HereticBookAtmosphere__motes, .HereticBookAtmosphere__headband { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .HereticBookAtmosphere *, .HereticBookAtmosphere *::before, .HereticBookAtmosphere *::after { animation: none !important; transition: none !important; }
+  .HereticBookAtmosphere__mote { opacity: .45; }
+}

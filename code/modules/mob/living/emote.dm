@@ -114,10 +114,12 @@
 	emote_cooldown = 3 SECONDS
 
 /datum/emote/sound/human/dance/run_emote(mob/user, params, type_override, intentional)
-	. = ..()
+	if(HAS_TRAIT(user, TRAIT_MOD_INVERTED) || !..())
+		return FALSE
 	if(ishuman(user))
 		user.SpinAnimation(8,4)
 		user.spin(30, 1)
+	return TRUE
 
 /datum/emote/sound/human/deathgasp
 	name = "Притвориться Мёртвым"
@@ -181,6 +183,7 @@
 	if(. && isliving(user))
 		var/mob/living/L = user
 		L.SetSleeping(200)
+		L.voluntary_sleep_until = world.time + 200
 
 /datum/emote/sound/human/flap
 	key = "flap"
@@ -268,9 +271,9 @@
 	var/mob/living/carbon/C = user
 	if(. && iscarbon(user))
 		if(user.gender == FEMALE || (user.gender == PLURAL && isfeminine(user)))
-			playsound(C, pick('sound/voice/female_giggle1.ogg', 'sound/voice/female_giggle2.ogg'), 50, 1)
+			playsound(C, pick('sound/voice/chuckle_f.ogg', 'sound/voice/female_giggle2.ogg'), 50, 1)
 		else
-			playsound(C, pick('sound/voice/male_giggle1.ogg', 'sound/voice/male_giggle2.ogg'), 50, 1)
+			playsound(C, pick('sound/voice/laugh_m3.ogg', 'sound/voice/chuckle_m.ogg'), 50, 1)
 
 /datum/emote/sound/human/glare
 	name = "Смотреть с ненавистью"
@@ -428,7 +431,7 @@
 				if(key == "laugh_soft")
 					playsound(C, pick('sound/voice/human/manlaugh1.ogg', 'sound/voice/human/manlaugh2.ogg'), 50, 1)
 				else
-					playsound(C, pick('sound/voice/human/manlaugh1.ogg', 'sound/voice/human/manlaugh2.ogg', 'sound/voice/laugh_m1.ogg', 'sound/voice/laugh_m2.ogg', 'sound/voice/laugh_m3.ogg'), 50, 1)
+					playsound(C, pick('sound/voice/human/manlaugh1.ogg', 'sound/voice/human/manlaugh2.ogg', 'sound/voice/laugh_m1.ogg', 'sound/voice/laugh_m3.ogg'), 50, 1)
 				//BLUEMOON EDIT END
 */ // BLUEMOON REWRITE END
 
@@ -476,7 +479,10 @@
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
 		if(H.get_num_arms() == 0)
-			if(H.get_num_legs() != 0)
+			var/obj/item/bodypart/tail = HAS_TRAIT(H, TRAIT_NAGA_ANATOMY) ? H.get_bodypart(BODY_ZONE_L_LEG) : null
+			if(tail && !tail.disabled)
+				message_param = "указывает хвостом на %t."
+			else if(H.get_num_legs() != 0)
 				message_param = "tries to point at %t with a leg, <span class='userdanger'>falling down</span> in the process!"
 				H.DefaultCombatKnockdown(20)
 			else
@@ -499,6 +505,34 @@
 	message_mime = "изображает крик!"
 	emote_type = EMOTE_AUDIBLE
 	emote_cooldown = 3 SECONDS
+
+/datum/emote/sound/human/robotic_scream
+	key = "robotic_scream"
+	key_third_person = "robotic_screams"
+	name = "Механический крик"
+	message = "издает механический крик."
+	message_mime = "изображает механический крик!"
+	emote_type = EMOTE_AUDIBLE
+	sound = 'sound/voice/robotic_scream.ogg'
+	emote_cooldown = 3 SECONDS
+	emote_volume = 75
+	emote_range = 4
+	emote_pitch_variance = FALSE
+
+/datum/emote/sound/human/robotic_scream/run_emote(mob/user, params)
+	sound = 'sound/voice/robotic_scream.ogg'
+	. = ..()
+
+/datum/emote/sound/human/synth_laugh
+	key = "synthlaugh"
+	key_third_person = "synthlaughs"
+	name = "Смех синтетика"
+	message = "смеётся механическим смехом."
+	message_mime = "изображает механический смех!"
+	emote_type = EMOTE_AUDIBLE
+	sound = 'sound/voice/synth_laugh.ogg'
+	emote_cooldown = 3 SECONDS
+	emote_volume = 60
 
 /datum/emote/sound/human/scowl
 	key = "scowl"
@@ -591,16 +625,35 @@
 	message = "нюхает."
 	emote_type = EMOTE_AUDIBLE
 	stat_allowed = SOFT_CRIT // BLUEMOON EDIT - некоторые эмоуты можно использовать в софткрите
+	emote_cooldown = 2 SECONDS
 
-/datum/emote/sound/human/sniff/run_emote(mob/user, params)
+/datum/emote/sound/human/sniff/run_emote(mob/living/carbon/user, params)
 	. = ..()
 	if(!. || !isliving(user))
 		return
-	var/mob/living/carbon/C = user
 	if(user.gender == FEMALE || (user.gender == PLURAL && isfeminine(user)))
-		playsound(C, pick('sound/voice/sniff_f1.ogg'), 50, 1)
+		playsound(user, 'sound/voice/sniff_f1.ogg', 50, 1)
 	else
-		playsound(C, pick('sound/voice/sniff_m1.ogg'), 50, 1)
+		playsound(user, 'sound/voice/sniff_m1.ogg', 50, 1)
+
+	var/smell_range = user.get_smell_sensitivity()
+	if(!smell_range)
+		return
+
+	var/list/smellable = list()
+	for(var/mob/living/L in view(smell_range))
+		if(L == user)
+			continue
+		smellable += L
+	if(!smellable.len)
+		return
+
+	var/mob/living/sniffed = pick(smellable)
+	if(sniffed.is_dirty())
+		user.set_disgust(max(user.disgust, DISGUST_LEVEL_GROSS + 10, smell_range * DISGUST_LEVEL_GROSS))
+		user.show_message(span_warning("Вы чуете вонь <b>[sniffed.name]</b>. В голове стало дурно от запаха."))
+	else
+		user.show_message(span_notice("Вы чуете <b>[sniffed.name]</b>. Этот аромат можно описать как [sniffed.get_smell_message()]."))
 
 /datum/emote/sound/human/snore
 	name = "Тихо Храпеть"
@@ -667,7 +720,7 @@
 	key = "twitch"
 	key_third_person = "twitches"
 	message = "сильно дёргается."
-	stat_allowed = SOFT_CRIT // BLUEMOON EDIT - некоторые эмоуты можно использовать в софткрите
+	stat_allowed = UNCONSCIOUS // BLUEMOON EDIT - некоторые эмоуты можно использовать в софткрите
 
 /datum/emote/sound/human/twitch_s
 	name = "Дёргаться"
@@ -801,6 +854,35 @@
 	message_param = "издаёт звуковые сигналы на %t."
 	sound = 'sound/machines/twobeep.ogg'
 	mob_type_allowed_typecache = list(/mob/living/brain, /mob/living/silicon, /mob/living/carbon/human, /mob/camera/aiEye)
+
+/datum/emote/sound/execute
+	name = "Исполнение команды"
+	key = "execute"
+	key_third_person = "executes"
+	message = "переходит к выполнению команды."
+	sound = 'sound/machines/synth_execute_01.ogg'
+	mob_type_allowed_typecache = list(/mob/living/brain, /mob/living/silicon, /mob/living/carbon/human, /mob/camera/aiEye)
+
+/datum/emote/sound/execute/run_emote(mob/user, params)
+	sound = pick('sound/machines/synth_execute_01.ogg', 'sound/machines/synth_execute_02.ogg')
+	. = ..()
+
+/datum/emote/sound/sequence
+	name = "Диагностическая последовательность"
+	key = "sequence"
+	key_third_person = "sequences"
+	message = "проигрывает диагностическую последовательность."
+	sound = 'sound/machines/synth_sequence_01.ogg'
+	mob_type_allowed_typecache = list(/mob/living/brain, /mob/living/silicon, /mob/living/carbon/human, /mob/camera/aiEye)
+
+/datum/emote/sound/sequence/run_emote(mob/user, params)
+	sound = pick(
+		'sound/machines/synth_sequence_01.ogg', 'sound/machines/synth_sequence_02.ogg',
+		'sound/machines/synth_sequence_03.ogg', 'sound/machines/synth_sequence_04.ogg',
+		'sound/machines/synth_sequence_05.ogg', 'sound/machines/synth_sequence_06.ogg',
+		'sound/machines/synth_sequence_07.ogg',
+	)
+	. = ..()
 
 /datum/emote/sound/human/circle
 	key = "circle"

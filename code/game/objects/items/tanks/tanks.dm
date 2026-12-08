@@ -15,7 +15,7 @@
 	throw_range = 4
 	custom_materials = list(/datum/material/iron = 500)
 	actions_types = list(/datum/action/item_action/set_internals)
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 10, BIO = 0, RAD = 0, FIRE = 80, ACID = 30)
+	armor_type = /datum/armor/item_tank
 	var/datum/gas_mixture/air_contents = null
 	var/distribute_pressure = ONE_ATMOSPHERE
 	var/integrity = 3
@@ -33,6 +33,7 @@
 
 	if(H.internal == src)
 		to_chat(H, "<span class='notice'>Вы закрутили вентиль [src].</span>")
+		playsound(loc, 'sound/mobs/humanoids/breathing/internals_off.ogg', 15, TRUE, SHORT_RANGE_SOUND_EXTRARANGE)
 		H.internal = null
 	else
 		if(!H.getorganslot(ORGAN_SLOT_BREATHING_TUBE))
@@ -58,9 +59,9 @@
 			to_chat(H, "<span class='notice'>Вы подключили свою маску к [src].</span>")
 		else
 			to_chat(H, "<span class='notice'>Вы провернули вентиль [src].</span>")
+		playsound(loc, 'sound/mobs/humanoids/breathing/internals_on.ogg', 15, TRUE, SHORT_RANGE_SOUND_EXTRARANGE)
 		H.internal = src
 	H.update_action_buttons_icon()
-
 
 /obj/item/tank/Initialize(mapload)
 	. = ..()
@@ -318,8 +319,9 @@
 		if(src.loc && istype(src.loc, /obj/item/transfer_valve) && SSmapping.level_trait(src.loc.z, ZTRAIT_PACT_SIEGE))
 			return
 		if(!istype(src.loc, /obj/item/transfer_valve))
+			var/turf/rupture_turf = get_turf(loc || src)
 			message_admins("Explosive tank rupture! Last key to touch the tank was [src.fingerprintslast].")
-			log_game("Explosive tank rupture! Last key to touch the tank was [src.fingerprintslast].")
+			log_grief("Explosive tank rupture! Last key to touch tank: [src.fingerprintslast || "null"] at [AREACOORD(rupture_turf)]")
 		//Give the gas a chance to build up more pressure through reacting
 		for(var/i in 1 to TANK_POST_FRAGMENT_REACTIONS)
 			air_contents.react(src)
@@ -335,8 +337,11 @@
 
 		explosion(epicenter, round(range*0.25), round(range*0.5), round(range), round(range*1.5), attacker = tank_attacker)
 		if(istype(src.loc, /obj/item/transfer_valve))
+			var/obj/item/transfer_valve/TV = src.loc
+			log_grief("TTV explosion at [AREACOORD(epicenter)] range~[round(range,0.01)] (dev=[round(range*0.25)],heavy=[round(range*0.5)],light=[round(range)],flash=[round(range*1.5)]) tank_last=[src.fingerprintslast || "null"] valve_last=[TV.fingerprintslast || "null"] attacker=[tank_attacker ? key_name(tank_attacker) : "null"]")
 			qdel(src.loc)
 		else
+			log_grief("Tank explosion at [AREACOORD(epicenter)] ranges(dev=[round(range*0.25)],heavy=[round(range*0.5)],light=[round(range)]) last_touch=[src.fingerprintslast || "unknown"] attacker=[tank_attacker ? key_name(tank_attacker) : "null"]")
 			qdel(src)
 
 	else if(pressure > TANK_RUPTURE_PRESSURE || temperature > TANK_MELT_TEMPERATURE)

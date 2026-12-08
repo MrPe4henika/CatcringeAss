@@ -28,9 +28,6 @@
 	// Add quirk language
 	quirk_mob.grant_language(/datum/language/vampiric)
 
-	// Register examine text
-	RegisterSignal(quirk_holder, COMSIG_PARENT_EXAMINE, PROC_REF(quirk_examine_bloodfledge))
-
 /datum/quirk/bloodfledge/post_add()
 	// Define quirk mob
 	var/mob/living/carbon/human/quirk_mob = quirk_holder
@@ -145,60 +142,8 @@
 	// Remove quirk language
 	quirk_mob.remove_language(/datum/language/vampiric, source = LANGUAGE_BLOODSUCKER)
 
-	// Unregister examine text
-	UnregisterSignal(quirk_holder, COMSIG_PARENT_EXAMINE)
-
 /datum/quirk/bloodfledge/on_spawn()
 	give_item(/obj/item/card_sticker/vampire/loadout, quirk_holder)
-
-/datum/quirk/bloodfledge/proc/quirk_examine_bloodfledge(atom/examine_target, mob/living/carbon/human/examiner, list/examine_list)
-	SIGNAL_HANDLER
-
-	// Check if human examiner exists
-	if(!istype(examiner))
-		return
-
-	// Check if examiner is dumb
-	if(HAS_TRAIT(examiner, TRAIT_DUMB))
-		// Return with no effects
-		return
-
-	// Define quirk mob
-	var/mob/living/carbon/human/quirk_mob = quirk_holder
-
-	// Define hunger texts
-	var/examine_hunger_public
-	var/examine_hunger_secret
-
-	// Check hunger levels
-	switch(quirk_mob.nutrition)
-		// Hungry
-		if(NUTRITION_LEVEL_STARVING to NUTRITION_LEVEL_HUNGRY)
-			examine_hunger_secret = "[quirk_holder.p_they(TRUE)] [quirk_holder.p_are()] blood starved!"
-			examine_hunger_public = "[quirk_holder.p_they(TRUE)] seem[quirk_holder.p_s()] on edge from something."
-
-		// Starving
-		if(0 to NUTRITION_LEVEL_STARVING)
-			examine_hunger_secret = "[quirk_holder.p_they(TRUE)] [quirk_holder.p_are()] in dire need of blood!"
-			examine_hunger_public = "[quirk_holder.p_they(TRUE)] [quirk_holder.p_are()] radiating an aura of frenzied hunger!"
-
-		// Invalid hunger
-		else
-			// Return with no message
-			return
-
-	// Check if examiner shares the quirk
-	if(isbloodfledge(examiner))
-		// Add detection text
-		examine_list += span_info("[quirk_holder.p_their(TRUE)] hunger makes it easy to identify [quirk_holder.p_them()] as a fellow Bloodsucker Fledgling!")
-
-		// Add hunger text
-		examine_list += span_warning(examine_hunger_secret)
-
-	// Check if public hunger text exists
-	else
-		// Add hunger text
-		examine_list += span_warning(examine_hunger_public)
 
 //
 // Quirk actions: Bloodsucker Fledgling / Vampire
@@ -656,8 +601,7 @@
 		var/blood_transfer = FALSE
 
 		// Name of blood volume to be taken
-		// Action owner assumes blood until after drinking
-		var/blood_name = "blood"
+		var/blood_name = islizard(bite_target) ? "reptilian blood" : "blood"
 
 		// Check if target has exotic blood
 		if(bite_target.dna?.species?.exotic_bloodtype)
@@ -740,11 +684,6 @@
 
 						// Cause negative mood
 						SEND_SIGNAL(action_owner, COMSIG_ADD_MOOD_EVENT, "bloodfledge_drank_xeno", /datum/mood_event/drankblood_xeno)
-
-				// Lizard blood
-				if("L")
-					// Set blood type name
-					blood_name = "reptilian blood"
 
 		// End of exotic blood checks
 
@@ -963,10 +902,6 @@
 		// Return without revival
 		return
 
-	// Define time dead
-	// Used for revive policy
-	var/time_dead = world.time - action_owner.timeofdeath
-
 	// Revive the action owner
 	action_owner.revive()
 
@@ -982,25 +917,7 @@
 	// Apply daze effect
 	action_owner.Daze(20)
 
-	// Define time limit for revival
-	// Determines memory loss, using defib time and policies
-	var/revive_time_limit = CONFIG_GET(number/defib_cmd_time_limit) * 10
-
-	// Define revive time threshold
-	// Late causes memory loss, according to policy
-	var/time_late = revive_time_limit && (time_dead > revive_time_limit)
-
-	// Define policy to use
-	var/list/policies = CONFIG_GET(keyed_list/policy)
-	var/time_policy = time_late? policies[POLICYCONFIG_ON_DEFIB_LATE] : policies[POLICYCONFIG_ON_DEFIB_INTACT]
-
-	// Check if policy exists
-	if(time_policy)
-		// Alert user in chat of policy
-		to_chat(action_owner, time_policy)
-
-	// Log the revival and effective policy
-	action_owner.log_message("revived using a vampire quirk ability after being dead for [time_dead] deciseconds. Considered [time_late? "late" : "memory-intact"] revival under configured policy limits.", LOG_GAME)
+	action_owner.mind?.revival_handle_memory("vampire quirk ability")
 
 	// Start cooldown
 	StartCooldown()

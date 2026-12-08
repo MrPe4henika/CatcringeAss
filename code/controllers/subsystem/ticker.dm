@@ -296,6 +296,7 @@ SUBSYSTEM_DEF(ticker)
 	var/init_start = world.timeofday
 	if(emergency_swap >= 10)
 		force_gamemode("Extended")	// If everything fails extended does not have hard requirements for starting, could be changed if needed.
+	sync_round_type_from_master_mode()
 	mode = config.pick_mode(GLOB.master_mode)
 	if(!mode.can_start())
 		to_chat(world, "<B>Unable to start [mode.name].</B> Not enough players, [mode.required_players] players and [mode.required_enemies] eligible antagonists needed. Reverting to pre-game lobby.")
@@ -401,10 +402,25 @@ SUBSYSTEM_DEF(ticker)
 			var/datum/holiday/holiday = SSholidays.holidays[holidayname]
 			to_chat(world, "<h4>[holiday.greet()]</h4>")
 
+	//Setup orbits.
+	SSorbits.post_load_init()
+
 	PostSetup()
 	SSshuttle.realtimeofstart = world.realtime
 
 	return TRUE
+
+/// Синхронизирует GLOB.round_type с сохранённым/выставленным GLOB.master_mode.
+/// Нужно на старте сервера: load_mode() берёт master_mode с диска, а round_type
+/// остаётся инициализированным Medium или от прошлого раунда.
+/datum/controller/subsystem/ticker/proc/sync_round_type_from_master_mode()
+	switch(GLOB.master_mode)
+		if(ROUNDTYPE_DYNAMIC_HARD, ROUNDTYPE_DYNAMIC_TEAMBASED, ROUNDTYPE_DYNAMIC_LIGHT)
+			GLOB.round_type = GLOB.master_mode
+		if(ROUNDTYPE_DYNAMIC, ROUNDTYPE_DYNAMIC_MEDIUM)
+			GLOB.round_type = ROUNDTYPE_DYNAMIC_MEDIUM
+		if(ROUNDTYPE_EXTENDED)
+			GLOB.round_type = ROUNDTYPE_EXTENDED
 
 /datum/controller/subsystem/ticker/proc/force_gamemode(gamemode)
 	if(gamemode)
@@ -467,11 +483,22 @@ SUBSYSTEM_DEF(ticker)
 		LAZYADD(round_end_events, cb)
 
 /datum/controller/subsystem/ticker/proc/station_explosion_detonation(atom/bomb)
-	if(bomb)	//BOOM
-		var/turf/epi = bomb.loc
-		qdel(bomb)
-		if(epi)
-			explosion(epi, 512, 0, 0, 0, TRUE, TRUE, 0, TRUE)
+	if(!bomb)
+		return
+	var/turf/epi = get_turf(bomb)
+	qdel(bomb)
+	if(!epi)
+		return
+	for(var/turf/level_epicenter as anything in station_explosion_epicenters(epi))
+		explosion(level_epicenter, 512, 0, 0, 0, TRUE, TRUE, 0, TRUE)
+
+/// Взрыв идёт по своему z, поэтому боеголовка взрывается в той же точке на каждом этаже связки.
+/proc/station_explosion_epicenters(turf/epicenter)
+	. = list()
+	for(var/z_level in SSmapping.get_connected_levels(epicenter))
+		var/turf/level_turf = locate(epicenter.x, epicenter.y, z_level)
+		if(level_turf)
+			. += level_turf
 
 // Все четыре стадии ниже уступают тик после каждого игрока. Обход списка в DM идёт
 // по снапшоту, снятому на входе в цикл, и снапшот переживает сон - выпавший из
@@ -495,7 +522,6 @@ SUBSYSTEM_DEF(ticker)
 		player.create_character(FALSE)
 		if(player.new_character && player.client && player.client.prefs) // we cannot afford a runtime, ever
 			.++
-			LAZYOR(player.client.prefs.slots_joined_as, player.client.prefs.default_slot)
 			LAZYOR(player.client.prefs.characters_joined_as, player.new_character.real_name)
 		else
 			stack_trace("WARNING: Either a player did not have a new_character, did not have a client, or did not have preferences. This is VERY bad.")
@@ -528,6 +554,7 @@ SUBSYSTEM_DEF(ticker)
 		var/datum/job/J = SSjob.GetJob(player.mind.assigned_role)
 		if(J)
 			J.standard_assign_skills(player.mind)
+		apply_persistent_fishing_skill(player)
 		if(player.mind.assigned_role == "Captain")
 			captainless=0
 		if(player.mind.assigned_role != player.mind.special_role)
@@ -572,6 +599,7 @@ SUBSYSTEM_DEF(ticker)
 				if (living.client.prefs.chat_toggles & CHAT_OOC)
 					living.client.prefs.chat_toggles ^= CHAT_OOC
 			living.client.init_verbs()
+			living.client.show_spawn_text_overlay()
 		livings += living
 	if(livings.len)
 		addtimer(CALLBACK(src, PROC_REF(release_characters), livings), 30, TIMER_CLIENT_TIME)

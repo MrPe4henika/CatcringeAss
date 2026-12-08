@@ -2,7 +2,7 @@
 	name = "Spawn Space Ninja"
 	typepath = /datum/round_event/ghost_role/space_ninja
 	max_occurrences = 1
-	weight = 8
+	weight = 10
 	// min_players ниже: одиночка-диверсант играбелен и на 30, порог 35 выключал его на типичном онлайне
 	// Было 45 мин: соло-ниндзя как ранний вариант гост-пула (раньше первые полчаса был только Devil).
 	// 25 мин - раньше основной волны событий (30 мин), но чуть позже дешёвых лёгких гостов (20 мин).
@@ -14,7 +14,7 @@
 	intensity = 20 // одиночка, но очень громкий
 	director_ghost_jobban = ROLE_NINJA
 	director_ghost_preference = ROLE_NINJA
-	required_round_type = list(ROUNDTYPE_DYNAMIC_TEAMBASED, ROUNDTYPE_DYNAMIC_HARD, ROUNDTYPE_DYNAMIC_MEDIUM) // как у рулсета-двойника: не экста и не лайт
+	required_round_type = list(ROUNDTYPE_DYNAMIC_HARD, ROUNDTYPE_DYNAMIC_MEDIUM)
 	description = "A space ninja infiltrates the station."
 
 /datum/round_event/ghost_role/space_ninja

@@ -38,6 +38,7 @@
 	threat = 10
 	can_coexist_with_others = FALSE
 	// reminded_times_left = 1
+	var/outfit_type = /datum/outfit/hatred
 	var/list/allowed_z_levels = list()
 	/**
 	 * Level of available gear is determined by a number of alive security officers and other conditions.
@@ -46,7 +47,7 @@
 	 * 2 = high gear
 	 */
 	var/gear_level = 1
-	var/list/classic_guns = list("AK47", "Combat Shotgun", "Pistols")
+	var/list/classic_guns = list("AK47", "Automatic Shotgun", "Pistols")
 	// there won't be special level 2 guns, because I don't want antag to have cheat guns. Level 2 gear is always better stats/traits for level 1 gear.
 	var/list/high_gear = list(/*"Belt of Hatred", */"More armor", "Faster executions")
 	var/chosen_gun = null
@@ -101,7 +102,7 @@
 	greet_text += span_red("Обычная медицина не лечит раны и ожоги!<br>")
 	if(chosen_gun == "Pistols")
 		greet_text += "[span_red("Стрелять с двух рук - HARM INTENT")].<br>"
-	if(chosen_gun == "Combat Shotgun")
+	if(chosen_gun == "Automatic Shotgun")
 		greet_text += "Акимбо: Ты можешь стрелять из оружия одной рукой, даже если вторая занята, но забудь про автоматическую стрельбу. С твоим дробовиком это только бонус.<br>"
 		greet_text += "На твоем поясе висит [span_red("запасная двустволка")] для быстрой стрельбы другим типом боеприпасов. Заряжена выбивающими двери и окна патронами..<br>"
 	greet_text += "[span_red(span_bold("Время убивать. Время умирать."))] И пусть ни одна мразь не доживёт до завтра. Ибо никто сегодня не защищен от твоей Ненависти.<br>"
@@ -115,7 +116,7 @@
 		return
 	.["antag_name"] = name
 	.["objectives"] = get_objectives()
-	.["shotgun"] = (chosen_gun == "Combat Shotgun")
+	.["shotgun"] = (chosen_gun == "Automatic Shotgun")
 	.["pistols"] = (chosen_gun == "Pistols")
 
 /datum/antagonist/hatred/on_gain()
@@ -128,7 +129,7 @@
 	RegisterSignal(H, COMSIG_MOVABLE_PRE_MOVE, PROC_REF(prevent_spawnloc_movement))
 	RegisterSignal(H, COMSIG_MOB_EQUIPPED_ITEM, PROC_REF(check_equipped_item)) // any knife we pick might be our deadliest weapon. also sets nodrop trait onto some weapons
 	RegisterSignal(H, COMSIG_LIVING_BIOLOGICAL_LIFE, PROC_REF(recover_from_softcrit))
-	H.equipOutfit(/datum/outfit/hatred)
+	H.equipOutfit(outfit_type)
 	if(QDELETED(H)) // админы сказали "нет"
 		return
 	. = ..()
@@ -232,9 +233,12 @@
 		// UnregisterSignal(L, COMSIG_MOB_TRYING_TO_FIRE_GUN) can_trigger_gun
 	. = ..()
 	if(istype(L) && !QDELETED(L))
-		to_chat(L, span_userdanger("Ненависть покидает твой разум, окончательно поглощая тебя всего..."))
-		L.dust(FALSE, FALSE, TRUE) // from ghosts we come, to ghosts we leave.
-		// deathgasp doesn't appear during dust() so implant doesn't go boom.
+		leave_body(L)
+
+/datum/antagonist/hatred/proc/leave_body(mob/living/body)
+	to_chat(body, span_userdanger("Ненависть покидает твой разум, окончательно поглощая тебя всего..."))
+	body.dust(FALSE, FALSE, TRUE) // from ghosts we come, to ghosts we leave.
+	// deathgasp doesn't appear during dust() so implant doesn't go boom.
 
 /// Железно запрещаем перемещение по стартовой локации ерроров
 /datum/antagonist/hatred/proc/prevent_spawnloc_movement()
@@ -271,7 +275,7 @@
 	multiplicative_slowdown = 0.5 // плохе настроение первой степени
 
 /datum/movespeed_modifier/hatred_glory_kill
-	multiplicative_slowdown = -1
+	multiplicative_slowdown = -0.75
 
 /datum/antagonist/hatred/proc/evaluate_security()
 	var/gear_points = length(SSjob.get_living_sec())
@@ -322,9 +326,17 @@
 	var/list/possible_spawns = list()
 	var/list/best_possible_spawns = list() // no players around
 	// Method 1: find the most optimal maint turf
-	for(var/i = 1; i <= 100; i++)
-		var/turf/T = get_safe_random_station_turf(typesof(/area/maintenance) & GLOB.the_station_areas)
-		if(istype(T))
+	// var/turf/T = get_safe_random_station_turf(typesof(/area/maintenance) & GLOB.the_station_areas)
+	var/list/maint_areas = typesof(/area/maintenance) & GLOB.the_station_areas
+	if(isemptylist(maint_areas))
+		return
+	for(var/maint_area in shuffle_inplace(maint_areas))
+		var/list/maint_turfs = get_area_turfs(maint_area)
+		if(isemptylist(maint_turfs))
+			continue
+		for(var/turf/T in shuffle_inplace(maint_turfs))
+			if(!is_safe_turf(T))
+				continue
 			if(length(possible_spawns) < 6)
 				possible_spawns += T
 			var/players_nearby = FALSE
@@ -336,15 +348,25 @@
 				best_possible_spawns += T
 				if(length(best_possible_spawns) >= 6) // enough
 					break
-	// Method 2 (if 1 failed): find the most optimal xeno maint spawn. Atmos problems are possible.
-	for(var/turf/X in GLOB.xeno_spawn) //Some xeno spawns are in some spots that will instantly kill human, like atmos
+		if(length(best_possible_spawns) >= 6)
+			break
+	// Method 2 (if 1 failed): find the most optimal xeno maint spawn.
+	for(var/turf/X in GLOB.xeno_spawn)
 		if(length(possible_spawns) >= 6)
 			break
-		if(istype(X.loc, /area/maintenance))
-			possible_spawns += X
+		if(!is_safe_turf(X))
+			continue
+		possible_spawns += X
+		var/players_nearby = FALSE
+		for(var/mob/living/L in range(10, X))
+			if(L.client && L.stat != DEAD)
+				players_nearby = TRUE
+				break
+		if(!players_nearby)
+			best_possible_spawns += X
 	// Method 3 (if 1 and 2 failed): find ANY safe station turf
 	if(isemptylist(possible_spawns))
-		possible_spawns += find_safe_turf(extended_safety_checks = TRUE, dense_atoms = FALSE) // in case of some huge map problems
+		possible_spawns += find_safe_turf(extended_safety_checks = TRUE, dense_atoms = FALSE) // in case of some huge staion problems
 	possible_spawns += get_safe_random_station_turf(typesof(/area/command/gateway)) // 1/7 is ~15%
 	listclearnulls(possible_spawns)
 	var/turf/chosen_turf = !isemptylist(best_possible_spawns) ? pick(best_possible_spawns) : pick(possible_spawns)
@@ -411,7 +433,7 @@
 	var/is_glory = TRUE
 	// already dead bodies or npcs don't count
 	// if((!target.client && ((world.time - target.lastclienttime) > 10 SECONDS)) || (target.stat == DEAD && ((world.time - target.timeofdeath) > 3 SECONDS)))
-	if(!target.client || target.stat == DEAD)
+	if((!target.client && !antag_training_glory_target(src, target)) || target.stat == DEAD)
 		is_glory = FALSE
 	else if(COOLDOWN_FINISHED(src, killing_speech_cd))
 		playsound(owner.current, pick(killing_speech), vol = 100, vary = FALSE, ignore_walls = FALSE)
@@ -439,7 +461,7 @@
 	var/is_glory = TRUE
 	// already dead bodies or npcs don't count
 	// if((!target.client && ((world.time - target.lastclienttime) > 10 SECONDS)) || (target.stat == DEAD && ((world.time - target.timeofdeath) > 3 SECONDS)))
-	if(!target.client || target?.stat == DEAD)
+	if((!target.client && !antag_training_glory_target(Ha, target)) || target?.stat == DEAD)
 		is_glory = FALSE
 	else if(COOLDOWN_FINISHED(Ha, killing_speech_cd))
 		playsound(user, pick(Ha.killing_speech), vol = 100, vary = FALSE, ignore_walls = FALSE)
@@ -510,63 +532,52 @@
 
 /// SHOTGUN GEAR ///
 
-/obj/item/gun/ballistic/shotgun/automatic/combat/hatred
-	name = "\improper Combat Shotgun of Hatred"
+// /obj/item/gun/ballistic/shotgun/automatic/combat/hatred
+// 	name = "\improper Combat Shotgun of Hatred"
+// 	desc = "The scratches on this shotgun say: \"The Bringer of Doom\"."
+// 	icon_state = "cshotgun_slick"
+// 	// icon_state = "wood_riotshotgun"
+// 	mag_type = /obj/item/ammo_box/magazine/internal/shot/com/hatred
+// 	resistance_flags = FIRE_PROOF | ACID_PROOF
+// 	max_integrity = 400 // will be damaged during antag's death implant detonation
+// 	fire_delay = 4
+// 	weapon_weight = WEAPON_HEAVY
+// 	unique_reskin = null
+// 	var/quick_empty_flag = FALSE // is user quick emptying it right now
+
+// /obj/item/ammo_box/magazine/internal/shot/com/hatred
+// 	max_ammo = 7 // 7+1 = 2 clips
+/obj/item/gun/ballistic/automatic/shotgun/aa12/hatred //заменил человеку без имени комбатку на АА-12
+	name = "\improper Automatic shotgun of Hatred"
 	desc = "The scratches on this shotgun say: \"The Bringer of Doom\"."
-	icon_state = "cshotgun_slick"
-	// icon_state = "wood_riotshotgun"
-	mag_type = /obj/item/ammo_box/magazine/internal/shot/com/hatred
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 	max_integrity = 400 // will be damaged during antag's death implant detonation
 	fire_delay = 4
 	weapon_weight = WEAPON_HEAVY
-	unique_reskin = null
-	var/quick_empty_flag = FALSE // is user quick emptying it right now
+	fire_select_modes = list(SELECT_SEMI_AUTOMATIC, SELECT_BURST_SHOT)
+	burst_size = 2
 
-/obj/item/ammo_box/magazine/internal/shot/com/hatred
-	max_ammo = 7 // 7+1 = 2 clips
+/obj/item/gun/ballistic/automatic/shotgun/aa12/hatred/update_icon_state()
+	if(magazine)
+		if(magazine.ammo_count(0))
+			icon_state = "minotaur-mag"
+		else
+			icon_state = "minotaur-mag-e"
+	else
+		icon_state = "minotaur-e"
 
-/obj/item/gun/ballistic/shotgun/automatic/combat/hatred/Initialize(mapload)
+/obj/item/gun/ballistic/automatic/shotgun/aa12/hatred/Initialize(mapload)
 	LAZYADD(actions_types, /datum/action/item_action/no_drop_toggle)
 	. = ..()
-	toggle_stock()
-	w_class = WEIGHT_CLASS_BULKY
-	pump()
 
-/obj/item/gun/ballistic/shotgun/automatic/combat/hatred/update_icon_state()
-	icon_state = "cshotgun_slick"
-
-/obj/item/gun/ballistic/shotgun/automatic/combat/hatred/ui_action_click(mob/user, action)
+/obj/item/gun/ballistic/automatic/shotgun/aa12/hatred/ui_action_click(mob/user, action)
 	if(istype(action, /datum/action/item_action/no_drop_toggle))
 		return
 	. = ..()
 
-/obj/item/gun/ballistic/shotgun/automatic/combat/hatred/examine(mob/user)
-	. = ..()
-	. += span_red("[span_bold("Ctrl-Shift-Click")] - быстрая разрядка.")
-
-/obj/item/gun/ballistic/shotgun/automatic/combat/hatred/dropped(mob/user, silent) // lost arm, etc...
+/obj/item/gun/ballistic/automatic/shotgun/aa12/hatred/dropped(mob/user, silent) // lost arm, etc...
 	. = ..()
 	REMOVE_TRAIT(src, TRAIT_NODROP, null)
-
-/obj/item/gun/ballistic/shotgun/automatic/combat/hatred/attack_self(mob/living/user)
-	if(!quick_empty_flag)
-		. = ..()
-
-/obj/item/gun/ballistic/shotgun/automatic/combat/hatred/CtrlShiftClick(mob/living/carbon/human/user)
-	if(!quick_empty_flag)
-		quick_empty_flag = TRUE
-		pump(user)
-		while(chambered)
-			stoplag(3) // a bit slower than TRAIT_FAST_PUMP
-			pump(user)
-		quick_empty_flag = FALSE
-
-/obj/item/gun/ballistic/shotgun/automatic/combat/hatred/toggle_stock(mob/living/user)
-	if(stock)
-		return
-	. = ..()
-
 // Импровизируем, чтобы избавиться от наслеования с револьверов /revolver/doublebarrel.
 // Не наследуемся с /ballistic/shotgun/automatic так кам основе лежит помповая дрочильня, даже если она автоматическая.
 // Частичный копипаст из обоих объектов.
@@ -764,7 +775,7 @@
 
 /obj/item/storage/bag/ammo/hatred/examine(mob/user)
 	. = ..()
-	. += span_red("Положи пустой магазин/картридж/клипсу в этот проклятый подсумок и он наполнится патронами.")
+	. += span_red("Положи пустой магазин/картридж в этот проклятый подсумок и он наполнится патронами.")
 	. += span_notice("[span_bold("Alt-Click")] - вытащить предмет.")
 
 /obj/item/storage/bag/ammo/hatred/Entered(atom/movable/AM, atom/oldLoc)
@@ -837,16 +848,7 @@
 	desc = "The shabby leather overcoat with decent armor paddings. Once it has been splashed with blood you can't take it off anymore."
 	resistance_flags = FIRE_PROOF
 	// clueless armor stats.
-	armor = list(MELEE 	= 40, \
-				BULLET 	= 40, \
-				LASER 	= 40, \
-				ENERGY 	= 40, \
-				BOMB 	= 40, \
-				BIO 	= 40, \
-				RAD 	= 20, \
-				FIRE 	= 70, \
-				ACID 	= 40, \
-				WOUND 	= 40)
+	armor_type = /datum/armor/hatred_gear
 
 /obj/item/clothing/suit/jacket/leather/overcoat/hatred/Initialize(mapload)
 	. = ..()
@@ -857,16 +859,7 @@
 	desc = "Once you felt <b><i>that</i></b> urge to commit relentless genocide of civilians, you clearly understood you were cursed... blessed... and... protected by invisible Veil of Hatred."
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 	// clueless armor stats.
-	armor = list(MELEE 	= 40, \
-				BULLET 	= 40, \
-				LASER 	= 40, \
-				ENERGY 	= 40, \
-				BOMB 	= 40, \
-				BIO 	= 40, \
-				RAD 	= 20, \
-				FIRE 	= 70, \
-				ACID 	= 40, \
-				WOUND 	= 40)
+	armor_type = /datum/armor/hatred_gear
 
 /obj/item/clothing/head/invisihat/hatred/equipped(mob/user, slot)
 	. = ..()
@@ -908,22 +901,25 @@
 	Ha.chosen_gun = tgui_input_list(H, "Выбери стартовое оружие", , available_sets, available_sets[1], 10 SECONDS)
 	if(!Ha.chosen_gun)
 		Ha.chosen_gun = available_sets[1]
+	arm(H, Ha)
+	if(Ha.gear_level >= 2)
+		Ha.chosen_high_gear = tgui_input_list(H, "Выбери дополнительную экипировку", , Ha.high_gear, Ha.high_gear[1], 10 SECONDS)
+		if(!Ha.chosen_high_gear)
+			Ha.chosen_high_gear = Ha.high_gear[1]
+
+/datum/outfit/hatred/proc/arm(mob/living/carbon/human/H, datum/antagonist/hatred/Ha)
 	switch(Ha.chosen_gun)
 		if("AK47")
 			suit_store = /obj/item/gun/ballistic/automatic/ak47/hatred
 			l_pocket = /obj/item/storage/bag/ammo/hatred
-		if("Combat Shotgun")
-			suit_store = /obj/item/gun/ballistic/shotgun/automatic/combat/hatred
+		if("Automatic Shotgun")
+			suit_store = /obj/item/gun/ballistic/automatic/shotgun/aa12/hatred
 			l_pocket = /obj/item/storage/bag/ammo/hatred
 			ADD_TRAIT(H, TRAIT_AKIMBO, HATRED_ANTAG)
 		if("Pistols")
 			suit_store = /obj/item/storage/belt/holster/hatred
 			l_pocket = /obj/item/storage/bag/ammo/hatred_c4
 			ADD_TRAIT(H, TRAIT_DOUBLE_TAP, HATRED_ANTAG)
-	if(Ha.gear_level >= 2)
-		Ha.chosen_high_gear = tgui_input_list(H, "Выбери дополнительную экипировку", , Ha.high_gear, Ha.high_gear[1], 10 SECONDS)
-		if(!Ha.chosen_high_gear)
-			Ha.chosen_high_gear = Ha.high_gear[1]
 
 /datum/outfit/hatred/post_equip(mob/living/carbon/human/H, visualsOnly, client/preference_source)
 	if(!istype(H) || QDELETED(H))
@@ -976,18 +972,17 @@
 				STR.max_items = 3
 				new /obj/item/ammo_box/magazine/ak47(P)
 				new /obj/item/ammo_box/magazine/ak47(P)
-		if("Combat Shotgun")
+		if("Automatic Shotgun")
 			var/obj/item/storage/bag/ammo/hatred/P = H.get_item_by_slot(ITEM_SLOT_LPOCKET)
 			if(P)
 				var/datum/component/storage/STR = P.GetComponent(/datum/component/storage)
-				STR.can_hold = typecacheof(list(/obj/item/ammo_box/shotgun/loaded))
-				STR.max_items = 5
-				new /obj/item/ammo_box/shotgun/loaded/buckshot(P)
-				new /obj/item/ammo_box/shotgun/loaded(P)
-				new /obj/item/ammo_box/shotgun/loaded/incendiary(P)
+				STR.can_hold = typecacheof(list(/obj/item/ammo_box/magazine/aa12))
+				STR.max_items = 4
+				new /obj/item/ammo_box/magazine/aa12(P)
+				new /obj/item/ammo_box/magazine/aa12/slug(P)
 				// new /obj/item/ammo_casing/shotgun/dragonsbreath(P)
-				new /obj/item/ammo_box/shotgun/loaded/frangible(P)
-				new /obj/item/ammo_box/shotgun/loaded/flechette(P)
+				new /obj/item/ammo_box/magazine/aa12/frangible(P)
+				new /obj/item/ammo_box/magazine/aa12/flechette(P)
 			if(B)
 				new /obj/item/gun/ballistic/automatic/shotgun/doublebarrel_hatred(B)
 		if("Pistols")
@@ -1008,27 +1003,20 @@
 	antag_datum = /datum/antagonist/hatred
 	antag_flag = ROLE_MASS_SHOOTER
 	antag_flag_override = ROLE_MASS_SHOOTER
+	additional_jobban = "pacifist"
 	// enemy_roles = list("Blueshield", "Peacekeeper", "Brig Physician", "Security Officer", "Warden", "Detective", "Head of Security","Bridge Officer", "Captain")
 	required_enemies = list(0,0,0,0,0,0,0,0,0,0)
-	required_round_type = list(ROUNDTYPE_DYNAMIC_HARD)
+	required_round_type = list(ROUNDTYPE_DYNAMIC_MEDIUM)
 	required_candidates = 1
 	repeatable = FALSE // one man is enough to shake this station.
 	earliest_start = 30 MINUTES
 	weight = 9 // этот антаг имеет высокие требования к количеству живых офицеров и в нагруженные динамики это требование зачастую будет невыполено.
-	admin_only = TRUE // пока что пусть то админы срут когда захотят
 	// все что ниже ровно как у мага, т.к. для меня это какие то бессмысленные магические числа
 	cost = 15
 	intensity = 45
 	antag_heavy = TRUE
 	// requirements = list(101,101,100,60,40,20,20,20,10,10) // I'm not sure how this works and I don't trust it.
 	// var/list/spawn_locs = list()
-
-/datum/dynamic_ruleset/midround/from_ghosts/hatred/ready(forced = FALSE)
-	. = ..()
-	// временно проверка не нужна так как на данный момент антаг должен запускаться только с подачи админов
-	// if(. && !forced)
-	// 	if(length(SSjob.get_living_sec()) < 5) // я желаю достойного сопротивления.
-	// 		return FALSE
 
 /datum/dynamic_ruleset/midround/from_ghosts/hatred/generate_ruleset_body(mob/applicant)
 	// var/turf/entry_spawn_loc

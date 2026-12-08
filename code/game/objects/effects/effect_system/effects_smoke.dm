@@ -83,7 +83,7 @@
 		for(var/mob/living/L in T)
 			smoke_mob(L)
 		var/obj/effect/particle_effect/smoke/S = new type(T)
-		reagents.copy_to(S, reagents.total_volume)
+		reagents?.copy_to(S, reagents?.total_volume)
 		S.setDir(pick(GLOB.cardinals))
 		S.amount = amount-1
 		S.add_atom_colour(color, FIXED_COLOUR_PRIORITY)
@@ -326,7 +326,7 @@
 	var/obj/effect/particle_effect/smoke/chem/S = new effect_type(location)
 
 	if(chemholder.reagents.total_volume > 1) // can't split 1 very well
-		chemholder.reagents.copy_to(S, chemholder.reagents.total_volume)
+		chemholder.reagents.copy_to(S, (chemholder.reagents.total_volume / (max(amount, 1))))
 
 	if(mixcolor)
 		S.add_atom_colour(mixcolor, FIXED_COLOUR_PRIORITY) // give the smoke color, if it has any to begin with

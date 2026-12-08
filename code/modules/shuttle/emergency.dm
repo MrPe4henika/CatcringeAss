@@ -36,10 +36,10 @@
 	if(hijack_announce)
 		. += "<span class='danger'>Security systems present on console. Any unauthorized tampering will result in an emergency announcement.</span>"
 	if(user?.mind?.get_hijack_speed())
-		. += "<span class='danger'>Alt click on this to attempt to hijack the shuttle. This will take multiple tries (current: stage [SSshuttle.emergency.hijack_status]/[HIJACKED]).</span>"
-		. += "<span class='notice'>It will take you [(hijack_stage_time * user.mind.get_hijack_speed()) / 10] seconds to reprogram a stage of the shuttle's navigational firmware, and the console will undergo automated timed lockout for [hijack_stage_cooldown/10] seconds after each stage.</span>"
+		. += "<span class='danger'>ALT-ЛКМ по консоли - попытка взлома шаттла. Потребуется несколько попыток (стадия [SSshuttle.emergency.hijack_status]/[HIJACKED]).</span>"
+		. += "<span class='notice'>Одна попытка перехватывает одну стадию навигационной прошивки за [CEILING(hijack_stage_time / user.mind.get_hijack_speed() / 10, 1)] с, после чего консоль уходит в автоматический таймаут на [hijack_stage_cooldown/10] с.</span>"
 		if(hijack_announce)
-			. += "<span class='warning'>It is probably best to fortify your position as to be uninterrupted during the attempt, given the automatic announcements..</span>"
+			. += "<span class='warning'>Стоит заранее занять оборону: каждая попытка сопровождается объявлением на весь экипаж.</span>"
 
 /obj/machinery/computer/emergency_shuttle/attackby(obj/item/I, mob/user,params)
 	if(istype(I, /obj/item/card/id))
@@ -74,14 +74,14 @@
 		A += list(list("name" = name, "job" = job))
 	data["authorizations"] = A
 
-	data["enabled"] = (IS_DOCKED && !ENGINES_STARTED)
+	data["enabled"] = (IS_DOCKED && !ENGINES_STARTED && !SSshuttle.emergency.swarmer_evacuation)
 	data["emagged"] = obj_flags & EMAGGED ? 1 : 0
 	return data
 
 /obj/machinery/computer/emergency_shuttle/ui_act(action, params, datum/tgui/ui)
 	if(..())
 		return
-	if(ENGINES_STARTED) // past the point of no return
+	if(ENGINES_STARTED || SSshuttle.emergency.swarmer_evacuation)
 		return
 	if(!IS_DOCKED) // shuttle computer only has uses when onstation
 		return
@@ -164,7 +164,7 @@
 		authorized.Cut()
 		obj_flags &= ~EMAGGED
 
-	if(ENGINES_STARTED || (!IS_DOCKED))
+	if(ENGINES_STARTED || !IS_DOCKED || SSshuttle.emergency.swarmer_evacuation)
 		return .
 
 	// Check to see if we've reached criteria for early launch
@@ -178,13 +178,13 @@
 
 /obj/machinery/computer/emergency_shuttle/proc/increase_hijack_stage()
 	var/obj/docking_port/mobile/emergency/shuttle = SSshuttle.emergency
-	shuttle.hijack_status++
+	shuttle.hijack_status = min(shuttle.hijack_status + 1, HIJACKED)
 	if(hijack_announce)
 		announce_hijack_stage()
 	hijack_last_stage_increase = world.time
-	say("Navigational protocol error! Rebooting systems.")
-	if(shuttle.mode == SHUTTLE_ESCAPE)
-		if(shuttle.hijack_status == HIJACKED)
+	say("Сбой навигационного протокола! Перезагрузка систем.")
+	if(shuttle.mode == SHUTTLE_ESCAPE && !shuttle.swarmer_evacuation)
+		if(shuttle.hijack_status >= HIJACKED)
 			shuttle.setTimer(hijack_completion_flight_time_set)
 		else
 			shuttle.setTimer(shuttle.timeLeft(1) + hijack_flight_time_increase)		//give the guy more time to hijack if it's already in flight.
@@ -196,50 +196,65 @@
 /obj/machinery/computer/emergency_shuttle/proc/attempt_hijack_stage(mob/living/user)
 	if(!user.CanReach(src))
 		return
+	if(SSshuttle.emergency.swarmer_evacuation)
+		to_chat(user, span_warning("Маршрут экстренной эвакуации заблокирован для перепрограммирования."))
+		return
+	if(src.dir && get_dir(src, user) != src.dir)
+		to_chat(user, "<span class='warning'>Мне нужно видеть экран [src], чтобы приступить к взлому системы.</span>")
+		return
 	if(!user?.mind?.get_hijack_speed())
-		to_chat(user, "<span class='warning'>You manage to open a user-mode shell on [src], and hundreds of lines of debugging output fly through your vision. It is probably best to leave this alone.</span.")
+		to_chat(user, "<span class='warning'>Вам удалось открыть пользовательскую оболочку на [src], и перед глазами проносятся сотни строк отладочного вывода. Лучше не трогать это.</span>")
 		return
 	if(hijack_hacking == TRUE)
 		return
 	if(SSshuttle.emergency.hijack_status >= HIJACKED)
-		to_chat(user, "<span class='warning'>The emergency shuttle is already loaded with a corrupt navigational payload. What more do you want from it?</span>")
+		to_chat(user, "<span class='warning'>Аварийный шаттл уже загружен повреждённым навигационным пакетом. Что ещё вы от него хотите?</span>")
 		return
 	if(hijack_last_stage_increase >= world.time + hijack_stage_cooldown)
-		say("Error - Catastrophic software error detected. Input is currently on timeout.")
+		say("Ошибка - обнаружена катастрофическая программная ошибка. Ввод временно заблокирован.")
 		return
 	hijack_hacking = TRUE
-	to_chat(user, "<span class='boldwarning'>You [SSshuttle.emergency.hijack_status == NOT_BEGUN? "begin" : "continue"] to override [src]'s navigational protocols.</span>")
-	say("Software override initiated.")
+	to_chat(user, "<span class='boldwarning'>Вы [SSshuttle.emergency.hijack_status == NOT_BEGUN? "начинаете" : "продолжаете"] перехват навигационных протоколов [src].</span>")
+	say("Перехват управления начат.")
 	. = FALSE
-	if(do_after(user, hijack_stage_time * (1 / user.mind.get_hijack_speed()), target = src))
+	if(do_after(user, hijack_stage_time * (1 / user.mind.get_hijack_speed()), target = src) && !SSshuttle.emergency.swarmer_evacuation)
 		increase_hijack_stage()
 		. = TRUE
-		to_chat(user, "<span class='notice'>You reprogram some of [src]'s programming, putting it on timeout for [hijack_stage_cooldown/10] seconds.</span>")
+		to_chat(user, "<span class='notice'>Вы перепрограммировали часть кода [src] - консоль уходит в таймаут на [hijack_stage_cooldown/10] секунд.</span>")
 	hijack_hacking = FALSE
 
 /obj/machinery/computer/emergency_shuttle/proc/announce_hijack_stage()
 	var/msg
+	var/hijacked = FALSE
 	switch(SSshuttle.emergency.hijack_status)
 		if(NOT_BEGUN)
 			return
 		if(STAGE_1)
-			var/datum/species/S = new
-			msg = "AUTHENTICATING - FAIL. AUTHENTICATING - FAIL. AUTHENTICATING - FAI###### Welcome, technician JOHN DOE."
-			qdel(S)
+			msg = "АУТЕНТИФИКАЦИЯ - СБОЙ. АУТЕНТИФИКАЦИЯ - СБОЙ. АУТЕНТИФИКАЦИЯ - СБО###### Добро пожаловать, техник ДЖОН ДОУ."
 		if(STAGE_2)
-			msg = "Warning: Navigational route fails \"IS_AUTHORIZED\". Please try againNN[scramble_message_replace_chars("againagainagainagainagain", 70)]."
+			msg = "Внимание: навигационный маршрут не прошёл проверку \"IS_AUTHORIZED\". Повторите попыткNN[scramble_message_replace_chars("againnnagainnnagainnn", 70)]."
 		if(STAGE_3)
 			var/hex = ""
 			for(var/i in 1 to 8)
 				hex += num2hex(rand(1,16))
-			msg = "CRC mismatch at 0x[hex] in calculated route buffer. Full reset initiated of FTL_NAVIGATION_SERVICES. Memory decrypted for automatic repair."
+			msg = "Ошибка CRC по адресу 0x[hex] в буфере рассчитанного маршрута. Выполнен полный сброс FTL_NAVIGATION_SERVICES. Память расшифрована для автоматического восстановления."
 		if(STAGE_4)
-			msg = "~ACS_directive module_load(cyberdyne.exploit.nanotrasen.shuttlenav)... NT key mismatch. Confirm load? Y...###Reboot complete. $SET transponder_state = 0; System link initiated with connected engines..."
+			msg = "~ACS_directive module_load(cyberdyne.exploit.nanotrasen.shuttlenav)... Несовпадение ключа NT. Подтвердить загрузку? Д...###Перезагрузка завершена. $SET transponder_state = 0; Связь установлена с подключёнными двигателями..."
 		if(HIJACKED)
-			msg = "<font color='red'>SYSTEM OVERRIDE - Resetting course to \[[scramble_message_replace_chars("###########", 100)]\] \
+			hijacked = TRUE
+			msg = "ПЕРЕХВАТ СИСТЕМЫ - Курс сброшен на \[[scramble_message_replace_chars("###########", 100)]] \
 			([scramble_message_replace_chars("#######", 100)]/[scramble_message_replace_chars("#######", 100)]/[scramble_message_replace_chars("#######", 100)]) \
-			{AUTH - ROOT (uid: 0)}.</font>[SSshuttle.emergency.mode == SHUTTLE_ESCAPE? "Diverting from existing route - Bluespace exit in [hijack_completion_flight_time_set/10] seconds." : ""]"
-	minor_announce(scramble_message_replace_chars(msg, replaceprob = 10), "Emergency Shuttle", TRUE)
+			{АВТОРИЗАЦИЯ - ROOT (uid: 0)}.[SSshuttle.emergency.mode == SHUTTLE_ESCAPE? " Отклонение от текущего маршрута - выход в блюспейс через [hijack_completion_flight_time_set/10] с." : ""]"
+	if(isnull(msg)) // ветки для стадий вне STAGE_1..HIJACKED не существует, оглашать нечего
+		return
+	// Скреймл бьёт по байтам, поэтому кириллицу не трогаем: подмена байта внутри
+	// UTF-8-последовательности рассыпает сообщение в нечитаемую кашу. Латиница и
+	// символы техтекста глючатся как раньше.
+	msg = scramble_message_replace_chars(msg, replaceprob = 10, replace_letters_only = TRUE)
+	// Тег навешиваем после скреймла: иначе разглючится сам <font> и весь текст вцепится в него.
+	if(hijacked)
+		msg = "<font color='red'>[msg]</font>"
+	minor_announce(msg, "Аварийный шаттл", TRUE, html_encode = FALSE)
 
 /obj/machinery/computer/emergency_shuttle/emag_act(mob/user)
 	. = ..()
@@ -296,12 +311,17 @@
 	var/hijack_status = NOT_BEGUN
 	/// Очередь путей /datum/shuttle_event из GLOB.admin_forceable_hyperspace_events — по порядку при уходе в транзит.
 	var/list/queued_admin_hyperspace_events = list()
+	var/swarmer_evacuation = FALSE
 
 /obj/docking_port/mobile/emergency/canDock(obj/docking_port/stationary/S)
 	return SHUTTLE_CAN_DOCK //If the emergency shuttle can't move, the whole game breaks, so it will force itself to land even if it has to crush a few departments in the process
 
 /obj/docking_port/mobile/emergency/register()
 	. = ..()
+	// Живой шаттл отдаёт роль только через снятие (action_load с replace), иначе прежний продолжает свой цикл эвакуации вторым.
+	var/obj/docking_port/mobile/emergency/current = SSshuttle.emergency
+	if(current && current != src && current != SSshuttle.backup_shuttle)
+		return
 	SSshuttle.emergency = src
 
 /obj/docking_port/mobile/emergency/Destroy(force)
@@ -325,7 +345,7 @@
 				set_coefficient = 0.8
 			else
 				set_coefficient = 0.5
-	var/call_time = SSshuttle.emergencyCallTime * set_coefficient * engine_coeff
+	var/call_time = swarmer_evacuation ? SWARMER_EVAC_ARRIVAL_TIME : SSshuttle.emergencyCallTime * set_coefficient * engine_coeff
 	switch(mode)
 		// The shuttle can not normally be called while "recalling", so
 		// if this proc is called, it's via admin fiat
@@ -345,6 +365,25 @@
 	if(!silent)
 		priority_announce("Шаттл эвакуации был вызван. [redAlert ? "Подтверждён код Красный: Отправляем шаттл в срочном порядке. " : "" ]Он прибудет через [timeLeft(600)] минут.[reason][SSshuttle.emergencyLastCallLoc ? "\n\nСигнал вызова был отслежен. Результаты можно посмотреть на любой консоли коммуникаций." : "" ]", null, "shuttlecalled", "Priority")
 
+/obj/docking_port/mobile/emergency/proc/start_swarmer_evacuation()
+	swarmer_evacuation = TRUE
+	SSshuttle.emergencyNoRecall = TRUE
+	switch(mode)
+		if(SHUTTLE_IDLE, SHUTTLE_RECALL, SHUTTLE_CALL)
+			request(reason = " Причина: ядро свармеров начало массовую телепортацию.")
+		if(SHUTTLE_DOCKED, SHUTTLE_IGNITING)
+			mode = SHUTTLE_DOCKED
+			sound_played = FALSE
+			setTimer(EMERGENCY_BOARDING_TIME(src))
+			priority_announce("Ядро свармеров начало массовую телепортацию. До вылета эвакуационного шаттла осталась одна минута.", null, "shuttledock", "Priority")
+		if(SHUTTLE_ESCAPE)
+			setTimer(min(timeLeft(1), SWARMER_EVAC_RETURN_TIME))
+
+/obj/docking_port/mobile/emergency/modTimer(multiple)
+	if(swarmer_evacuation)
+		return
+	return ..()
+
 /obj/docking_port/mobile/emergency/cancel(area/signalOrigin)
 	if(mode != SHUTTLE_CALL)
 		return
@@ -361,7 +400,7 @@
 	priority_announce("Шаттл эвакуации был отозван.[SSshuttle.emergencyLastCallLoc ? " Сигнал отзыва был отслежён. Результаты можно посмотреть на любой консоли коммуникации." : "" ]", null, "shuttlerecalled", "Priority")
 
 /obj/docking_port/mobile/emergency/proc/is_hijacked()
-	return hijack_status == HIJACKED
+	return !swarmer_evacuation && hijack_status == HIJACKED
 
 /obj/docking_port/mobile/emergency/proc/ShuttleDBStuff()
 	set waitfor = FALSE
@@ -379,7 +418,7 @@
 		qdel(old_event)
 	event_list.Cut()
 
-	var/evac_duration = SSshuttle.emergencyEscapeTime * engine_coeff
+	var/evac_duration = EMERGENCY_RETURN_FLIGHT_TIME(src)
 	var/used_admin_queue = FALSE
 	if(length(queued_admin_hyperspace_events))
 		for(var/event_type in queued_admin_hyperspace_events)
@@ -423,7 +462,7 @@
 					setTimer(20)
 					return
 				mode = SHUTTLE_DOCKED
-				setTimer(SSshuttle.emergencyDockTime)
+				setTimer(EMERGENCY_BOARDING_TIME(src))
 				send2adminchat("Server", "The Emergency Shuttle has docked with the station.")
 				priority_announce("Эвакуационный Шаттл пристыковался к станции. Вам отведено [timeLeft(600)] минуты для посадки.", null, "shuttledock", "Priority")
 				ShuttleDBStuff()
@@ -476,7 +515,7 @@
 				enterTransit()
 				mode = SHUTTLE_ESCAPE
 				launch_status = ENDGAME_LAUNCHED
-				setTimer(SSshuttle.emergencyEscapeTime * engine_coeff)
+				setTimer(EMERGENCY_RETURN_FLIGHT_TIME(src))
 				prepare_hyperspace_events()
 				priority_announce("Шаттл Эвакуации покинул станцию. До прибытия Шаттла Эвакуации на Аванпост Центрального Командования осталось [timeLeft(600)] минут.", null, null, "ВНИМАНИЕ: ОТБЫТИЕ ШАТТЛА")
 				addtimer(CALLBACK(SSticker, TYPE_PROC_REF(/datum/controller/subsystem/ticker, poll_hearts)), 0)
@@ -536,7 +575,7 @@
 
 	mode = SHUTTLE_ESCAPE
 	launch_status = ENDGAME_LAUNCHED
-	setTimer(SSshuttle.emergencyEscapeTime)
+	setTimer(swarmer_evacuation ? SWARMER_EVAC_RETURN_TIME : SSshuttle.emergencyEscapeTime)
 	priority_announce("The Emergency Shuttle is preparing for direct jump. Estimate [timeLeft(600)] minutes until the shuttle docks at Central Command.", null, null, "Priority")
 
 

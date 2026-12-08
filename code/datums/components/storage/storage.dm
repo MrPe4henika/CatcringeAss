@@ -23,7 +23,7 @@
 	var/locked = FALSE								//when locked nothing can see inside or use it.
 
 	/// Storage flags, including what kinds of limiters we use for how many items we can hold
-	var/storage_flags = STORAGE_FLAGS_LEGACY_DEFAULT
+	var/storage_flags = STORAGE_FLAGS_LEGACY
 	/// Max w_class we can hold. Applies to [STORAGE_LIMIT_COMBINED_W_CLASS] and [STORAGE_LIMIT_VOLUME]
 	var/max_w_class = WEIGHT_CLASS_SMALL
 	/// Max combined w_class. Applies to [STORAGE_LIMIT_COMBINED_W_CLASS]
@@ -726,7 +726,7 @@
 		user_show_to_mob(user, trigger_on_found = TRUE)
 		if(rustle_sound)
 			playsound(A, "rustle", 50, 1, -5)
-		return TRUE
+		return user.active_storage == src ? (TRUE | COMPONENT_SKIP_LISTED_TURF) : TRUE
 
 	if(user.can_hold_items() && !user.incapacitated())
 		var/obj/item/I = locate() in real_location()

@@ -1,6 +1,3 @@
-#define METADOLLAR_CATALOG_LEGIT "legit"
-#define METADOLLAR_CATALOG_SMUGGLE "smuggle"
-
 /datum/metadollar_shop_item
 	var/name = "Товар"
 	var/desc = ""
@@ -24,8 +21,15 @@
 	if(!queue_delivery(C))
 		return FALSE
 	SSmetadollars.metadollar_adjust(-cost, C.ckey, C.key)
+	log_purchase(C)
 	to_chat(C.mob, span_notice("[delivery_message()]"))
 	return TRUE
+
+/datum/metadollar_shop_item/proc/log_purchase(client/C)
+	var/msg = "Метамагазин: [key_name_admin(C)] приобрёл [name] за [cost] М$ (баланс: [SSmetadollars.get_metadollars(C.ckey)] М$, каталог: [catalog ? catalog : "нет"])."
+	log_game(msg)
+	send2adminchat("Metadollar", msg)
+	INVOKE_ASYNC(GLOBAL_PROC, GLOBAL_PROC_REF(send2tgs_adminless_only), "Metadollar", msg, R_ADMIN)
 
 /datum/metadollar_shop_item/proc/queue_delivery(client/C)
 	return FALSE
@@ -35,6 +39,8 @@
 
 /datum/metadollar_shop_item/item
 	var/obj/item/spawn_type
+	/// Optional override for items that update their icon state during initialization.
+	var/preview_icon_state
 
 /datum/metadollar_shop_item/item/queue_delivery(client/C)
 	if(!ispath(spawn_type, /obj/item))
@@ -84,6 +90,43 @@
 	cost = 50
 	catalog = METADOLLAR_CATALOG_LEGIT
 	spawn_type = /obj/item/stack/metadollar/fifty
+	preview_icon_state = "metadollar50"
+
+/datum/metadollar_shop_item/force_aspect
+	name = "Аспект"
+	catalog = METADOLLAR_CATALOG_ASPECTS
+
+/datum/metadollar_shop_item/force_aspect/proc/purchase_trait(client/C, datum/station_trait/selected_trait)
+	if(!C?.ckey || !C.mob || IsAdminAdvancedProcCall())
+		return FALSE
+	var/mob/buyer = C.mob
+	var/purchase_block = SSstation.metashop_aspect_purchase_block(C.ckey)
+	if(purchase_block)
+		to_chat(buyer, span_warning("[purchase_block]."))
+		return FALSE
+	if(!SSstation.can_purchase_trait(selected_trait))
+		to_chat(buyer, span_warning("Этот аспект недоступен для покупки."))
+		return FALSE
+	var/trait_block = SSstation.metashop_aspect_trait_purchase_block(selected_trait)
+	if(trait_block)
+		to_chat(buyer, span_warning("[trait_block]."))
+		return FALSE
+	cost = initial(selected_trait.metashop_cost)
+	if(SSmetadollars.get_metadollars(C.ckey) < cost)
+		to_chat(buyer, span_warning("Недостаточно метадолларов."))
+		return FALSE
+	if(!SSmetadollars.try_spend_metadollars(C, cost))
+		to_chat(buyer, span_warning("Не удалось сохранить оплату. Покупка аспекта отменена."))
+		return FALSE
+	SSstation.metashop_aspect_buyers += C.ckey
+	SSstation.record_metashop_aspect_purchase(selected_trait)
+	SSstation.setup_trait(selected_trait)
+	var/choice = initial(selected_trait.metashop_name) || initial(selected_trait.name)
+	to_chat(buyer, span_notice("Выбран аспект <b>[choice]</b> за [cost] М$."))
+	message_admins("[key_name_admin(C)] добавил аспект [choice] за [cost] М$.")
+	name = "[name]: [choice]"
+	log_purchase(C)
+	return TRUE
 
 /datum/metadollar_shop_item/item/insulated_gloves
 	name = "Изолированные перчатки"
@@ -156,6 +199,17 @@
 	minimum_players = 50
 	token_spawn_type = /obj/item/coin/antagtoken/metashop/changeling
 
+/datum/metadollar_shop_item/item/heretic_token
+	parent_type = /datum/metadollar_shop_item/item/antag_token
+	name = "Жетон «Еретик»"
+	desc = "Монета с запретным знаком. Alt+ЛКМ — стать еретиком; Ctrl+ЛКМ — вернуть цену до активации, после активации М$ не возвращаются. Не срабатывает в Extended и Dynamic Light, на защищённых должностях, после вызова эвакуации и когда еретиков на станции уже хватает."
+	cost = METASHOP_TRAITOR_TOKEN_REFUND_COST
+	catalog = METADOLLAR_CATALOG_SMUGGLE
+	minimum_players = 50
+	token_spawn_type = /obj/item/coin/antagtoken/metashop/heretic
+	disallowed_modes = list(/datum/game_mode/extended)
+	disallowed_mode_message = "Жетон «Еретик» недоступен в Extended."
+
 /datum/metadollar_shop_item/item/metadollar_total_burn
 	name = "Протокол «Пепелище»"
 	desc = "100000 М$: обнулить метадоллары у всех игроков. На вашем счёте должно быть не меньше 100000 М$."
@@ -172,6 +226,7 @@
 		to_chat(C.mob, span_warning("Недостаточно метадолларов (нужно [cost] М$)."))
 		return TRUE
 	bm_metadollar_global_burn(C.mob)
+	log_purchase(C)
 	message_admins("[key_name_admin(C.mob)] активировал протокол «Пепелище»: обнулены все балансы метадолларов.")
 	log_game("Metadollar total burn: [key_name(C.mob)] wiped all metadollar balances.")
 	for(var/mob/M in GLOB.player_list)
@@ -202,7 +257,7 @@
 /datum/metadollar_shop_item/item/medbeam
 	name = "Гражданская Медицинская Пушка"
 	desc = "Ого, лечебные наниты. Круто!"
-	cost = 25
+	cost = 50
 	catalog = METADOLLAR_CATALOG_LEGIT
 	spawn_type = /obj/item/gun/medbeam/weak
 
@@ -355,3 +410,4 @@
 
 #undef METADOLLAR_CATALOG_LEGIT
 #undef METADOLLAR_CATALOG_SMUGGLE
+#undef METADOLLAR_CATALOG_ASPECTS

@@ -97,7 +97,7 @@
 	if(istype(A, /obj/item/storage) && !(istype(A, /obj/item/storage/lockbox) || istype(A, /obj/item/storage/pod) || istype(A, /obj/item/storage/pod_luxury)))
 		return
 	if(!uses)
-		user.visible_message("<span class='warning'>[src] вспыхивает с небольшой искрой. Карта сожжена!</span>")
+		user.visible_message(span_warning("[src] вспыхивает с небольшой искрой. Карта сожжена!"))
 		playsound(src, 'sound/effects/light_flicker.ogg', 100, 1)
 		return
 	else if(uses <= 3)
@@ -106,47 +106,78 @@
 		return
 	uses = max(uses - 1, 0)
 	if(!uses)
-		user.visible_message("<span class='warning'>[src] шипит и искрится. Похоже, зарядов не осталось.</span>")
+		user.visible_message(span_warning("[src] шипит и искрится. Похоже, зарядов не осталось."))
 		playsound(src, 'sound/effects/light_flicker.ogg', 100, 1)
 
 /obj/item/card/emag/examine(mob/user)
 	. = ..()
-	. += "<span class='notice'>Зарядов осталось: <b>[uses ? uses : "0"]</b>.</span>"
+	. += span_notice("Осталось <b>[uses ? uses : "0"]</b> [ru_plural(uses, "заряд", "заряда", "зарядов")].")
+
+/obj/item/card/id/examine(mob/user)
+	. = ..()
+	. += examine_basic_info(user)
 
 /obj/item/card/id/examine_more(mob/user)
 	. = ..()
-	if(mining_points)
-		. += "У карты в наличии [mining_points] ед. очков шахтёрского оборудования."
-	if(contraband_points)
-		. += "У карты в наличии [contraband_points] ед. очков Авангарда"
+	. += examine_banking_info(user)
+
+/obj/item/card/id/proc/examine_basic_info(mob/user)
+	. = list()
+	if(!bank_support || (bank_support == ID_LOCKED_BANK_ACCOUNT && !registered_account))
+		. += span_info("Эта ID-карта не имеет банковского счёта. Должно быть, устаревшая модель...")
+		return
 	if(registered_account)
-		. += "Привязанный к ID-карте аккаунт записан на имя \"[registered_account.account_holder]\" и сообщает о балансе [registered_account.account_balance] кр."
-		if(registered_account.account_job)
-			var/datum/bank_account/D = SSeconomy.get_dep_account(registered_account.account_job.paycheck_department)
-			if(D)
-				. += "На балансе [vocabulary_to_ru(GLOB.budget_ru_genitive, D.account_holder)] находится [D.account_balance] кр."
-		. += "<span class='info'>Alt-Click по ID, чтобы достать деньги из аккаунта в форме голочипов.</span>"
-		. += "<span class='info'>Вы может добавить кредиты на аккаунт, прижимая голочипы, наличные или монеты к ID.</span>"
-		if(registered_account.account_holder == user.real_name)
-			. += "<span class='boldnotice'>Если вы потеряете эту ID-карту, вы можете переподключить свой аккаунт путём Alt-Click по пустой карте, держа её и введя свой ID-номер.</span>"
+		. += span_info("Привязанный к ID-карте аккаунт записан на имя \"[registered_account.account_holder]\". На счету находится \
+		[registered_account.account_balance] [ru_plural(registered_account.account_balance, "кредит", "кредита", "кредитов")] \
+		[span_tooltip_fast("Кредиты в форме голочипов можно извлечь из ID через alt-клик. Вы можете пополнить счёт, прижимая голочипы, наличные или монеты к ID.")].")
+		var/spend_hint = econ_wallet_examine_hint(registered_account, user)
+		if(spend_hint)
+			. += spend_hint
+		. += span_boldnotice("Можно осмотреть получше.")
 	else
-		. += "<span class='info'>У данной карты нет зарегистрированного акканта. Alt-Click, чтобы добавить.</span>"
+		. += span_info("У данной карты нет зарегистрированного аккаунта. Alt-клик, чтобы добавить.")
+
+/obj/item/card/id/proc/examine_banking_info(mob/user)
+	. = list()
+	. += "<hr>"
+	if(mining_points || contraband_points)
+		var/list/points_text = list()
+		if(mining_points)
+			points_text += "[span_tooltip_warning("Всего было заработано [mining_points_total] очков", mining_points)] шахтёрских [ru_plural(mining_points, "очко", "очка", "очков")]"
+		if(contraband_points)
+			points_text += "[contraband_points] [ru_plural(contraband_points, "очко", "очка", "очков")] награды Авангарда"
+		. += "У карты на счету [english_list(points_text)]."
+	if(!registered_account)
+		. += span_notice("К карте не привязан аккаунт.")
+		return
+	if(registered_account.account_job)
+		var/datum/bank_account/D = SSeconomy.get_dep_account(registered_account.account_job.paycheck_department)
+		if(D)
+			. += "На балансе [vocabulary_to_ru(GLOB.budget_ru_genitive, D.account_holder)] находится [D.account_balance] [ru_plural(D.account_balance, "кредит", "кредита", "кредитов")]."
+		if(registered_account.account_holder == user.real_name)
+			. += span_notice("В случае утери этой ID-карты, вы можете привязать свой аккаунт через <b>alt-клик</b> по карте без аккаунта.")
+	for(var/datum/econ_contract/contract as anything in SSeconomy.contracts_taken_by(registered_account))
+		var/reward = contract.payout()
+		. += span_info("Взятый контракт NT: <b>[contract.title]</b>, прогресс [contract.progress_text() || "-"], награда [reward] [ru_plural(reward, "кредит", "кредита", "кредитов")].")
 
 /obj/item/card/emag/attackby(obj/item/W, mob/user, params)
 	if(istype(W, /obj/item/emagrecharge))
 		var/obj/item/emagrecharge/ER = W
 		if(ER.uses)
 			uses += ER.uses
-			to_chat(user, "<span class='notice'>Вы добавили [ER.uses] ед. зарядов к [src]. Теперь осталось [uses] использований.</span>")
+			to_chat(user, span_notice("Вы добавили [ER.uses] [ru_plural(ER.uses, "заряд", "заряда", "зарядов")] к [src]. Теперь осталось [uses] использований."))
 			playsound(src, "sparks", 100, 1)
 			ER.uses = 0
 		else
-			to_chat(user, "<span class='warning'>У [ER] не осталось зарядов.</span>")
+			to_chat(user, span_warning("У [ER] не осталось зарядов."))
 		return
 	. = ..()
 
 /obj/item/card/emag/empty
 	uses = 0
+
+/obj/item/card/emag/oneuse
+	uses = 1
 
 /obj/item/emagrecharge
 	name = "electromagnet charging device"
@@ -159,9 +190,10 @@
 /obj/item/emagrecharge/examine(mob/user)
 	. = ..()
 	if(uses)
-		. += "<span class='notice'>Вы можете добавить до [uses] ед. зарядов к подходящим устройствам.</span>"
+		var/current_uses = uses
+		. += span_warning("Вы можете добавить [current_uses] [ru_plural(current_uses, "заряд", "заряда", "зарядов")] к подходящим устройствам.")
 	else
-		. += "<span class='warning'>Видна маленький, красный, мигающий свет изнутри. Израсходовано.</span>"
+		. += span_warning("Видно маленький, красный, мигающий свет изнутри. Израсходован.")
 
 /obj/item/card/emagfake
 	desc = "Это карта с какими-то магнитными полосами на её схемах."
@@ -188,7 +220,7 @@
 	lefthand_file = 'icons/mob/inhands/equipment/idcards_lefthand.dmi'
 	righthand_file = 'icons/mob/inhands/equipment/idcards_righthand.dmi'
 	slot_flags = ITEM_SLOT_ID
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0, ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 100, ACID = 100)
+	armor_type = /datum/armor/fireproof_and_acidproof_misc
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 	var/id_type_name = "Identification Card"
 	var/mining_points = 0 //For redeeming at mining equipment vendors
@@ -205,8 +237,13 @@
 	var/obj/machinery/paystand/my_store
 	var/uses_overlays = TRUE
 	var/icon/cached_flat_icon
-	var/obj/item/card_sticker/sticker //BLUEMOON ADD Стикеры на карточку
+	/// Asset of cached_flat_icon: registering it hashes the whole icon, so it is done once per look of the card
+	var/cached_flat_icon_asset
+	/// Стикеры на карточку, сделано как объекты-слоты префикса и суффикса (STICKER_SLOT_*), гляньте get_sticker()
+	var/obj/item/card_sticker/sticker_prefix
+	var/obj/item/card_sticker/sticker_suffix
 	var/special_assignment = null // BLUEMOOD ADD для особых карт и их HUD, техническое
+	var/virtual_ghost_owned = FALSE
 
 /obj/item/card/id/Initialize(mapload)
 	. = ..()
@@ -231,21 +268,23 @@
 		my_store.my_card = null
 		my_store = null
 	cached_flat_icon = null
+	cached_flat_icon_asset = null
 	access = null
-	sticker = null
+	sticker_prefix = null
+	sticker_suffix = null
 	return ..()
 
 /obj/item/card/id/vv_edit_var(var_name, var_value)
 	. = ..()
 	if(.)
 		switch(var_name)
-			if(NAMEOF(src, assignment),NAMEOF(src, registered_name),NAMEOF(src, sticker),NAMEOF(src, custom_job)) //,NAMEOF(src, registered_age))
+			if(NAMEOF(src, assignment),NAMEOF(src, registered_name),NAMEOF(src, sticker_prefix),NAMEOF(src, sticker_suffix),NAMEOF(src, custom_job))
 				update_label()
 
 /obj/item/card/id/attack_self(mob/user)
 	if(Adjacent(user))
-		user.visible_message("<span class='notice'>[user] показывает вам: [icon2html(src, viewers(user))] [src.name].</span>", \
-					"<span class='notice'>Вы показали \the [src.name].</span>")
+		user.visible_message(span_notice("[user] показывает вам: [icon2html(src, viewers(user))] [src.name]."), \
+					span_notice("Вы показали \the [src.name]."))
 		add_fingerprint(user)
 
 /obj/item/card/id/attackby(obj/item/W, mob/user, params)
@@ -270,65 +309,81 @@
 	else if(istype(W, /obj/item/storage/bag/money))
 		var/obj/item/storage/bag/money/money_bag = W
 		var/list/money_contained = money_bag.contents
-		var/money_added = mass_insert_money(money_contained, user)
+		var/money_added = mass_insert_money(money_contained, user, "содержимое мешка")
 		if (money_added)
-			to_chat(user, "<span class='notice'>Вы приставляете содержимое к карте! Оно исчезает в облаке блюспейса, добавляя [money_added] кр. на связанный счёт.</span>")
+			to_chat(user, span_notice("Вы приставляете содержимое к карте! Оно исчезает в облаке блюспейса, добавляя [num2text(money_added, ECON_TEXT_DIGITS)] [ru_plural(money_added, "кредит", "кредита", "кредитов")] на связанный счёт."))
 	else
 		return ..()
 
 /obj/item/card/id/proc/insert_money(obj/item/I, mob/user)
 	if(!bank_support || !registered_account) // BLUEMOON EDIT
-		to_chat(user, "<span class='warning'>К [src] нет привязанного аккаунт для зачисления [I]!</span>")
+		to_chat(user, span_warning("К [src] нет привязанного аккаунта для зачисления [I.name]!"))
 		return
 	var/cash_money = I.get_item_credit_value()
 	if(!cash_money)
-		to_chat(user, "<span class='warning'>[I] не кажется стоящим что-либо!</span>")
+		to_chat(user, span_warning("[I.name] не кажется стоящим что-либо!"))
 		return
-	registered_account.adjust_money(cash_money)
+	if(!SSeconomy.cash_in(list(I), registered_account, cash_money, user, "Внесение: [I.name]"))
+		var/refusal = econ_cash_refusal_text(I.name, cash_money)
+		to_chat(user, span_warning(refusal))
+		return
+	var/money_text = "[num2text(cash_money, ECON_TEXT_DIGITS)] [ru_plural(cash_money, "кредит", "кредита", "кредитов")]"
 	if(istype(I, /obj/item/stack/spacecash) || istype(I, /obj/item/coin))
-		to_chat(user, "<span class='notice'>Вы приставляете [I] в [src]. Они исчезают в облаке блюспейса, добавляя [cash_money] кр. на связанный счёт.</span>")
+		to_chat(user, span_notice("Вы приставляете [I.name] к [src]. Они исчезают в облаке блюспейса, добавляя [money_text] на связанный счёт."))
 	else
-		to_chat(user, "<span class='notice'>Вы вставляете [I] в [src], добавляя [cash_money] кр. на связанный счёт.</span>")
-	// после успешного зачисления:
-	if(registered_account)
-		registered_account.makeTransactionLog(
-			cash_money,
-			"Deposit via [I.name]",
-			"[src.name]",
-			user ? user.real_name : "Unknown depositor",
-			FALSE
-		)
-
-	to_chat(user, "<span class='notice'>Привязанный аккаунт докладывает о балансе в [registered_account.account_balance] кр.</span>")
+		to_chat(user, span_notice("Вы вставляете [I.name] в [src], добавляя [money_text] на связанный счёт."))
+	var/account_current_balance = registered_account.account_balance
+	to_chat(user, span_notice("Привязанный аккаунт докладывает о балансе в [num2text(account_current_balance, ECON_TEXT_DIGITS)] [ru_plural(account_current_balance, "кредит", "кредита", "кредитов")]."))
 	qdel(I)
 
-/obj/item/card/id/proc/mass_insert_money(list/money, mob/user)
+/// Зачисляет все деньги из money одной операцией: одна строка econ.log с числом предметов. what - как назвать их в отказе.
+/obj/item/card/id/proc/mass_insert_money(list/money, mob/user, what = "эти деньги")
 	if(!bank_support || !registered_account)
-		to_chat(user, "<span class='warning'>У [src] нет привязанного аккаунта для зачисления!</span>")
+		to_chat(user, span_warning("У [src] нет привязанного аккаунта для зачисления!"))
 		return FALSE
 
 	if (!money || !money.len)
 		return FALSE
 
+	// Подсчёт, зачисление и удаление без сна: иначе второй клик на занятом тике внесёт ту же кучу ещё раз
 	var/total = 0
-
+	var/list/taken = list()
 	for (var/obj/item/physical_money in money)
+		if(QDELETED(physical_money))
+			continue
 		total += physical_money.get_item_credit_value()
-		CHECK_TICK
+		taken += physical_money
 
-	registered_account.adjust_money(total)
-	if(registered_account && total > 0)
-		registered_account.makeTransactionLog(
-			total,
-			"Deposit via money bag",
-			"[src.name]",
-			user ? user.real_name : "Unknown depositor",
-			FALSE
-		)
+	if(!total)
+		return FALSE
+	if(!SSeconomy.cash_in(taken, registered_account, total, user, "Внесение наличных", "[length(taken)] предм."))
+		var/refusal = econ_cash_refusal_text(what, total)
+		to_chat(user, span_warning(refusal))
+		return FALSE
 
-	QDEL_LIST(money)
+	QDEL_LIST(taken)
 
 	return total
+
+/// Клик картой по деньгам на полу: всё, что лежит на том же тайле, вносится одной операцией и одним сообщением.
+/obj/item/card/id/proc/insert_money_pile(obj/item/clicked, mob/user)
+	if(!registered_account)
+		to_chat(user, span_warning("К [src] не привязан счёт для зачисления!"))
+		return
+	var/atom/location = clicked.loc
+	if(!isturf(location))
+		attackby(clicked, user)
+		return
+	var/list/pile = list()
+	for(var/obj/item/money in location)
+		if((istype(money, /obj/item/holochip) || istype(money, /obj/item/stack/spacecash) || istype(money, /obj/item/coin)) && money.get_item_credit_value())
+			pile += money
+	if(length(pile) < 2)
+		attackby(clicked, user)
+		return
+	var/added = mass_insert_money(pile, user, "эту кучу денег")
+	if(added)
+		to_chat(user, span_notice("Вы проводите [src] над кучей денег: [length(pile)] предм. исчезают в облаке блюспейса, на счёт зачислено [num2text(added, ECON_TEXT_DIGITS)] [ru_plural(added, "кредит", "кредита", "кредитов")]. Баланс: [num2text(registered_account.account_balance, ECON_TEXT_DIGITS)] кр."))
 
 /obj/item/card/id/proc/alt_click_can_use_id(mob/living/user)
 	if(!isliving(user))
@@ -342,6 +397,10 @@
 /obj/item/card/id/proc/set_new_account(mob/living/user)
 	if(bank_support != ID_FREE_BANK_ACCOUNT)
 		to_chat(user, "<span class='warning'>Эта ID-карта не имеет модульного банковского счета. Должно быть, устаревшая модель...</span>")
+		return
+	var/refusal = training_bank_refusal()
+	if(refusal)
+		to_chat(user, span_warning(refusal))
 		return
 	. = FALSE
 	var/datum/bank_account/old_account = registered_account
@@ -378,12 +437,23 @@
 /obj/item/card/id/AltClick(mob/living/user)
 	. = ..()
 	//BLUEMOON ADD стикеры на карту
-	if(sticker)
-		var/response = tgui_alert(user, "Что вы хотите сделать?", src.name, list("Снять наличные", "Убрать наклейку"), autofocus = TRUE)
+	if(sticker_prefix || sticker_suffix)
+		var/list/buttons = list("Снять наличные")
+		if(sticker_prefix)
+			buttons += "Убрать префикс-стикер"
+		if(sticker_suffix)
+			buttons += "Убрать суффикс-стикер"
+		var/response = tgui_alert(user, "Что вы хотите сделать?", src.name, buttons, autofocus = TRUE)
 		if(!response)
 			return
-		else if(response == "Убрать наклейку")
-			sticker.unwrap(src, user)
+		// Пока висело окно, наклейку могли снять, поэтому слот проверяем заново
+		if(response == "Убрать префикс-стикер")
+			if(sticker_prefix)
+				sticker_prefix.unwrap(src, user)
+			return
+		if(response == "Убрать суффикс-стикер")
+			if(sticker_suffix)
+				sticker_suffix.unwrap(src, user)
 			return
 	//BLUEMOON ADD END
 
@@ -412,7 +482,7 @@
 				return
 
 	if (world.time < registered_account.withdrawDelay)
-		registered_account.bank_card_talk("<span class='warning'>ОШИБКА: НЕВОЗМОЖНО ВОЙТИ ВВИДУ ЗАПЛАНИРОВАННОГО ТЕХОБСЛУЖИВАНИЯ. РАБОТЫ ЗАПЛАНИРОВАНЫ К ЗАВЕРШЕНИЮ В ТЕЧЕНИЕ [(registered_account.withdrawDelay - world.time)/10] СЕКУНД.</span>", TRUE)
+		registered_account.bank_card_talk(span_warning("ОШИБКА: НЕВОЗМОЖНО ВОЙТИ ВВИДУ ЗАПЛАНИРОВАННОГО ТЕХОБСЛУЖИВАНИЯ. РАБОТЫ ЗАПЛАНИРОВАНЫ К ЗАВЕРШЕНИЮ В ТЕЧЕНИЕ [(registered_account.withdrawDelay - world.time)/10] СЕКУНД."), TRUE)
 		return
 
 	var/amount_to_remove =  tgui_input_number(user, "Как много кредитов вы хотите снять? Текущий баланс: [registered_account.account_balance]", "Снятие средств", 1, min_value = 1, round_value = TRUE)
@@ -421,48 +491,17 @@
 		return
 	if(!alt_click_can_use_id(user))
 		return
-	amount_to_remove = FLOOR(min(amount_to_remove, registered_account.account_balance), 1)
-	if(amount_to_remove && registered_account.adjust_money(-amount_to_remove))
+	amount_to_remove = FLOOR(clamp(amount_to_remove, 0, max(0, registered_account.account_balance)), 1)
+	if(amount_to_remove && SSeconomy.move(registered_account, SSeconomy.cash_account, amount_to_remove, ECON_CASH_OUT, user))
 		var/obj/item/holochip/holochip = new (user.drop_location(), amount_to_remove)
+		econ_cash_mark_withdrawn(holochip, registered_account, user)
 		user.put_in_hands(holochip)
-		to_chat(user, "<span class='notice'>Вы сняли [amount_to_remove] кр. в форме голочипа.</span>")
-
-		// 🧾 Добавляем запись о снятии в историю транзакций
-		registered_account.makeTransactionLog(
-			-amount_to_remove,
-			"Withdrawal via ID Card",
-			"[src.name]",
-			user ? user.real_name : "Unknown user",
-			FALSE
-		)
+		to_chat(user, span_notice("Вы сняли [amount_to_remove] [ru_plural(amount_to_remove, "кредит", "кредита", "кредитов")] в форме голочипа."))
 		return
-	registered_account.bank_card_talk("<span class='warning'>ОШИБКА: У привязанного аккаунта недостаточно средств для выполнения этой операции.</span>", TRUE)
-
-/obj/item/card/id/examine(mob/user)
-	. = ..()
-	if(mining_points)
-		. += "У этой карты [mining_points] рудокопных очков карго; всего было заработано [mining_points_total] очков."
-	if(contraband_points)
-		. += "<span class='info'>У этой карты [contraband_points] очков Авангарда.</span>"
-	if(!bank_support || (bank_support == ID_LOCKED_BANK_ACCOUNT && !registered_account))
-		. += "<span class='info'>Эта ID-карта не имеет банковского счёта. Должно быть, устаревшая модель...</span>"
-	else if(registered_account)
-		. += "Привязанный к ID-карте аккаунт записан на имя \"[registered_account.account_holder]\" и сообщает о балансе [registered_account.account_balance] кр."
-		if(registered_account.account_job)
-			var/datum/bank_account/D = SSeconomy.get_dep_account(registered_account.account_job.paycheck_department)
-			if(D)
-				. += "На балансе [vocabulary_to_ru(GLOB.budget_ru_genitive, D.account_holder)] находится [D.account_balance] кр."
-		. += "<span class='info'>Alt-Click по ID-карте, чтобы снять деньги с аккаунта в форме голочипов.</span>"
-		. += "<span class='info'>Вы можете внести кредиты на аккаунт, приложив голочипы, наличные или монеты к ID-карте.</span>"
-		if(registered_account.civilian_bounty)
-			. += "<span class='info'><b>Есть активное гражданское баунти:</b>"
-			. += "<span class='info'><i>[registered_account.bounty_text()]</i></span>"
-			. += "<span class='info'>Количество: [registered_account.bounty_num()]</span>"
-			. += "<span class='info'>Награда: [registered_account.bounty_value()]</span>"
-		if(registered_account.account_holder == user.real_name)
-			. += "<span class='boldnotice'>Если вы потеряете эту ID-карту, вы можете восстановить свой аккаунт, нажав Alt-Click по пустой ID-карту, держа её в руках, и введя номер своего банковского счёта.</span>"
-	else
-		. += "<span class='info'>Нет зарегистрированного аккаунта. Alt-Click, чтобы добавить.</span>"
+	if(registered_account.state == ACCOUNT_FROZEN)
+		registered_account.bank_card_talk(span_warning("ОШИБКА: Счёт заморожен финансовым аудитом, снятие наличных закрыто."), TRUE)
+		return
+	registered_account.bank_card_talk(span_warning("ОШИБКА: У привязанного аккаунта недостаточно средств для выполнения этой операции."), TRUE)
 
 /obj/item/card/id/GetAccess()
 	return access
@@ -474,19 +513,36 @@
 	return src
 
 /obj/item/card/id/update_overlays()
-    . = ..()
-    if(!uses_overlays)
-        return
-    cached_flat_icon = null
-    var/job = assignment ? ckey(get_job_name()) : null
-    var/list/specialjobs = list(/obj/item/card/id/syndicate/advanced/ds) // Для спец. ролей с уникальными картами
-    job = replacetext(job, " ", "")
-    job = replacetext(job, "-", "") // Для учёта более сложных assigment'ов, как на DS-1/2
-    job = lowertext(job)
-    if(registered_name && registered_name != "Captain" && !is_type_in_list(src, specialjobs))
-        . += mutable_appearance(icon, "assigned")
-    if(job)
-        . += mutable_appearance(icon, "id[job]")
+	. = ..()
+	var/list/sticker_overlays = get_sticker_overlays()
+	if(!uses_overlays)
+		. += sticker_overlays
+		return
+	cached_flat_icon = null
+	cached_flat_icon_asset = null
+	var/job = assignment ? ckey(get_job_name()) : null
+	var/list/specialjobs = list(/obj/item/card/id/syndicate/advanced/ds) // Для спец. ролей с уникальными картами
+	job = replacetext(job, " ", "")
+	job = replacetext(job, "-", "") // Для учёта более сложных assigment'ов, как на DS-1/2
+	job = lowertext(job)
+	if(registered_name && registered_name != "Captain" && !is_type_in_list(src, specialjobs))
+		. += mutable_appearance(icon, "assigned")
+	if(job && !stickers_replace_job_overlay())
+		. += mutable_appearance(icon, "id[job]")
+	. += sticker_overlays
+
+/obj/item/card/id/proc/get_sticker_overlays()
+	. = list()
+	for(var/obj/item/card_sticker/card_sticker in get_stickers())
+		var/mutable_appearance/sticker_look = card_sticker.get_sticker_overlay()
+		if(sticker_look)
+			. += sticker_look
+
+/obj/item/card/id/proc/stickers_replace_job_overlay()
+	for(var/obj/item/card_sticker/card_sticker in get_stickers())
+		if(card_sticker.replaces_job_overlay)
+			return TRUE
+	return FALSE
 
 /obj/item/card/id/proc/get_cached_flat_icon()
 	if(!cached_flat_icon)
@@ -507,8 +563,24 @@
 		var/job_tooltip = ""
 		if(assignment && get_assignment_name() != assignment)
 			job_tooltip = " [span_tooltip_fast(html_encode(assignment))]"
-		return "[icon2html(get_cached_flat_icon(), user)] [thats? "That's ":""][get_examine_name(user)][job_tooltip]" //displays all overlays in chat
+		return "[get_flat_icon_html(user)] [thats? "That's ":""][get_examine_name(user)][job_tooltip]" //displays all overlays in chat
 	return ..()
+
+/obj/item/card/id/proc/get_flat_icon_html(mob/user)
+	if(!user)
+		return
+	if(SSlag_switch.measures[DISABLE_USR_ICON2HTML] && usr && !HAS_TRAIT(usr, TRAIT_BYPASS_MEASURES))
+		return
+	if(!cached_flat_icon_asset || !SSassets.cache[cached_flat_icon_asset])
+		var/icon/flat_icon = get_cached_flat_icon()
+		if(!isicon(flat_icon))
+			return icon2html(flat_icon, user)
+		var/icon/single_frame = icon(flat_icon, "", SOUTH, 1, FALSE)
+		note_flat_icon_built(single_frame)
+		cached_flat_icon_asset = register_icon_asset(single_frame, null, list(user))
+	else
+		SSassets.transport.send_assets(user, cached_flat_icon_asset)
+	return "<img class='icon icon-' src='[SSassets.transport.get_asset_url(cached_flat_icon_asset)]'>"
 
 /obj/item/card/id/proc/update_label(newname, newjob)
 	var/effective_name = newname ? newname : registered_name
@@ -528,24 +600,38 @@
 	if(!effective_job)
 		return
 
-	. = effective_job
+	// Префикс и суффикс добавляют наклейки в своих слотах, логика названия лежит в самих наклейках
+	var/prefix_part = sticker_prefix ? sticker_prefix.get_name_part(effective_job) : ""
+	var/suffix_part = sticker_suffix ? sticker_suffix.get_name_part(effective_job) : ""
+	. = "[prefix_part][effective_job][suffix_part]"
 
-	if(!sticker)
-		return
+/obj/item/card/id/proc/get_sticker(slot)
+	switch(slot)
+		if(STICKER_SLOT_PREFIX)
+			return sticker_prefix
+		if(STICKER_SLOT_SUFFIX)
+			return sticker_suffix
 
-	// Ищем префикс и запрещенные слова в работе
-	if(sticker.prefix)
-		var/list/temp = sticker.prefix_not_allowed_with.Copy()
-		temp |= sticker.prefix
-		for(var/forbidden in temp)
-			var/regex/R = regex("(^|\[^A-Za-zА-Яа-я0-9\])[forbidden](\[^A-Za-zА-Яа-я0-9\]|$)", "i")
-			if(R.Find(effective_job))
-				return // есть совпадение — возвращаем без префикса
+/obj/item/card/id/proc/set_sticker(slot, obj/item/card_sticker/new_sticker)
+	switch(slot)
+		if(STICKER_SLOT_PREFIX)
+			sticker_prefix = new_sticker
+		if(STICKER_SLOT_SUFFIX)
+			sticker_suffix = new_sticker
 
-	. = "[sticker.prefix] [effective_job]"
+/obj/item/card/id/proc/get_stickers()
+	. = list()
+	if(sticker_prefix)
+		. += sticker_prefix
+	if(sticker_suffix)
+		. += sticker_suffix
+
+/// Наклейка, чей special_assignment задаёт иконку худа. Суффиксная приоритетнее: она уточняет роль
+/obj/item/card/id/proc/get_hud_sticker()
+	return sticker_suffix || sticker_prefix
 
 /obj/item/card/id/proc/update_manifest()
-	GLOB.data_core.manifest_modify(registered_name, get_assignment_name(), assignment)
+	GLOB.data_core.manifest_modify(registered_name, get_assignment_name(), assignment, custom_job)
 
 /obj/item/card/id/silver
 	name = "silver identification card"
@@ -577,6 +663,7 @@
 	access = list(ACCESS_MAINT_TUNNELS, ACCESS_SYNDICATE)
 	var/anyone = FALSE //Can anyone forge the ID or just syndicate?
 	var/forged = FALSE //have we set a custom name and job assignment, or will we use what we're given when we chameleon change?
+	var/uses = 10 // Сколько раз карта может скопировать доступ с другой ID-карты
 
 /obj/item/card/id/syndicate/advanced
 	name = "Agent Card"
@@ -595,15 +682,16 @@
 	if(!proximity)
 		return
 	if(istype(O, /obj/item/card/id) && !uses)
-		to_chat(usr, "<span class='notice'>Микросканеры устройства издают отрицательное жужжание при попытке использовать их ещё раз.</span>")
+		to_chat(user, "<span class='notice'>Микросканеры устройства издают отрицательное жужжание при попытке использовать их ещё раз.</span>")
 		playsound(src, 'sound/effects/light_flicker.ogg', 100, 1)
 		return
 	if(istype(O, /obj/item/card/id))
 		var/obj/item/card/id/I = O
 		src.access |= I.access
 		uses = max(uses - 1, 0)
-		to_chat(usr, "<span class='notice'>Микросканеры устройства активизируются при проведении ею по Идентификационной Карте и копируют её доступ.</span>")
+		to_chat(user, "<span class='notice'>Микросканеры устройства активизируются при проведении ею по Идентификационной Карте и копируют её доступ.</span>")
 		playsound(src, 'sound/effects/light_flicker.ogg', 100, 1)
+		log_grief("Syndicate ID [src] used by [key_name(user)] to copy accesses from [I] ([I.registered_name || "unknown"]) at [AREACOORD(user)], uses left [uses]")
 
 /obj/item/card/id/syndicate/attack_self(mob/user)
 	if(isliving(user) && user.mind)
@@ -710,6 +798,210 @@
 	assignment = "Trader"
 	access = list(ACCESS_SYNDICATE)
 
+/obj/item/card/id/syndicate/one_access_copy
+	name = "Civilian Syndicate Card"
+	uses = 1 // Даём гражданской Синди-Карте одно использование вместо десяти
+
+/obj/item/card/id/syndicate/one_access_copy/loadout
+	access = list()
+	var/registred = FALSE
+
+// Используется именно такая функция, т.к. при выдаче через лодаут карта помещается в рюкзак
+/obj/item/card/id/syndicate/one_access_copy/loadout/on_enter_storage(datum/component/storage/concrete/S)
+
+	if(!registred)
+		registred = TRUE
+		var/mob/living/carbon/human/my_owner = null
+
+		// Проверяем инветарь куклы, ее сумки и возможной коробки в сумке
+		var/atom/movable/cur = loc
+		for(var/i = 1, i <= 3, i++)
+			if(!cur)
+				break
+
+			if(ishuman(cur))
+				my_owner = cur
+				break
+
+			// дальше поднимаемся только если следующий loc тоже movable
+			if(!istype(cur.loc, /atom/movable))
+				break
+
+			cur = cur.loc
+
+		if(my_owner) // копирование свойств старой карты и её замена
+			var/obj/item/card/id/id_card = my_owner.get_item_by_slot(ITEM_SLOT_ID)
+			if(!istype(id_card))
+				return ..()
+
+			// Если взять эту карту из лодаута и зайти на авейку, она может удалить старую карту у персонажа, что приведёт к нежелательным последствиям
+			if(istype(id_card, /obj/item/card/id/inteq) || istype(id_card, /obj/item/card/id/syndicate))
+				to_chat(my_owner, span_warning("Ваша карта уже обладает свойствами, доступными гражданской карте синдиката! Лишняя была удалена."))
+				qdel(src)
+				return
+
+			// Зэкам эта карта не положена
+			if(istype(id_card, /obj/item/card/id/prisoner))
+				to_chat(my_owner, span_warning("Ваша основная карта является картой заключенного! Лишняя была удалена."))
+				qdel(src)
+				return
+
+			//if(id_card?.access.len)
+			// Переносим наклейки на новую карту. Снимаем без рук (user = null), чтобы они не пропали вместе со старой картой
+			var/list/card_stickers = id_card.get_stickers()
+			for(var/obj/item/card_sticker/card_sticker in card_stickers)
+				card_sticker.unwrap(id_card, null, silent = TRUE, force = TRUE)
+
+			assignment = id_card.assignment
+			special_assignment = id_card.special_assignment
+			custom_job = id_card.custom_job
+
+			access |= id_card.access
+			registered_account = id_card.registered_account
+			registered_name = id_card.registered_name
+			name = id_card.name
+
+			for(var/obj/item/card_sticker/card_sticker in card_stickers)
+				card_sticker.wrap(src, my_owner, silent = TRUE, force = TRUE)
+
+			update_label()
+
+			qdel(id_card)
+			my_owner.equip_to_slot_if_possible(src, ITEM_SLOT_ID, disable_warning = TRUE, bypass_equip_delay_self = TRUE)
+
+		if(src != my_owner?.get_item_by_slot(ITEM_SLOT_ID)) // Если в будущем что-то переделают и карта будет спавниться в отдельной коробке или вроде того
+			visible_message(span_warning("ID карта из лодаута не нашла цель для копирования доступа, сообщите в службу поддержки."))
+
+	return ..()
+
+/obj/item/card/id/callsign
+	name = "callsign id card"
+	desc = "A card used to provide ID and determine access across various facilities. This one belongs to NanoTrasen and has a small graved in label, marking it as \"Callsing Changing ID\"."
+	icon_state = "card_black"
+	assignment = "All-Callsigns-Check-In"
+	var/forged = FALSE //have we set a custom name and job assignment, or will we use what we're given when we chameleon change?
+	var/callsign = ""
+
+/obj/item/card/id/callsign/Initialize(mapload)
+	. = ..()
+	var/datum/action/item_action/chameleon/change/chameleon_action = new(src)
+	chameleon_action.chameleon_type = /obj/item/card/id
+	chameleon_action.chameleon_name = "ID Card"
+	chameleon_action.initialize_disguises()
+
+/obj/item/card/id/callsign/attack_self(mob/user)
+	if(isliving(user) && user.mind)
+
+		var/popup_input
+		popup_input = alert(user, "Choose Action", "Callsign ID", "Show", "Forge/Reset")
+		if(!user.canUseTopic(src, BE_CLOSE, FALSE))
+			return
+		if(popup_input == "Forge/Reset" && !forged)
+			var/desired_callsign = stripped_input(user, "What callsign would you like to put on this card? Leave blank to remove.", "Callsign card", callsign, MAX_NAME_LEN)
+			desired_callsign = reject_bad_name(desired_callsign)
+			if(!desired_callsign)
+				desired_callsign = ""
+
+			callsign = desired_callsign
+
+			update_label()
+			forged = TRUE
+			to_chat(user, "<span class='notice'>You successfully forge the ID card.</span>")
+			return
+		else if (popup_input == "Forge/Reset" && forged)
+			callsign = ""
+
+			update_label()
+			forged = FALSE
+			to_chat(user, "<span class='notice'>You successfully reset the ID card.</span>")
+			return
+	return ..()
+
+/obj/item/card/id/callsign/update_label(newname, newjob)
+	if(newname || newjob)
+		name = "[(!newname)	? "identification card"	: "[newname] - ID Card"][(!newjob) ? "" : " ([newjob])"]"
+		update_icon()
+		return
+
+	name = "[(!registered_name)	? "identification card"	: "[registered_name] [callsign ? "'[callsign]'" : ""] - ID Card"][(!assignment) ? "" : " ([assignment])"]"
+
+	update_icon()
+
+/obj/item/card/id/callsign/loadout
+	var/registred = FALSE
+
+// Используется именно такая функция, т.к. при выдаче через лодаут карта помещается в рюкзак
+/obj/item/card/id/callsign/loadout/on_enter_storage()
+	if(!registred)
+		var/mob/living/carbon/human/my_owner = null
+
+		if(ishuman(loc.loc)) // Если карта появляется в сумке
+			my_owner = loc.loc
+		if(ishuman(loc)) // Если карта в кармане или где угодно, но на персонаже
+			my_owner = loc
+
+		if(my_owner) // копирование свойств старой карты и её замена
+			var/obj/item/card/id/id_card = my_owner.get_item_by_slot(ITEM_SLOT_ID)
+			if(!istype(id_card))
+				return
+
+			// Если взять эту карту из лодаута и зайти на авейку, она может удалить старую карту у персонажа, что приведёт к нежелательным последствиям
+			if(istype(id_card, /obj/item/card/id/inteq) || istype(id_card, /obj/item/card/id/syndicate))
+				to_chat(my_owner, span_warning("Ваша карта уже обладает свойствами, доступными гражданской карте синдиката! Лишняя была удалена."))
+				qdel(src)
+				return
+
+			// Зэкам эта карта не положена
+			if(istype(id_card, /obj/item/card/id/prisoner))
+				to_chat(my_owner, span_warning("Ваша основная карта принадлежит заключенному! Лишняя была удалена."))
+				qdel(src)
+				return
+
+			if(id_card?.access.len)
+				access |= id_card.access
+				assignment = id_card.assignment
+				registered_account = id_card.registered_account
+				registered_name = id_card.registered_name
+				name = id_card.name
+				update_icon()
+
+				qdel(id_card)
+				my_owner.equip_to_slot_if_possible(src, ITEM_SLOT_ID, disable_warning = TRUE, bypass_equip_delay_self = TRUE)
+
+		registred = TRUE
+
+		if(src != my_owner?.get_item_by_slot(ITEM_SLOT_ID)) // Если в будущем что-то переделают и карта будет спавниться в отдельной коробке или вроде того
+			visible_message(span_warning("ID карта из лодаута не нашла цель для копирования доступа, сообщите разработчикам."))
+	return ..()
+
+//////////////////////////////////////////////////////
+
+/obj/item/card/id/nri
+	name = "\improper NRI Military ID"
+	desc = "ID-карта спецназа Новой Российской Империи."
+	icon_state = "nri"
+	registered_name = "NRI"
+	assignment = "NRI"
+	uses_overlays = FALSE
+	special_assignment = "nri"
+
+/obj/item/card/id/nri/Initialize(mapload)
+	access = get_all_accesses()+get_ert_access("commander")-ACCESS_CHANGE_IDS
+	. = ..()
+
+/obj/item/card/id/sol
+	name = "\improper SolFed Military ID"
+	desc = "ID-карта Вооружённых Сил Солнечной Федерации. Оснащена специальными сенсорами, позволяющими открывать все необходимые шлюзы для боевиков, слегка напоминая функции EMAG."
+	icon_state = "sol"
+	registered_name = "Sol"
+	assignment = "Sol"
+	uses_overlays = FALSE
+	special_assignment = "sol"
+
+/obj/item/card/id/sol/Initialize(mapload)
+	access = get_all_accesses()+get_ert_access("commander")+get_all_inteq_access()-ACCESS_CHANGE_IDS
+	. = ..()
+
 /obj/item/card/id/captains_spare
 	name = "captain's spare ID"
 	desc = "Запасная ID-карта самого властителя станции."
@@ -800,7 +1092,8 @@
 
 /obj/item/card/id/ert/hsc/update_overlays()
 	. = ..()
-	. += mutable_appearance(icon, overlay_state)
+	if(!stickers_replace_job_overlay())
+		. += mutable_appearance(icon, overlay_state)
 
 /obj/item/card/id/ert/hsc/medic
 	name = "\improper HSC Medical ID"
@@ -820,7 +1113,7 @@
 
 /obj/item/card/id/prisoner
 	name = "prisoner ID card"
-	desc = "Теперь вы - номер, вы - не свободный человек."
+	desc = "Теперь вы - номер, а не свободный человек."
 	icon_state = "orange"
 	item_state = "orange-id"
 	lefthand_file = 'icons/mob/inhands/equipment/idcards_lefthand.dmi'
@@ -990,6 +1283,11 @@
 
 /obj/item/card/id/departmental_budget/Initialize(mapload)
 	. = ..()
+	if(is_antag_training_atom(src))
+		name = "departmental card ([department_name])"
+		desc = "Учебная карта отдела: к бюджету станции не привязана, деньги на неё не кладутся и с неё не уходят."
+		icon_state = "[lowertext(department_ID)]_budget"
+		return
 	var/datum/bank_account/B = SSeconomy.get_dep_account(department_ID)
 	if(B)
 		registered_account = B
@@ -1005,6 +1303,10 @@
 	if(registered_account)
 		registered_account.bank_cards -= src
 	return ..()
+
+/obj/item/card/id/departmental_budget/attack_self(mob/user)
+	. = ..()
+	log_grief("Departmental budget card ([department_name], [department_ID]) used (attack_self) by [key_name(user)] at [AREACOORD(user)]")
 
 /obj/item/card/id/departmental_budget/update_label()
 	return
@@ -1081,7 +1383,7 @@
 		to_chat(user, "<span class='warning'>You can't do that right now!</span>")
 		return TRUE
 	if(alert("Are you sure you want to recolor your id?", "Confirm Repaint", "Yes", "No") == "Yes")
-		var/energy_color_input = input(usr,"","Choose Energy Color",id_color) as color|null
+		var/energy_color_input = tgui_input_color(usr,"","Choose Energy Color",id_color)
 		if(!in_range(src, user) || !energy_color_input)
 			return TRUE
 		if(user.incapacitated() || !istype(user))

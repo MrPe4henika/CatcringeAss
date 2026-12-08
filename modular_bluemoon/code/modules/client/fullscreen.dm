@@ -5,14 +5,12 @@
 	else
 		winset(src, "mainwindow", "is-maximized=false;can-resize=true;titlebar=true;menu=menu")
 		winset(src, "mainwindow", "is-maximized=true")
-	// Задержка обязана стоять аргументом addtimer: внутри CALLBACK она уходит
-	// в сам верб, и подгонка вьюпорта срабатывает мгновенно, дёргая winget.
-	addtimer(CALLBACK(src, VERB_REF(fit_viewport)), 1 SECONDS)
+	queue_fit_viewport()
 
 /datum/keybinding/client/fullscreen_toggle
 	hotkey_keys = list("F11")
 	name = "fullscreen_toggle"
-	full_name = "Fullscreen"
+	full_name = "Переключить полноэкранный режим"
 	description = "Разворачивает игру на весь экран, либо сворачивает обратно в нормальное положение."
 	keybind_signal = COMSIG_KB_CLIENT_FULLSCREEN
 

@@ -25,12 +25,20 @@
 	return size
 
 /obj/item/organ/genital/proc/get_fluid()
-	return clamp(fluid_rate * ((world.time - last_orgasmed) / (10 SECONDS)) * fluid_mult, 0, fluid_max_volume)
+	if(CHECK_BITFIELD(genital_flags, GENITAL_FUID_PRODUCTION))
+		return clamp(fluid_rate * ((world.time - last_orgasmed) / (10 SECONDS)) * fluid_mult, 0, fluid_max_volume)
+	else if(linked_organ && CHECK_BITFIELD(linked_organ.genital_flags, GENITAL_FUID_PRODUCTION))
+		return linked_organ.get_fluid()
+	return 0
 
 /obj/item/organ/genital/proc/get_fluid_fraction()
-	return get_fluid() / fluid_max_volume
+	if(CHECK_BITFIELD(genital_flags, GENITAL_FUID_PRODUCTION))
+		return get_fluid() / fluid_max_volume
+	else if(linked_organ && CHECK_BITFIELD(linked_organ.genital_flags, GENITAL_FUID_PRODUCTION))
+		return linked_organ.get_fluid_fraction()
+	return 0
 
-/obj/item/organ/genital/proc/climax_modify_size(mob/living/partner, obj/item/organ/genital/source_gen)
+/obj/item/organ/genital/proc/climax_modify_size(mob/living/partner, obj/item/organ/genital/source_gen, cum_hole, from_belly = FALSE, is_hidden = FALSE)
     return
 
 /obj/item/organ/genital/proc/get_fluid_id()
@@ -43,7 +51,7 @@
 /obj/item/organ/genital/proc/splash_cum(mob/living/carbon/human/orgasming, target_orifice, atom/partner, cumin, genital)
 	SIGNAL_HANDLER
 
-	return !(!owner || cumin || genital != src)
+	return owner && !cumin && genital == src && !get_urethral_obstruction()
 
 /obj/item/organ/genital/proc/get_fluid_name()
 	var/milkies = get_fluid_id()

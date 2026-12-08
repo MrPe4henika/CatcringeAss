@@ -1,5 +1,9 @@
 ////////////////////////////////
 /proc/message_admins(msg, islog = TRUE, prefix, list/ignore_ckey)
+#ifdef UNIT_TESTS
+	if(GLOB.unit_test_admin_messages)
+		GLOB.unit_test_admin_messages += msg
+#endif
 	if(!prefix)
 		prefix = islog ? "ADMIN LOG" : "ADMIN MESSAGE"
 	msg = "<span class=\"prefix\">[prefix]:</span> <span class=\"message linkify\">[msg]</span>"
@@ -324,7 +328,7 @@
 					if(alert("Are you sure you want to restart the server?","This server is live","Restart","Cancel") != "Restart")
 						return FALSE
 				SSticker.Reboot(init_by, "admin reboot - by [usr.key] [usr.client.holder.fakekey ? "(stealth)" : ""]", delay * 10)
-			if("Hard Restart (No Delay, No Feeback Reason)")
+			if("Hard Restart (No Delay/Feeback Reason)")
 				to_chat(world, "World reboot - [init_by]")
 				world.Reboot()
 			if("Hardest Restart (No actions, just reboot)")
@@ -332,6 +336,13 @@
 				world.Reboot(fast_track = TRUE)
 			if("Server Restart (Kill and restart DD)")
 				to_chat(world, "Server restart - [init_by]")
+				log_admin("[key_name(usr)] killed and restarted DreamDaemon via TGS")
+				message_admins("[key_name_admin(usr)] убил и перезапустил DreamDaemon через TGS")
+				// Без пометки следующий старт примет кил за краш и устроит реролл карты.
+				flush_pending_single_prefs()
+				SSpersistence.RecordGracefulEnding()
+				mc_state_mark_clean("admin kill - by [usr.key]")
+				shutdown_logging()
 				world.TgsEndProcess()
 
 /datum/admins/proc/end_round()
@@ -352,17 +363,21 @@
 /datum/admins/proc/announce()
 	set category = "Special Verbs"
 	set name = "Announce"
-	set desc="Announce your desires to the world"
+	set desc = "Отправить глобальное объявление"
 	if(!check_rights(0))
 		return
 
-	var/message = input("Global message to send:", "Admin Announce", null, null)  as message
-	if(message)
-		if(!check_rights(R_SERVER,0))
-			message = adminscrub(message,500)
-		to_chat(world, "<span class='adminnotice'><b>[usr.client.holder.fakekey ? "Administrator" : usr.key] Announces:</b></span>\n \t [message]", confidential = TRUE)
-		log_admin("Announce: [key_name(usr)] : [message]")
-	SSblackbox.record_feedback("tally", "admin_verb", 1, "Announce") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
+	var/message = tgui_input_text(usr, "Введите текст объявления. Для вложений можно использовать теги <img> и <video>.", "Глобальное объявление", multiline = TRUE)
+	if(message && check_rights(0))
+		var/message_html = sanitize_announcement_media(message)
+		var/allow_announcement_media = !isnull(message_html)
+		if(!allow_announcement_media)
+			message_html = check_rights(R_SERVER, FALSE) ? message : adminscrub(message, 500)
+		if(length(message_html))
+			var/sender = usr.client.holder.fakekey ? "Администратор" : usr.key
+			to_chat(world, "[span_adminnotice("<b>[sender] объявляет:</b>")]\n \t [message_html]", confidential = TRUE, allow_announcement_media = allow_announcement_media)
+			log_admin("Announce: [key_name(usr)] : [message_html]")
+	SSblackbox.record_feedback("tally", "admin_verb", 1, "Announce")
 
 /datum/admins/proc/set_admin_notice()
 	set category = "Special Verbs"
@@ -871,6 +886,7 @@
 			if(message)
 				to_chat(C, message, confidential = TRUE)
 			kicked_client_names.Add("[C.key]")
+			C.disconnect_reason = "сервер: кик из лобби[kick_only_afk ? " за неактивность" : ""]"
 			qdel(C)
 	return kicked_client_names
 

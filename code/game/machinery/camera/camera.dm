@@ -15,7 +15,7 @@
 
 	resistance_flags = FIRE_PROOF
 
-	armor = list(MELEE = 50, BULLET = 20, LASER = 20, ENERGY = 20, BOMB = 0, BIO = 0, RAD = 0, FIRE = 90, ACID = 50)
+	armor_type = /datum/armor/camera
 	max_integrity = 100
 	integrity_failure = 0.5
 	var/list/network = list("ss13")
@@ -41,6 +41,11 @@
 	var/upgrades = 0
 
 	var/internal_light = TRUE //Whether it can light up when an AI views it
+	// LightUp: свечение камеры
+	glow_icon = 'icons/obj/machines/camera.dmi'
+	glow_icon_state = null
+	exposure_icon = 'icons/effects/exposures.dmi'
+	exposure_icon_state = null
 	///Represents a signel source of camera alarms about movement or camera tampering
 	var/datum/alarm_handler/alarm_manager
 
@@ -120,9 +125,7 @@
 	if(!(. & EMP_PROTECT_SELF))
 		if(prob(severity/0.7))
 			update_icon()
-			var/list/previous_network = network
-			network = list()
-			GLOB.cameranet.invalidate_camera_cache()
+			// Камера остаётся в списке своей сети; изображение блокирует флаг EMPED.
 			GLOB.cameranet.removeCamera(src)
 			set_machine_stat(machine_stat | EMPED)
 			set_light(0)
@@ -133,8 +136,6 @@
 				if(loc) //qdel limbo
 					triggerCameraAlarm() //camera alarm triggers even if multiple EMPs are in effect.
 					if(emped == thisemp) //Only fix it if the camera hasn't been EMP'd again
-						network = previous_network
-						GLOB.cameranet.invalidate_camera_cache()
 						set_machine_stat(machine_stat & ~EMPED)
 						update_icon()
 						if(can_use())
@@ -264,7 +265,7 @@
 				var/mob/living/silicon/ai/AI = O
 				if(AI.control_disabled || (AI.stat == DEAD))
 					return
-				if(U.name == "Unknown")
+				if(U.name in list("Unknown", "Неизвестный"))
 					to_chat(AI, "<b>[U]</b> holds <a href='?_src_=usr;show_paper=1;'>\a [itemname]</a> up to one of your cameras ...")
 				else
 					to_chat(AI, "<b><a href='?src=[REF(AI)];track=[html_encode(U.name)]'>[U]</a></b> holds <a href='?_src_=usr;show_paper=1;'>\a [itemname]</a> up to one of your cameras ...")
@@ -313,6 +314,11 @@
 		icon_state = "[initial(icon_state)]emp"
 	else
 		icon_state = "[initial(icon_state)][in_use_lights > 0 ? "_in_use" : ""]"
+
+/obj/machinery/camera/update_overlays()
+	. = ..()
+	if(status && in_use_lights > 0)
+		. += emissive_appearance(icon, "[initial(icon_state)]_in_use", alpha = src.alpha, offset_spokesman = src)
 
 /obj/machinery/camera/proc/toggle_cam(mob/user, displaymessage = 1)
 	status = !status
@@ -363,6 +369,8 @@
 	alarm_manager?.clear_alarm(ALARM_CAMERA)
 
 /obj/machinery/camera/proc/can_use()
+	if(HAS_TRAIT(src, TRAIT_MOD_DISRUPTED))
+		return FALSE
 	if(!status)
 		return FALSE
 	if(machine_stat & EMPED)
@@ -444,9 +452,18 @@
 			if(cam == src)
 				return
 	if(on)
-		set_light(AI_CAMERA_LUMINOSITY, 0.8)
+		// LightUp: свечение камеры при подсветке ИИ — используем ламповую плоскость
+		glow_icon_state = initial(icon_state)
+		exposure_icon_state = "circle"
+		glow_icon = 'icons/obj/machines/camera.dmi'
+		exposure_icon = 'icons/effects/exposures.dmi'
+		glow_colored = FALSE
+		set_light(AI_CAMERA_LUMINOSITY, 0.8, light_color)
 	else
 		set_light(0)
+		glow_icon_state = null
+		exposure_icon_state = null
+		delete_lights()
 
 /obj/machinery/camera/get_remote_view_fullscreens(mob/user)
 	if(view_range == short_range) //unfocused

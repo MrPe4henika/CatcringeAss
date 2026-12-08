@@ -33,6 +33,9 @@ GLOBAL_LIST_EMPTY(uplinks)
 	var/unlock_text
 	var/is_syndicate = FALSE
 	var/list/previous_attempts
+	/// Позиции, заблокированные предыдущими покупками именно в этом аплинке.
+	var/list/blocked_uplink_items = list()
+	var/uplink_theme = null
 
 /datum/component/uplink/Initialize(_owner, _lockable = TRUE, _enabled = FALSE, uplink_flag = UPLINK_TRAITORS, starting_tc = TELECRYSTALS_DEFAULT, syndicate = FALSE)
 	is_syndicate = syndicate
@@ -123,7 +126,7 @@ GLOBAL_LIST_EMPTY(uplinks)
 
 /// Те же условия, что и для строки в каталоге (hijack_only, blocked_round_types, роль, вид). Нужен для Random Item и защиты покупки.
 /datum/component/uplink/proc/is_uplink_item_visible_to_user(mob/user, datum/uplink_item/I)
-	if(!I || I.limited_stock == 0)
+	if(!I || I.limited_stock == 0 || (I.type in blocked_uplink_items))
 		return FALSE
 	if(I.hijack_only && !can_access_hijack_uplink_items(user))
 		return FALSE
@@ -155,6 +158,7 @@ GLOBAL_LIST_EMPTY(uplinks)
 	TC.use(amt)
 	var/atom/uplink = parent
 	log_uplink("[key_name(user)] loaded [amt] telecrystals into [uplink?.name]")
+	SStgui.update_uis(src)
 
 /datum/component/uplink/proc/OnAttackBy(datum/source, obj/item/I, mob/user)
 	SIGNAL_HANDLER
@@ -171,6 +175,8 @@ GLOBAL_LIST_EMPTY(uplinks)
 			hidden_uplink.telecrystals -= amt
 			src.telecrystals += amt
 			to_chat(user, "<span class='notice'>You connect the [I] to your uplink, siphoning [amt] telecrystals before quickly undoing the connection.")
+			SStgui.update_uis(src)
+			SStgui.update_uis(hidden_uplink)
 		else
 			return
 	for(var/category in uplink_items)
@@ -186,6 +192,7 @@ GLOBAL_LIST_EMPTY(uplinks)
 					purchase_log.total_spent -= cost
 				to_chat(user, span_notice("[I] refunded."))
 				qdel(I)
+				SStgui.update_uis(src)
 				return
 
 /datum/component/uplink/proc/interact(datum/source, mob/user)
@@ -210,11 +217,25 @@ GLOBAL_LIST_EMPTY(uplinks)
 	active = TRUE
 	ui = SStgui.try_update_ui(user, src, ui)
 	if(!ui)
-		ui = new(user, src, "UplinkInteQ", name)
+		ui = new(user, src, "Uplink", name)
 		// This UI is only ever opened by one person,
 		// and never is updated outside of user input.
 		ui.set_autoupdate(FALSE)
 		ui.open()
+
+/// возвращает имя CSS-класса спрайта предмета для аплинка
+/datum/component/uplink/proc/get_item_icon(atom/item)
+	if(!ispath(item, /atom))
+		return null
+	var/static/datum/asset/spritesheet_batched/uplink/sheet
+	sheet ||= get_asset_datum(/datum/asset/spritesheet_batched/uplink)
+	var/imgid = GLOB.uplink_icon_map["[item]"]
+	if(!imgid || !sheet.sprites[imgid])
+		return null
+	return sheet.icon_class_name(imgid)
+
+/datum/component/uplink/ui_assets(mob/user)
+	return list(get_asset_datum(/datum/asset/spritesheet_batched/uplink))
 
 /datum/component/uplink/ui_data(mob/user)
 	if(!user.mind)
@@ -223,6 +244,9 @@ GLOBAL_LIST_EMPTY(uplinks)
 	data["telecrystals"] = telecrystals
 	data["lockable"] = lockable
 	data["compactMode"] = compact_mode
+	/// data["uplink_type"] = name
+	data["theme"] = uplink_theme || (is_syndicate ? "syndicate" : "inteq")
+	data["currencySymbol"] = is_syndicate ? "TC" : "CR"
 	data["categories"] = build_uplink_shop_categories(user)
 	return data
 
@@ -241,6 +265,7 @@ GLOBAL_LIST_EMPTY(uplinks)
 				"name" = I.name,
 				"cost" = get_purchase_cost(I),
 				"desc" = I.desc,
+				"icon" = get_item_icon(I.icon_state_override || I.item),
 			))
 		out += list(cat)
 	return out
@@ -263,6 +288,14 @@ GLOBAL_LIST_EMPTY(uplinks)
 	if(!active)
 		return
 	switch(action)
+		if("buy_raw_tc")
+			if(telecrystals <= 0)
+				return
+			var/desired_amount = tgui_input_number(usr, "Сколько валюты снять?", "Снятие ТК-валюты", default = telecrystals, max_value = telecrystals)
+			if(!desired_amount || desired_amount < 1 || isnan(desired_amount) || !isnum(desired_amount))
+				return
+			purchase_raw_tc(usr, desired_amount)
+			return TRUE
 		if("buy")
 			var/item_name = params["name"]
 			var/list/buyable_items = list()
@@ -289,7 +322,12 @@ GLOBAL_LIST_EMPTY(uplinks)
 		return
 	if (!user || user.incapacitated())
 		return
+	if(U.type in blocked_uplink_items)
+		to_chat(user, span_warning("[U.name] is incompatible with previous purchases from this uplink."))
+		return
 	if(!is_uplink_item_visible_to_user(user, U))
+		return
+	if(refuse_purchase(user, U))
 		return
 
 	var/purchase_cost = get_purchase_cost(U)
@@ -298,14 +336,35 @@ GLOBAL_LIST_EMPTY(uplinks)
 	telecrystals -= purchase_cost
 
 	U.purchase(user, src)
+	record_purchase(U, purchase_cost)
+	return TRUE
 
+/// Счётчик рероллов, остаток лимита и статистика раунда после покупки.
+/datum/component/uplink/proc/record_purchase(datum/uplink_item/U, purchase_cost)
 	if(istype(U, /datum/uplink_item/bundles_tc/reroll))
 		traitor_contract_rerolls++
 	else if(U.limited_stock > 0)
 		U.limited_stock -= 1
-
 	SSblackbox.record_feedback("nested tally", "traitor_uplink_items_bought", 1, list("[initial(U.name)]", "[purchase_cost]"))
-	return TRUE
+
+/// TRUE - этот аплинк не продаёт предмет, кредиты не списываются.
+/datum/component/uplink/proc/refuse_purchase(mob/user, datum/uplink_item/item)
+	return FALSE
+
+/// Предметы, среди которых Random Item выбирает покупку.
+/datum/component/uplink/proc/random_item_candidates(mob/user, datum/uplink_item/random_item)
+	. = list()
+	for(var/category in uplink_items)
+		for(var/item_name in uplink_items[category])
+			var/datum/uplink_item/candidate = uplink_items[category][item_name]
+			if(candidate == random_item || !candidate.item || istype(candidate, /datum/uplink_item/bundles_tc/reroll))
+				continue
+			if(telecrystals < candidate.cost || !is_uplink_item_visible_to_user(user, candidate))
+				continue
+			. += candidate
+
+/datum/component/uplink/proc/record_random_item(datum/uplink_item/picked)
+	SSblackbox.record_feedback("tally", "traitor_random_uplink_items_gotten", 1, initial(picked.name))
 
 // Implant signal responses
 
@@ -426,3 +485,14 @@ GLOBAL_LIST_EMPTY(uplinks)
 	log_game("[key_name(user)] triggered an uplink failsafe explosion. The owner of the uplink was [key_name(owner)].")
 	explosion(parent, devastation_range = 1, heavy_impact_range = 2, light_impact_range = 3)
 	qdel(parent) //Alternatively could brick the uplink.
+
+/datum/component/uplink/proc/purchase_raw_tc(mob/user, amount)
+	if(amount <= 0 || amount > telecrystals)
+		return FALSE
+	telecrystals -= amount
+	var/tc_type = is_syndicate ? /obj/item/stack/telecrystal : /obj/item/stack/telecrystal/inteq
+	var/tcs = new tc_type(get_turf(user), amount)
+	user.put_in_hands(tcs)
+	log_uplink("[key_name(user)] purchased [amount] raw telecrystals from [parent]'s uplink")
+	return TRUE
+

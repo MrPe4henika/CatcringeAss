@@ -39,8 +39,7 @@
 	fire_select_modes = list(SELECT_SEMI_AUTOMATIC, SELECT_BURST_SHOT, SELECT_FULLY_AUTOMATIC)
 	burst_size = 3
 	zoomable = TRUE
-	zoom_amt = 8 //Long range, enough to see in front of you, but no tiles behind you.
-	zoom_out_amt = 5
+	scope_range = 3
 	/// What datums of weapon modes can we use?
 	var/list/weapon_mode_options = list(
 		/datum/laser_weapon_mode,
@@ -348,6 +347,10 @@
 /obj/item/gun/energy/modular_laser_rifle/carbine/emp_act(severity)
 	. = ..()
 	speak_up("emp", TRUE) // She gets very upset if you emp her
+
+/obj/item/gun/energy/modular_laser_rifle/carbine/pinvanguard
+	pin = /obj/item/firing_pin/explorer
+	projectile_simple_mob_damage_multiplier = 1.5
 
 #undef LONG_MOD_LASER_SPEECH
 #undef SHORT_MOD_LASER_SPEECH

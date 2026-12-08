@@ -64,12 +64,6 @@
 				to_chat(user, "<span class='notice'>You forcefully pry off the planks, destroying them in the process.</span>")
 	return make_plating()
 
-/turf/open/floor/wood/rust_heretic_act()
-	if(prob(70))
-		new /obj/effect/temp_visual/glowing_rune(src)
-	var/turf/after = ChangeTurf(/turf/open/floor/plating/rust)
-	after?.AddElement(/datum/element/heretic_rust)
-
 /turf/open/floor/wood/cold
 	initial_temperature = 255.37
 	temperature = 255.37
@@ -297,7 +291,7 @@
 /turf/open/floor/carpet/monochrome
 	icon = 'icons/turf/floors/carpet_monochrome.dmi'
 	floor_tile = /obj/item/stack/tile/carpet/monochrome
-	icon_state = "tile-carpet-monochrome"
+	icon_state = "carpetstar"
 	smooth = SMOOTH_MORE
 	canSmoothWith = list(/turf/open/floor/carpet/black, /turf/open/floor/carpet/blackred, /turf/open/floor/carpet/monochrome)
 

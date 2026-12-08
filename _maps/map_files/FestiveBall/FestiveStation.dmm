@@ -1002,6 +1002,7 @@
 /area/command/heads_quarters/captain)
 "acE" = (
 /obj/machinery/airalarm/directional/north,
+/obj/machinery/computer/department_budget,
 /turf/open/floor/wood,
 /area/command/heads_quarters/captain)
 "acF" = (
@@ -2420,7 +2421,7 @@
 /turf/open/floor/plasteel/dark,
 /area/command/gateway)
 "agg" = (
-/obj/machinery/gateway,
+/obj/machinery/gateway/centerstation,
 /turf/open/floor/plasteel/dark,
 /area/command/gateway)
 "agh" = (
@@ -2948,9 +2949,6 @@
 	},
 /obj/effect/turf_decal/tile/neutral{
 	dir = 8
-	},
-/obj/structure/cable/yellow{
-	icon_state = "0-4"
 	},
 /turf/open/floor/plasteel/dark,
 /area/ai_monitored/command/storage/eva)
@@ -3981,7 +3979,6 @@
 	name = "Gateway Access Shutters"
 	},
 /obj/effect/turf_decal/delivery,
-/obj/machinery/door/firedoor,
 /obj/structure/fans/tiny,
 /turf/open/floor/plasteel,
 /area/command/gateway)
@@ -3992,7 +3989,6 @@
 	name = "Gateway Access Shutters"
 	},
 /obj/effect/turf_decal/delivery,
-/obj/machinery/door/firedoor,
 /obj/structure/cable/yellow{
 	icon_state = "1-2"
 	},
@@ -20920,22 +20916,6 @@
 	},
 /turf/open/floor/plasteel,
 /area/service/hydroponics)
-"aZo" = (
-/obj/machinery/door/airlock/public/glass{
-	name = "Hydroponics";
-	req_access_txt = "35"
-	},
-/obj/structure/cable/yellow{
-	icon_state = "1-2"
-	},
-/obj/structure/cable/yellow{
-	icon_state = "1-2"
-	},
-/obj/effect/mapping_helpers/network_builder/atmos_pipe/supply/hidden/layer2,
-/obj/effect/mapping_helpers/network_builder/atmos_pipe/scrubbers/hidden/layer4,
-/obj/structure/fans/tiny,
-/turf/open/floor/plasteel,
-/area/service/hydroponics)
 "aZp" = (
 /obj/effect/turf_decal/weather/snow/corner{
 	color = "#FFFFFE";
@@ -20966,9 +20946,6 @@
 /obj/machinery/door/airlock/freezer{
 	name = "Freezer";
 	req_one_access_txt = "28"
-	},
-/obj/structure/cable/yellow{
-	icon_state = "1-2"
 	},
 /obj/structure/cable/yellow{
 	icon_state = "1-2"
@@ -22856,9 +22833,6 @@
 /obj/machinery/door/airlock/research{
 	name = "Break Room";
 	req_access_txt = "47"
-	},
-/obj/structure/cable/yellow{
-	icon_state = "1-2"
 	},
 /obj/structure/cable/yellow{
 	icon_state = "1-2"
@@ -25298,6 +25272,7 @@
 /obj/item/clothing/gloves/mittens/random,
 /obj/item/clothing/gloves/mittens/random,
 /obj/item/clothing/gloves/mittens/random,
+/obj/item/clothing/gloves/mittens/random,
 /turf/open/floor/carpet/purple,
 /area/edina/crew_quarters/store/clothes)
 "bkY" = (
@@ -26961,7 +26936,7 @@
 /obj/effect/turf_decal/tile/brown{
 	dir = 4
 	},
-/obj/machinery/mineral/equipment_vendor,
+/obj/machinery/equipment_vendor,
 /turf/open/floor/plasteel,
 /area/cargo/miningoffice)
 "boZ" = (
@@ -28821,14 +28796,9 @@
 /area/edina/crew_quarters/store/pet)
 "btz" = (
 /obj/structure/table/glass,
-/obj/item/clothing/neck/scarf/pink,
-/obj/item/clothing/neck/scarf/pink,
-/obj/item/clothing/gloves/mittens/random,
-/obj/item/clothing/gloves/mittens/random,
-/obj/item/clothing/gloves/mittens/random,
-/obj/item/clothing/gloves/mittens/random,
-/obj/item/clothing/gloves/mittens/random,
-/obj/item/clothing/gloves/mittens/random,
+/obj/machinery/cash_register{
+	dir = 8
+	},
 /turf/open/floor/carpet/purple,
 /area/edina/crew_quarters/store/clothes)
 "btA" = (
@@ -31324,6 +31294,9 @@
 "bzX" = (
 /obj/structure/table/reinforced,
 /obj/effect/decal/festive/holly,
+/obj/machinery/cash_register/clinic{
+	dir = 8
+	},
 /turf/open/floor/plasteel/white,
 /area/medical/medbay/lobby)
 "bzY" = (
@@ -32184,7 +32157,6 @@
 /obj/effect/turf_decal/stripes/yellow/line{
 	dir = 1
 	},
-/obj/machinery/door/firedoor,
 /obj/effect/mapping_helpers/network_builder/atmos_pipe/scrubbers/hidden/layer4,
 /obj/effect/decal/festive/mistletoe,
 /obj/effect/decal/festive/christmas_reef,
@@ -32984,7 +32956,6 @@
 /obj/effect/turf_decal/stripes/yellow/line{
 	dir = 1
 	},
-/obj/machinery/door/firedoor,
 /obj/structure/disposalpipe/segment{
 	dir = 4
 	},
@@ -37990,6 +37961,9 @@
 	dir = 8
 	},
 /obj/effect/turf_decal/tile/brown,
+/obj/machinery/computer/stock_terminal{
+	dir = 1
+	},
 /turf/open/indestructible,
 /area/cargo/office)
 "bNm" = (
@@ -39405,9 +39379,6 @@
 "bPU" = (
 /obj/structure/disposalpipe/segment{
 	dir = 4
-	},
-/obj/structure/cable/yellow{
-	icon_state = "4-8"
 	},
 /obj/structure/cable/yellow{
 	icon_state = "4-8"
@@ -45852,9 +45823,6 @@
 /obj/effect/turf_decal/tile/red{
 	dir = 1
 	},
-/obj/structure/cable/yellow{
-	icon_state = "2-4"
-	},
 /turf/open/floor/plasteel,
 /area/security/checkpoint/supply)
 "cex" = (
@@ -46216,9 +46184,6 @@
 "cfs" = (
 /turf/open/pool/water,
 /area/commons/fitness/pool)
-"cft" = (
-/turf/open/pool/water,
-/area/commons/fitness/pool)
 "cfu" = (
 /obj/structure/pool/ladder{
 	dir = 2;
@@ -46408,9 +46373,6 @@
 /obj/structure/pool/ladder{
 	pixel_x = -4
 	},
-/turf/open/pool/water,
-/area/commons/fitness/pool)
-"cfW" = (
 /turf/open/pool/water,
 /area/commons/fitness/pool)
 "cfX" = (
@@ -46735,9 +46697,6 @@
 /turf/open/floor/grass/snow/edina,
 /area/science/research)
 "cgG" = (
-/obj/structure/cable/yellow{
-	icon_state = "1-2"
-	},
 /obj/structure/cable/yellow{
 	icon_state = "1-2"
 	},
@@ -50741,9 +50700,6 @@
 /obj/structure/cable/yellow{
 	icon_state = "1-2"
 	},
-/obj/structure/cable/yellow{
-	icon_state = "1-2"
-	},
 /obj/effect/mapping_helpers/network_builder/atmos_pipe/scrubbers/hidden/layer4,
 /turf/open/floor/festive/cobblestone,
 /area/edina/street/intersection/princessservitor)
@@ -50853,9 +50809,6 @@
 /area/edina/street/primary/servitor)
 "crm" = (
 /obj/effect/festive/street/streetlinenw,
-/obj/structure/disposalpipe/segment{
-	dir = 4
-	},
 /obj/structure/disposalpipe/segment{
 	dir = 4
 	},
@@ -52254,9 +52207,6 @@
 	id_tag = "meddoor";
 	name = "Medical Cell";
 	req_access_txt = "63"
-	},
-/obj/structure/cable/yellow{
-	icon_state = "1-4"
 	},
 /obj/structure/cable/yellow{
 	icon_state = "1-4"
@@ -54585,6 +54535,16 @@
 	},
 /turf/open/floor/wood,
 /area/security/warden)
+"dnG" = (
+/obj/structure/disposalpipe/segment{
+	dir = 4
+	},
+/obj/structure/cable/yellow{
+	icon_state = "4-8"
+	},
+/obj/machinery/computer/department_budget/medical,
+/turf/open/floor/wood,
+/area/command/heads_quarters/cmo)
 "dnQ" = (
 /mob/living/simple_animal/pet/penguin/emperor/shamebrero,
 /turf/open/floor/holofloor/ice,
@@ -55469,6 +55429,9 @@
 /obj/item/clothing/gloves/mittens/random,
 /obj/item/clothing/gloves/mittens/random,
 /obj/item/clothing/gloves/mittens/random,
+/obj/item/clothing/gloves/mittens/random,
+/obj/item/clothing/neck/scarf/pink,
+/obj/item/clothing/neck/scarf/pink,
 /obj/item/clothing/gloves/mittens/random,
 /turf/open/floor/carpet/purple,
 /area/edina/crew_quarters/store/clothes)
@@ -57471,6 +57434,12 @@
 	},
 /turf/open/floor/plasteel/checker,
 /area/maintenance/bar/cafe)
+"iWv" = (
+/obj/machinery/computer/department_budget/security{
+	dir = 8
+	},
+/turf/open/floor/carpet/red,
+/area/command/heads_quarters/hos)
 "iXm" = (
 /obj/machinery/power/apc{
 	areastring = "/area/science/robotics/mechbay";
@@ -57705,6 +57674,10 @@
 	icon_state = "darkfull"
 	},
 /area/medical/morgue)
+"jyc" = (
+/obj/machinery/vending/custom,
+/turf/open/floor/grass/snow/edina,
+/area/edina/street/primary/progress)
 "jzC" = (
 /obj/machinery/meter,
 /obj/machinery/atmospherics/pipe/simple/yellow/visible{
@@ -58269,6 +58242,12 @@
 /obj/effect/mapping_helpers/network_builder/atmos_pipe/supply/hidden/layer2,
 /turf/open/floor/festive/sidewalk,
 /area/edina/street/secondary/command)
+"kOq" = (
+/obj/structure/sign/ticker_board{
+	pixel_y = -32
+	},
+/turf/open/floor/wood,
+/area/service/bar/atrium)
 "kQx" = (
 /obj/machinery/door/airlock/wood/glass,
 /obj/structure/fans/tiny,
@@ -59087,6 +59066,7 @@
 "mwx" = (
 /obj/effect/decal/festive/christmas_ivy_string,
 /obj/machinery/camera/autoname,
+/obj/machinery/evidence_locker,
 /turf/open/floor/wood,
 /area/security/brig)
 "mwL" = (
@@ -59429,10 +59409,6 @@
 	},
 /turf/open/floor/wood,
 /area/security/office)
-"nho" = (
-/obj/effect/turf_decal/siding/yellow,
-/turf/open/floor/plasteel,
-/area/commons/fitness/pool)
 "nij" = (
 /obj/effect/turf_decal/stripes/white{
 	dir = 8
@@ -60630,6 +60606,9 @@
 "pFV" = (
 /obj/effect/mapping_helpers/network_builder/atmos_pipe/supply/hidden/layer2,
 /obj/machinery/airalarm/directional/west,
+/obj/machinery/computer/department_budget/service{
+	dir = 4
+	},
 /turf/open/floor/plasteel,
 /area/command/heads_quarters/hop/private)
 "pIh" = (
@@ -61900,6 +61879,12 @@
 	},
 /turf/open/floor/festive/alleyway,
 /area/edina/street/secondary/command)
+"saD" = (
+/obj/machinery/computer/department_budget/engineering{
+	dir = 8
+	},
+/turf/open/floor/wood,
+/area/command/heads_quarters/ce)
 "saI" = (
 /obj/structure/table/wood,
 /obj/machinery/fax{
@@ -62151,6 +62136,9 @@
 "szr" = (
 /obj/structure/cable/yellow{
 	icon_state = "4-8"
+	},
+/obj/machinery/computer/department_budget/science{
+	dir = 1
 	},
 /turf/open/floor/plasteel/white,
 /area/command/heads_quarters/rd)
@@ -62539,6 +62527,12 @@
 /obj/effect/mapping_helpers/network_builder/atmos_pipe/scrubbers/hidden/layer4,
 /turf/open/floor/festive/cobblestone,
 /area/edina/street/primary/progress)
+"tmK" = (
+/obj/machinery/computer/department_budget/cargo{
+	dir = 8
+	},
+/turf/open/floor/wood,
+/area/cargo/qm)
 "tng" = (
 /obj/machinery/door/firedoor,
 /obj/machinery/door/airlock/wood/glass{
@@ -63336,6 +63330,13 @@
 	},
 /turf/open/floor/wood,
 /area/cargo/qm)
+"uWN" = (
+/obj/structure/table/wood,
+/obj/machinery/cash_register/bar{
+	dir = 4
+	},
+/turf/open/floor/plasteel/dark,
+/area/service/bar)
 "uWR" = (
 /obj/structure/chair/wood/wings{
 	dir = 1
@@ -63585,6 +63586,8 @@
 /obj/item/clothing/gloves/mittens/random,
 /obj/item/clothing/gloves/mittens/random,
 /obj/item/clothing/gloves/mittens/random,
+/obj/item/clothing/gloves/mittens/random,
+/obj/item/clothing/gloves/mittens/random,
 /turf/open/floor/carpet/purple,
 /area/edina/crew_quarters/store/clothes)
 "vyE" = (
@@ -63813,6 +63816,16 @@
 /obj/machinery/portable_atmospherics/canister/air,
 /turf/open/floor/plasteel,
 /area/engineering/atmos)
+"waX" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
+/obj/structure/cable{
+	icon_state = "0-1"
+	},
+/obj/machinery/power/export_node,
+/turf/open/floor/plasteel,
+/area/engineering/main)
 "wcq" = (
 /obj/effect/festive/street/streetlineeast,
 /obj/effect/mapping_helpers/network_builder/atmos_pipe/supply/hidden/layer2,
@@ -64692,6 +64705,15 @@
 	},
 /turf/open/floor/plasteel/dark,
 /area/commons/fitness/recreation)
+"xyM" = (
+/obj/structure/table/reinforced,
+/obj/machinery/door/poddoor/shutters/preopen{
+	id = "kitchen";
+	name = "kitchen shutters"
+	},
+/obj/machinery/cash_register/kitchen,
+/turf/open/floor/wood,
+/area/service/kitchen)
 "xAC" = (
 /obj/structure/mineral_door/wood,
 /turf/open/floor/wood,
@@ -75232,7 +75254,7 @@ aal
 aal
 amu
 aMH
-rGH
+saD
 rGH
 rGH
 fGL
@@ -79348,7 +79370,7 @@ cBc
 aoy
 anz
 anz
-anz
+waX
 arn
 arW
 asA
@@ -82537,10 +82559,10 @@ bUJ
 bVR
 cfh
 cfs
-cft
+cfs
 cfV
-cft
-cft
+cfs
+cfs
 cgs
 bUJ
 cnH
@@ -82793,11 +82815,11 @@ bHZ
 bUJ
 bVS
 cfh
-cft
-cft
-cft
-cft
-cft
+cfs
+cfs
+cfs
+cfs
+cfs
 cgt
 cgA
 cnH
@@ -83050,11 +83072,11 @@ cqc
 bUJ
 bVT
 cfh
-cft
-cft
-cft
-cft
-cft
+cfs
+cfs
+cfs
+cfs
+cfs
 cgt
 cgA
 cnH
@@ -83308,10 +83330,10 @@ bUJ
 xDT
 cfh
 cfu
-cft
-cft
-cft
-cft
+cfs
+cfs
+cfs
+cfs
 cgt
 cgA
 cnH
@@ -83564,11 +83586,11 @@ cqi
 bUJ
 bWP
 cfh
-cft
-cft
-cfW
-cft
-cft
+cfs
+cfs
+cfs
+cfs
+cfs
 cgt
 cgA
 cnH
@@ -83821,11 +83843,11 @@ hHE
 bUJ
 bYw
 cfh
-cft
-cft
-cft
-cft
-cft
+cfs
+cfs
+cfs
+cfs
+cfs
 cgt
 cgA
 cnH
@@ -84078,11 +84100,11 @@ hHE
 bUJ
 bZR
 cfh
-cft
-cft
-cft
-cft
-cft
+cfs
+cfs
+cfs
+cfs
+cfs
 cgt
 bUJ
 cnH
@@ -84335,11 +84357,11 @@ pea
 bVO
 bZS
 cfh
-cft
-cft
-cft
-cft
-cft
+cfs
+cfs
+cfs
+cfs
+cfs
 cgu
 bUJ
 cnH
@@ -84591,12 +84613,12 @@ cjY
 bHZ
 bUJ
 bZT
-nho
-cft
-cft
-cft
+cfh
+cfs
+cfs
+cfs
 cgb
-cft
+cfs
 cgs
 bUJ
 cnH
@@ -98182,7 +98204,7 @@ bml
 bnt
 boH
 bpZ
-brx
+dnG
 btk
 buC
 bvS
@@ -104369,7 +104391,7 @@ aou
 boV
 cqz
 bqt
-bqt
+tmK
 bqt
 cqM
 dII
@@ -107680,7 +107702,7 @@ bHi
 bIR
 ooy
 aqp
-aqp
+kOq
 bFS
 bQi
 bRZ
@@ -107943,7 +107965,7 @@ bQj
 bSa
 bSM
 nRX
-bSM
+uWN
 bUj
 buB
 bQj
@@ -109488,7 +109510,7 @@ bQo
 btD
 bQo
 bQo
-bYC
+xyM
 bXm
 ein
 bXk
@@ -109976,7 +109998,7 @@ aoe
 aOz
 aPs
 aBQ
-bzs
+jyc
 bzs
 bBU
 cvo
@@ -110233,7 +110255,7 @@ aoe
 aOB
 aPs
 aBQ
-bzs
+jyc
 bzs
 bBU
 cvo
@@ -112566,7 +112588,7 @@ aoG
 aoG
 aoG
 aZn
-aZo
+aXC
 bJz
 bJz
 aZs
@@ -113013,7 +113035,7 @@ amX
 ano
 aof
 apc
-apb
+iWv
 aqC
 ano
 pli

@@ -64,9 +64,8 @@ GLOBAL_LIST_INIT(bitflags, list(
 /// This atom is enrolled in SSair.atom_process via /datum/element/atmos_sensitive.
 /// Any-atom flag; do not move into the turf-only block below.
 #define ATMOS_IS_PROCESSING_1 (1<<21)
-
-/// Disables the right click context menu in MouseEntered()
-#define PREVENT_RIGHT_CLICK_CONTEXT_MENU_1 (1<<22)
+/// Атом запаркован в GLOB.lighting_deferred_atoms: только такой Destroy() ищет его в отложке света.
+#define LIGHTING_DEFERRED_PARKED_1 (1<<22)
 
 
 //turf-only flags
@@ -114,6 +113,14 @@ GLOBAL_LIST_INIT(bitflags, list(
 #define CULT_PERMITTED (1<<13)
 /// If cultists can use abilities in this area but the area is not on station.
 #define CULTMAGIC_BYPASS (1<<14)
+/// Запрещает передачу и приём голосовой радиосвязи внутри области.
+#define RADIO_BLACKOUT (1<<15)
+/// Виртуальная зона битраннинга.
+#define VIRTUAL_AREA (1<<16)
+/// Зона внутри виртуального домена, безопасная от виртуальных сущностей.
+#define VIRTUAL_SAFE_AREA (1<<17)
+/// Область домена, где разрешён спавн гост-ролей (зона обороны за fog of war).
+#define VIRTUAL_GHOST_SPAWN_ALLOWED (1<<18)
 
 /*
 	These defines are used specifically with the atom/pass_flags bitmask
@@ -131,8 +138,11 @@ GLOBAL_LIST_INIT(bitflags, list(
 #define	PASSMACHINE		(1<<7)
 #define PASSSTRUCTURE	(1<<8)
 #define PASSCRAWL		(1<<9) //SPLURT edit
+#define PASSFENCE		(1<<10) // Allow passing through fences
 /// Granted while jumping; put on pass_flags_self of jumpable dense objects that must still stop projectiles (no PASSTABLE).
 #define PASSJUMP		(1<<10)
+/// Nihilanth's own attacks phase through the arena barrier and its crystal pylons.
+#define PASSNIHILANTH	(1<<11)
 
 //Movement Types
 #define GROUND				(1<<0)

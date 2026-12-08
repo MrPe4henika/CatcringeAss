@@ -139,7 +139,7 @@ INITIALIZE_IMMEDIATE(/turf/closed/indestructible/splashscreen)
 
 /turf/closed/indestructible/syndicate
 	icon = 'icons/turf/walls/plastitanium_wall.dmi'
-	icon_state = "map-shuttle"
+	icon_state = "box"
 	smooth = SMOOTH_TRUE
 
 /turf/closed/indestructible/riveted/uranium
@@ -181,6 +181,22 @@ INITIALIZE_IMMEDIATE(/turf/closed/indestructible/splashscreen)
 	desc = "An extremely densely-packed rock, most mining tools or explosives would never get through this."
 	icon = 'icons/turf/mining.dmi'
 	icon_state = "rock"
+
+/turf/closed/indestructible/rock/ash
+	name = "dense ash rock"
+	icon = 'icons/turf/mining.dmi'
+	icon_state = "rock2"
+	smooth = SMOOTH_MORE | SMOOTH_BORDER
+	canSmoothWith = null
+	var/smooth_icon = 'icons/turf/walls/rock_wall.dmi'
+
+/turf/closed/indestructible/rock/ash/Initialize(mapload)
+	canSmoothWith = GLOB.mineral_smooth_targets
+	. = ..()
+	var/matrix/M = new
+	M.Translate(-4, -4)
+	transform = M
+	icon = smooth_icon
 
 /turf/closed/indestructible/rock/snow
 	name = "mountainside"

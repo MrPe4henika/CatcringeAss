@@ -6,6 +6,9 @@
 /// Открытый мешок обязан оставить базовым стейтом закрытый мешок и добавить зев
 /// оверлеем поверх него. Закрытие снимает оверлей и ничего больше не меняет.
 /datum/unit_test/bodybag_open_overlay/Run()
+	for(var/atom/movable/occupant in run_loc_floor_bottom_left.contents.Copy())
+		if(istype(occupant, /obj/structure/closet) || isliving(occupant))
+			occupant.forceMove(run_loc_floor_top_right)
 	var/obj/structure/closet/body_bag/bag = allocate(/obj/structure/closet/body_bag)
 
 	TEST_ASSERT_EQUAL(bag.icon_state, "bodybag", "закрытый мешок стоит не на базовом стейте")
@@ -15,7 +18,13 @@
 	TEST_ASSERT_EQUAL(bag.icon_state, "bodybag", "открытый мешок потерял корпус: зев уехал в icon_state вместо оверлея")
 	TEST_ASSERT("bodybag_open" in bag.update_overlays(), "у открытого мешка нет оверлея зева - он выглядит закрытым")
 
-	TEST_ASSERT(bag.close(), "мешок не закрылся")
+	if(!bag.close())
+		var/list/neighbours = list()
+		for(var/atom/movable/thing in get_turf(bag))
+			if(thing != bag)
+				neighbours += "[thing.type][QDELETED(thing) ? " (qdel)" : ""][thing.anchored ? " (anchored)" : ""]"
+		TEST_FAIL("мешок не закрылся, на клетке: [neighbours.Join(", ")]")
+		return
 	TEST_ASSERT_EQUAL(bag.icon_state, "bodybag", "закрытый мешок стоит не на базовом стейте")
 	TEST_ASSERT(!("bodybag_open" in bag.update_overlays()), "закрытый мешок рисует зев")
 

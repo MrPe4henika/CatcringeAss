@@ -15,8 +15,18 @@
 
 /obj/machinery/computer/operating/Initialize(mapload)
 	. = ..()
-	linked_techweb = SSresearch.science_tech
 	find_table()
+
+/obj/machinery/computer/operating/LateInitialize()
+	. = ..()
+	AddComponent(/datum/component/techweb_holder)
+	RegisterSignal(src, COMSIG_ATOM_TECHWEB_CHANGED, PROC_REF(on_techweb_changed))
+	SEND_SIGNAL(src, COMSIG_ATOM_SET_TECHWEB, find_rnd_network_for_object(src))
+
+/obj/machinery/computer/operating/proc/on_techweb_changed(datum/source, datum/techweb/new_web)
+	SIGNAL_HANDLER
+
+	linked_techweb = new_web
 
 /obj/machinery/computer/operating/Destroy()
 	if(table)
@@ -41,11 +51,12 @@
 	return ..()
 
 /obj/machinery/computer/operating/proc/sync_surgeries()
-	for(var/i in linked_techweb.researched_designs)
-		var/datum/design/surgery/D = SSresearch.techweb_design_by_id(i)
-		if(!istype(D))
-			continue
-		advanced_surgeries |= D.surgery
+	if(linked_techweb)
+		for(var/i in linked_techweb.researched_designs)
+			var/datum/design/surgery/D = SSresearch.techweb_design_by_id(i)
+			if(!istype(D))
+				continue
+			advanced_surgeries |= D.surgery
 
 /obj/machinery/computer/operating/proc/find_table()
 	for(var/direction in GLOB.cardinals)
@@ -126,7 +137,7 @@
 				var/chems_needed = surgery_step.get_chem_list()
 				var/alternative_step
 				var/alt_chems_needed = ""
-				var/list/next_step_tools = surgery_step.get_max_chance_implements()
+				var/list/next_step_tools = surgery_step.get_max_chance_implements_preview()
 				var/next_step_chance = "[clamp(surgery_step.get_chance(patient, user, user.get_active_held_item(), procedure, TRUE),0,100)] %"
 				var/list/alternative_step_tools = list()
 				var/alternative_step_chance = 0
@@ -135,7 +146,7 @@
 					if(next_step)
 						alternative_step = capitalize(next_step.name)
 						alt_chems_needed = next_step.get_chem_list()
-						alternative_step_tools = next_step.get_max_chance_implements()
+						alternative_step_tools = next_step.get_max_chance_implements_preview()
 						alternative_step_chance = "[clamp(next_step.get_chance(patient, user, user.get_active_held_item(), procedure, TRUE),0,100)] %"
 					else
 						alternative_step = "Finish operation"

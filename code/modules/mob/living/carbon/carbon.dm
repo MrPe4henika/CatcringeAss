@@ -18,6 +18,10 @@
 	add_movespeed_modifier(/datum/movespeed_modifier/carbon_crawling)
 	register_context()
 	breath_buffer = new
+	// _direct = FALSE: звук идёт через playsound() от моба, а не SEND_SOUND'ом напрямую
+	// в его клиент — иначе дышащего в баллоне слышит только он сам. vary/pressure_affected
+	// из /datum/looping_sound/breathing в прямом пути вообще не работают.
+	breathing_loop = new(src, _direct = FALSE)
 
 /mob/living/carbon/Destroy()
 	//This must be done first, so the mob ghosts correctly before DNA etc is nulled
@@ -32,6 +36,7 @@
 	hand_bodyparts = null		//Just references out bodyparts, don't need to delete twice.
 	QDEL_NULL(breath_buffer)
 	QDEL_NULL(dna)
+	QDEL_NULL(breathing_loop)
 	last_mind = null
 	GLOB.carbon_list -= src
 	//unequip при QDELING(моб) пропускается (см. /obj/item/Destroy), поэтому
@@ -144,6 +149,12 @@
 
 /mob/living/carbon/attackby(obj/item/I, mob/user, params)
 	if(lying && surgeries.len)
+		// Вправление вывиха остаётся лечением травмы даже при начатой операции
+		// на той же конечности. Иначе хирургический инструмент перехватит клик.
+		if(user.a_intent == INTENT_HELP)
+			for(var/datum/wound/blunt/moderate/dislocation in all_wounds)
+				if(dislocation.try_treating(I, user))
+					return STOP_ATTACK_PROC_CHAIN
 		if(user.a_intent == INTENT_HELP || user.a_intent == INTENT_DISARM)
 			for(var/datum/surgery/S in surgeries)
 				if(S.next_step(user,user.a_intent))
@@ -210,6 +221,9 @@
 
 
 /mob/living/carbon/proc/throw_mode_on()
+	if(cancel_prepared_abilities())
+		balloon_alert(src, "режим броска")
+		to_chat(src, span_notice("Подготовленная способность отменена: включён режим броска."))
 	throw_mode = TRUE
 	if(client && hud_used)
 		hud_used.throw_icon.icon_state = "act_throw_on"
@@ -331,7 +345,61 @@
 	loc.handle_fall(src, forced)//it's loc so it doesn't call the mob's handle_fall which does nothing
 
 /mob/living/carbon/is_muzzled()
-	return(istype(src.wear_mask, /obj/item/clothing/mask/muzzle))
+	return get_muzzle_strength() == MUFFLE_MUTE
+
+/mob/living/carbon/get_muzzle_strength()
+	if(src.wear_mask && istype(src.wear_mask, /obj/item/clothing/mask/muzzle))
+		var/obj/item/clothing/mask/muzzle/M = src.wear_mask
+		return M.mute
+
+	return MUFFLE_NONE
+
+/mob/living/carbon/get_speech_fx_spans(datum/language/message_language)
+	. = ..()
+	if(drunkenness >= SPEECH_FX_DRUNK_MIN)
+		. += SPAN_DRUNK
+	// Порог как у холодового урона вида: синтетик и морозостойкий не дрожат.
+	if(bodytemperature < BODYTEMP_COLD_DAMAGE_LIMIT + dna?.species?.cold_offset && !HAS_TRAIT(src, TRAIT_RESISTCOLD))
+		. += SPAN_SHIVER
+	if(drowsyness >= SPEECH_FX_DROWSY_MIN)
+		. += SPAN_SLEEPY
+	if(has_pain() > PAIN_MEDIUM && getBruteLoss() + getFireLoss() >= SPEECH_FX_PAIN_MIN)
+		. += SPAN_PAINED
+	if(message_language && initial(message_language.visual_language))
+		return
+	if(getStaminaLoss() >= SPEECH_FX_STAMINA_MIN && !HAS_TRAIT(src, TRAIT_NOBREATH))
+		. += SPAN_PANT
+
+/mob/living/carbon/apply_hearing_fx(message, atom/movable/speaker, datum/language/message_language)
+	. = ..()
+	if(speaker == src || speaker?.GetSource() == src)
+		return
+	// Жесты читают глазами, уши им не мешают.
+	if(message_language && initial(message_language.visual_language))
+		return
+	var/obj/item/organ/ears/ears = getorganslot(ORGAN_SLOT_EARS)
+	if(ears && !ears.deaf && ears.damage > ears.low_threshold)
+		. = "<span class='hear_muffled'>[.]</span>"
+
+/// Уровень сенсорной депривации слуха на основе TRAIT_HEARING_DEPRIVED
+/mob/living/carbon/get_hearing_deprivation_strength()
+	if(!HAS_TRAIT(src, TRAIT_HEARING_DEPRIVED))
+		return HEARING_DEPRIV_NONE
+
+	var/max_deprive = 0
+
+	if(src.ears && istype(src.ears, /obj/item/clothing/ears/earmuffs/kink))
+		var/obj/item/clothing/ears/earmuffs/kink/E = src.ears
+		max_deprive = E.deprive_percent
+
+	if(ishuman(src))
+		var/mob/living/carbon/human/H = src
+		if(H.ears_extra && istype(H.ears_extra, /obj/item/clothing/ears/earmuffs/kink))
+			var/obj/item/clothing/ears/earmuffs/kink/E = H.ears_extra
+			if(E.deprive_percent > max_deprive)
+				max_deprive = E.deprive_percent
+
+	return max_deprive > 0 ? max_deprive : HEARING_DEPRIV_LOW
 
 /mob/living/carbon/hallucinating()
 	if(hallucination)
@@ -346,6 +414,10 @@
 	if(istype(buckled, /obj/structure/bed/nest))
 		return buckled.user_unbuckle_mob(src, src)
 	if(restrained())
+		if(handcuffed && is_hulk())
+			MarkResistTime()
+			cuff_resist(handcuffed)
+			return
 		// too soon.
 		var/buckle_cd = 600
 		if(handcuffed)
@@ -426,6 +498,13 @@
 /mob/living/carbon/proc/cuff_resist_check()
 	return !incapacitated(ignore_restraints = TRUE)
 
+/mob/living/carbon/proc/is_hulk()
+	if(dna)
+		for(var/datum/mutation/human/HM in dna.mutations)
+			if(istype(HM.type, /datum/mutation/human/hulk))
+				return TRUE
+	return FALSE
+
 /mob/living/carbon/proc/uncuff()
 	if (handcuffed)
 		var/obj/item/W = handcuffed
@@ -439,7 +518,7 @@
 			W.dropped(src)
 			if (W)
 				W.layer = initial(W.layer)
-				W.plane = initial(W.plane)
+				RESET_PLANE_EXPLICIT(W, W)
 		SetNextAction(0)
 	if (legcuffed)
 		var/obj/item/W = legcuffed
@@ -451,14 +530,14 @@
 			W.dropped(src)
 			if (W)
 				W.layer = initial(W.layer)
-				W.plane = initial(W.plane)
+				RESET_PLANE_EXPLICIT(W, W)
 		SetNextAction(0)
 	update_equipment_speed_mods() // In case cuffs ever change speed
 
-/mob/living/carbon/proc/clear_cuffs(obj/item/I, cuff_break)
+/mob/living/carbon/proc/clear_cuffs(obj/item/I, cuff_break, is_hidden = FALSE)
 	if(!I.loc || buckled)
 		return
-	visible_message("<span class='danger'>[src] manages to [cuff_break ? "break" : "remove"] [I]!</span>")
+	visible_message(span_danger("[src] [cuff_break ? "разрывает" : "снимает"] [I]!"), vision_distance = INTERACTION_MESSAGE_RANGE(is_hidden), visible_message_flags = INTERACTION_MESSAGE_FLAGS(is_hidden))
 	to_chat(src, "<span class='notice'>You successfully [cuff_break ? "break" : "remove"] [I].</span>")
 
 	if(cuff_break)
@@ -704,7 +783,8 @@
 
 
 /mob/living/carbon/fully_replace_character_name(oldname,newname)
-	..()
+	if(!..())
+		return
 	if(dna)
 		dna.real_name = real_name
 
@@ -751,7 +831,7 @@
 	update_health_hud()
 
 /mob/living/carbon/update_sight(forced = TRUE)
-	if(!client)
+	if(!GET_CLIENT(src))
 		return
 	if(stat == DEAD)
 		sight = (SEE_TURFS|SEE_MOBS|SEE_OBJS)
@@ -782,9 +862,10 @@
 		see_in_dark = max(NIGHT_VISION_DARKSIGHT_RANGE, see_in_dark)
 		lighting_cutoff = max(lighting_cutoff, LIGHTING_CUTOFF_REAL_LOW)
 
-	if(client.eye && client.eye != src)
+	if(client?.eye && client.eye != src)
 		var/atom/A = client.eye
 		if(A.update_remote_sight(src)) //returns 1 if we override all other sight updates.
+			SEND_SIGNAL(src, COMSIG_MOB_UPDATE_SIGHT)
 			return
 
 	if(glasses && istype(glasses, /obj/item/clothing/glasses))
@@ -1100,7 +1181,10 @@
 	if(handcuffed)
 		drop_all_held_items()
 		stop_pulling()
-		throw_alert("handcuffed", /atom/movable/screen/alert/restrained/handcuffed, new_master = src.handcuffed)
+		if(handcuffed.restrained_alert)
+			throw_alert("handcuffed", handcuffed.restrained_alert)
+		else
+			throw_alert("handcuffed", /atom/movable/screen/alert/restrained/handcuffed, new_master = src.handcuffed)
 		if(HAS_TRAIT(src, "bondaged"))
 			SEND_SIGNAL(src, COMSIG_ADD_MOOD_EVENT, QMOOD_BONDAGE, /datum/mood_event/bondage)	 //For bondage enjoyer quirk. - Gardelin0
 		if(handcuffed.demoralize_criminals)
@@ -1116,7 +1200,7 @@
 /mob/living/carbon/proc/can_revive(ignore_timelimit = FALSE, maximum_brute_dam = MAX_REVIVE_BRUTE_DAMAGE, maximum_fire_dam = MAX_REVIVE_FIRE_DAMAGE, ignore_heart = FALSE)
 	var/tlimit = DEFIB_TIME_LIMIT * 10
 	var/obj/item/organ/heart = getorgan(/obj/item/organ/heart)
-	if(suiciding || hellbound || HAS_TRAIT(src, TRAIT_HUSK) || AmBloodsucker(src))
+	if(!can_be_medically_revived() || HAS_TRAIT_NOT_FROM(src, TRAIT_HUSK, CHANGELING_DRAIN) || AmBloodsucker(src))
 		return
 	if(!ignore_timelimit && (world.time - timeofdeath) > tlimit)
 		return
@@ -1202,6 +1286,9 @@
 
 
 /mob/living/carbon/proc/devour_mob(mob/living/carbon/C, devour_time = 130)
+	if(antag_training_member_body(C))
+		to_chat(src, span_warning("На полигоне нельзя проглотить тело другого участника."))
+		return
 	C.visible_message("<span class='danger'>[src] is attempting to devour [C]!</span>", \
 					"<span class='userdanger'>[src] is attempting to devour you!</span>")
 	if(!do_mob(src, C, devour_time))
@@ -1222,10 +1309,6 @@
  * возвращается из конструктора уже qdel-нутой. Вычищать её было некому:
  * handle_stomach() перебирал только /mob/living. Раунд 9813 - 20 конфетти
  * одним тиком, каждое с одной внешней ссылкой.
- *
- * Подписки на COMSIG_PARENT_QDELETING тут быть не может: ключ (цель, сигнал,
- * слушатель) уже занят clear_from_recent_examines, и override молча выбил бы
- * чужой обработчик у только что осмотренного и съеденного моба.
  */
 /mob/living/carbon/proc/add_to_stomach(atom/movable/swallowed)
 	if(QDELETED(swallowed) || (swallowed in stomach_contents))

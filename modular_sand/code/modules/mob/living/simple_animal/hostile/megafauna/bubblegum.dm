@@ -10,9 +10,9 @@ Removes slaughterlings (because they are bullshit), instead replacing them with 
 
 /mob/living/simple_animal/hostile/megafauna/bubblegum
 	death_sound = 'modular_sand/sound/misc/gorenest.ogg' //fuck it
-	var/movesound = 'sound/effects/meteorimpact.ogg'
 	footstep_type = FOOTSTEP_MOB_HEAVY
-	var/dont_move = TRUE //impedes bubbles from moving while using the blood jaunt
+	///в крови во время варпа: не ходит, мувер ИИ ждёт (can_ai_controller_move)
+	var/warping = FALSE
 
 /mob/living/simple_animal/hostile/megafauna/bubblegum/ComponentInitialize()
 	. = ..()
@@ -23,10 +23,9 @@ Removes slaughterlings (because they are bullshit), instead replacing them with 
 		messages_pka_bayonet = list("shoots the weakened demon in the chest, opening a hole and exposing their inner core! They run onto the now exposed heart and stab it repeatedly with their bayonet, killing the demon off!"))
 
 /mob/living/simple_animal/hostile/megafauna/bubblegum/Move()
-	. = ..()
-	if(dont_move)
+	if(warping)
 		return FALSE
-	playsound(src, movesound, 200, TRUE, 2, TRUE)
+	return ..()
 
 /mob/living/simple_animal/hostile/megafauna/bubblegum/OpenFire()
 	anger_modifier = clamp(((maxHealth - health)/50),0,20)
@@ -44,10 +43,10 @@ Removes slaughterlings (because they are bullshit), instead replacing them with 
 		else
 			INVOKE_ASYNC(src, PROC_REF(triple_charge))
 
-/mob/living/simple_animal/hostile/megafauna/bubblegum/charge()
+/mob/living/simple_animal/hostile/megafauna/bubblegum/proc/charge()
 	bloodsmacks()
 	var/turf/T = get_turf(target)
-	if(!T || T == loc)
+	if(!T || T == loc || T.z != z)
 		return
 	new /obj/effect/temp_visual/dragon_swoop(T)
 	charging = 1
@@ -86,7 +85,10 @@ Removes slaughterlings (because they are bullshit), instead replacing them with 
 			L.apply_damage(40, BRUTE, limb_to_hit, L.run_armor_check(limb_to_hit, "melee"), 0, 0, CANT_WOUND) // You really, really, really better not stand in blood!
 	sleep(3)
 
-/mob/living/simple_animal/hostile/megafauna/bubblegum/blood_warp()
+/mob/living/simple_animal/hostile/megafauna/bubblegum/proc/blood_warp()
+	var/turf/target_turf = get_turf(target)
+	if(!target_turf || target_turf.z != z)
+		return
 	var/obj/effect/decal/cleanable/blood/found_bloodpool
 	var/list/pools = list()
 	var/can_jaunt = FALSE
@@ -96,7 +98,7 @@ Removes slaughterlings (because they are bullshit), instead replacing them with 
 		break
 	if(!can_jaunt)
 		return
-	for(var/obj/effect/decal/cleanable/blood/nearby in view(get_turf(target),2))
+	for(var/obj/effect/decal/cleanable/blood/nearby in view(target_turf, 2))
 		if(nearby.bloodiness >= 20)
 			pools += nearby
 	if(pools.len)
@@ -106,12 +108,13 @@ Removes slaughterlings (because they are bullshit), instead replacing them with 
 		visible_message("<span class='danger'>[src] sinks into the blood...</span>")
 		playsound(get_turf(src), 'sound/magic/enter_blood.ogg', 100, 1, -1)
 		alpha = 0
-		dont_move = TRUE
+		warping = TRUE
 		sleep(rand(2, 4))
 		forceMove(get_turf(found_bloodpool))
 		playsound(get_turf(src), 'sound/magic/exit_blood.ogg', 100, 1, -1)
 		alpha = 100
-		dont_move = FALSE
+		animate(src, alpha = initial(alpha), time = BUBBLEGUM_WARP_EMERGE_TIME)
+		warping = FALSE
 		visible_message("<span class='danger'>And springs back out!</span>")
 
 

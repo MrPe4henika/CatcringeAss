@@ -236,7 +236,7 @@
 	icon_state = "savannah_sleepwear"
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/underwear.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/underwear.dmi'
-	togglename = "buttons"
+	togglename = "пуговицы"
 	body_parts_covered = CHEST | ARMS
 
 /obj/item/clothing/under/donator/bm/urban_misteran
@@ -270,7 +270,7 @@
 	name = "Lotos skirt"
 	desc = "Black kitten`s black dress"
 	mutantrace_variation = STYLE_DIGITIGRADE | STYLE_NO_ANTHRO_ICON
-	armor = list(MELEE = 0, BULLET = 0, LASER = 0,ENERGY = 0, BOMB = 0, BIO = 0, RAD = 0, FIRE = 50, ACID = 50, WOUND = 0)
+	armor_type = /datum/armor/clothing_and_general_objects
 	always_reskinnable = TRUE
 	icon_state = "Lotos"
 	unique_reskin = list(
@@ -837,6 +837,32 @@
 	. = ..()
 	AddElement(/datum/element/polychromic, list("#FFFFFF", "#dbdbdb", "#dbdbdb", "#dbdbdb", "#dbdbdb"), 5)
 
+/obj/item/clothing/under/donator/opssrtclothes
+	name = "OPS-SRT clothes"
+	icon_state = "opssrtclothes"
+	item_state = "opssrtclothes"
+	icon = 'modular_bluemoon/icons/obj/clothing/uniforms.dmi'
+	mob_overlay_icon = 'modular_bluemoon/icons/mob/clothing/uniforms.dmi'
+	anthro_mob_worn_overlay = 'modular_bluemoon/icons/mob/clothing/uniforms_digi.dmi'
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/clothing_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/clothing_righthand.dmi'
+	mutantrace_variation = STYLE_DIGITIGRADE
+
+/obj/item/clothing/under/donator/saibasan
+	name = "Cybersun Surplus"
+	icon_state = "saibasan"
+	item_state = "saibasan"
+	icon = 'modular_bluemoon/icons/obj/clothing/uniforms.dmi'
+	mob_overlay_icon = 'modular_bluemoon/icons/mob/clothing/uniforms.dmi'
+	lefthand_file = 'modular_bluemoon/icons/mob/inhands/clothing_lefthand.dmi'
+	righthand_file = 'modular_bluemoon/icons/mob/inhands/clothing_righthand.dmi'
+	mutantrace_variation = STYLE_DIGITIGRADE|STYLE_NO_ANTHRO_ICON
+	var/list/poly_colors = list("#FFFFFF", "#dbdbdb", "#dbdbdb",)
+
+/obj/item/clothing/under/donator/saibasan/ComponentInitialize()
+	. = ..()
+	AddElement(/datum/element/polychromic, list("#FFFFFF", "#dbdbdb", "#dbdbdb"), 3)
+
 /obj/item/clothing/under/poly_unia
 	name = "Poly Pants"
 	desc = "Brought by Gosei, too lazy for digi version, suck it Catcrins!"
@@ -964,7 +990,7 @@
 	if(adjusted || !(DIGITIGRADE in wearer.dna.species.species_traits))
 		return
 	var/obj/item/organ/genital/breasts/breast = wearer.getorganslot(ORGAN_SLOT_BREASTS)
-	var/breast_size = clamp(round(breast?.size || 0)-1, 0, 7)
+	var/breast_size = clamp(round(breast?.size || 0), 0, 9)
 	icon_state = "[initial(icon_state)]_[breast_size]"
 	wearer.update_inv_w_uniform()
 	wearer.update_body()
@@ -987,11 +1013,18 @@
 
 /obj/item/clothing/underwear/shirt/h_thin_tshirt
 	name = "Thin T-shirt"
-	desc = "Обычная темная майка."
+	desc = "Обычная облегающая майка настоящего мужчины."
 	icon_state = "h_thin_tshirt"
 	item_state = "h_thin_tshirt"
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/underwear.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/underwear.dmi'
+	anthro_mob_worn_overlay = 'modular_bluemoon/fluffs/icons/mob/clothing/underwear_anthro.dmi'
+	var/list/poly_colors = list("#FFFFFF")
+
+/obj/item/clothing/underwear/shirt/h_thin_tshirt/ComponentInitialize()
+	. = ..()
+	AddElement(/datum/element/polychromic, list("#FFFFFF"), 1)
+
 
 /obj/item/clothing/underwear/briefs/h_thin_slim_tshirt
 	name = "Slim T-shirt"
@@ -1000,6 +1033,14 @@
 	item_state = "h_slim_tshirt"
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/underwear.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/underwear.dmi'
+	anthro_mob_worn_overlay = 'modular_bluemoon/fluffs/icons/mob/clothing/underwear_anthro.dmi'
+	body_parts_covered = CHEST|GROIN
+	var/list/poly_colors = list("#FFFFFF")
+
+/obj/item/clothing/underwear/briefs/h_thin_slim_tshirt/ComponentInitialize()
+	. = ..()
+	AddElement(/datum/element/polychromic, list("#FFFFFF"), 1)
+
 
 /obj/item/clothing/underwear/briefs/h_thin_eslim_tshirt
 	name = "EXTRA Slim T-shirt"
@@ -1008,6 +1049,14 @@
 	item_state = "h_eslim_tshirt"
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/underwear.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/underwear.dmi'
+	anthro_mob_worn_overlay = 'modular_bluemoon/fluffs/icons/mob/clothing/underwear_anthro.dmi'
+	body_parts_covered = CHEST|GROIN
+	var/list/poly_colors = list("#FFFFFF")
+
+/obj/item/clothing/underwear/briefs/h_thin_eslim_tshirt/ComponentInitialize()
+	. = ..()
+	AddElement(/datum/element/polychromic, list("#FFFFFF"), 1)
+
 
 /obj/item/clothing/under/donator/bm/renory_jumpsuit
 	name = "Leather Jumpsuit"
@@ -1044,16 +1093,47 @@
 /obj/item/clothing/under/donator/bm/longshirt
 	name = "Long Shirt"
 	desc = "Just a long shirt, no more"
-	icon_state = "longshirt"
-	item_state = "longshirt"
-	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/under.dmi'
-	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/under.dmi'
-	anthro_mob_worn_overlay = 'modular_bluemoon/fluffs/icons/mob/clothing/under_digi.dmi'
-	mutantrace_variation = STYLE_DIGITIGRADE
+	icon_state = "longshirt_0"
 	fitted = NO_FEMALE_UNIFORM
-	body_parts_covered = NONE
-	can_adjust = TRUE
-	alternate_worn_layer = GLOVES_LAYER
+	body_parts_covered = CHEST|GROIN|ARMS
+	always_reskinnable = TRUE
+	can_adjust = FALSE
+	unique_reskin = list(
+		"Buttoned" = list("icon_state" = "longshirt_0"),
+		"Decollete" = list("icon_state" = "longshirt_1"),
+		"Unbuttoned" = list("icon_state" = "longshirt_2"),
+		"Spread out" = list("icon_state" = "longshirt_3"),
+	)
+
+/obj/item/clothing/under/donator/bm/longshirt/reskin_obj(mob/user)
+	switch(current_skin)
+		if("Buttoned")
+			body_parts_covered = CHEST|GROIN|ARMS
+		if("Decollete")
+			body_parts_covered = ARMS
+		if("Unbuttoned")
+			body_parts_covered = ARMS
+		if("Spread out")
+			body_parts_covered = ARMS
+	user.update_inv_w_uniform()
+	user.update_body(TRUE)
+
+/obj/item/clothing/under/donator/bm/longshirt/set_to_maximum_sensor(user)
+	return
+
+/obj/item/clothing/under/donator/bm/longshirt/CtrlClick(mob/user)
+	. = ..()
+	if (!(item_flags & IN_INVENTORY))
+		return
+
+	if(!isliving(user) || !user.canUseTopic(src, BE_CLOSE, ismonkey(user)))
+		return
+
+	var/desired_layer = tgui_input_number(user, "Выставить слой одежды", "Слой отображения", UNIFORM_LAYER, UNDERWEAR_LAYER, HEAD_LAYER)
+	if(!desired_layer)
+		return
+	alternate_worn_layer = desired_layer
+	user.update_inv_w_uniform()
 
 /obj/item/clothing/under/donator/bm/fulted_plate_armor
 	name = "Fluted Plate Armor"
@@ -1069,6 +1149,124 @@
 	desc = "Dear guests have arrived."
 	icon_state = "the_stylish_one_tracksuit"
 	item_state = "the_stylish_one_tracksuit"
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/under.dmi'
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/under.dmi'
+	can_adjust = FALSE
+
+/obj/item/clothing/under/donator/bm/melatonin_bodysuit
+	name = "Lycanthrope's Form-Fitting Bodysuit"
+	desc = "Практически новый темно-серый бодисьют в безупречном состоянии, без единого следа износа. Светлые эластичные вставки по бокам и плотные шорты туго облегают тело, выгодно подчеркивая каждый изгиб фигуры — грудь, бедра и ягодицы. Длинные рукава закрывают руки вплоть до самых кистей. Со стороны костюм выглядит настолько утягивающим, будто готов пережать всё что угодно, но на удивление он ощущается невероятно удобным и совершенно не сковывает движения. На левом бедре аккуратно вышит фирменный полумесяц."
+	icon_state = "melatonin-uniform-0"
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/under.dmi'
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/under.dmi'
+	can_adjust = FALSE
+	fitted = NO_FEMALE_UNIFORM
+
+/obj/item/clothing/under/donator/bm/melatonin_bodysuit/equipped(mob/user, slot)
+	. = ..()
+	if(slot != ITEM_SLOT_ICLOTHING)
+		return
+	update_icon()
+
+/obj/item/clothing/under/donator/bm/melatonin_bodysuit/update_icon_state()
+	. = ..()
+	icon_state = "melatonin-uniform-0"
+	if(!istype(loc, /mob/living/carbon/human))
+		return
+	var/mob/living/carbon/human/wearer = loc
+	var/obj/item/organ/genital/breasts/breast = wearer.getorganslot(ORGAN_SLOT_BREASTS)
+	var/breast_size = clamp(round(breast?.size || 0), 0, 8)
+	icon_state = "melatonin-uniform-[breast_size]"
+	wearer.update_inv_w_uniform()
+	wearer.update_body()
+
+/obj/item/clothing/under/donator/bm/melatonin_disco
+	name = "Lycanthrope Disco Shirt"
+	desc = "Модная диско-майка и широкие рваные джинсы. Раньше верх этого наряда явно был чище и опрятнее. Если вы вдруг считаете, что Диско давно осталось в прошлом и мертво, то вы просто не достойны носить шмотки пьяной суперзвезды из Ревашоля. К слову, ткань на редкость удачно скроена — она крайне удобно обтягивает тело и надежно поддерживает вашу тяжеленную грудь."
+	mutantrace_variation = STYLE_DIGITIGRADE
+	icon_state = "melatonin_disco_0"
+	item_state = "melatonin_disco_0"
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/under.dmi'
+	anthro_mob_worn_overlay = 'modular_bluemoon/fluffs/icons/mob/clothing/under_digi.dmi'
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/under.dmi'
+	can_adjust = TRUE
+	fitted = NO_FEMALE_UNIFORM
+	alt_covers_chest = FALSE
+
+/obj/item/clothing/under/donator/bm/melatonin_disco/equipped(mob/user, slot) //оверрайдим этот прок, дабы у нас вызывалась обнова иконки в момент одевания
+	. = ..()
+	if(slot != ITEM_SLOT_ICLOTHING)
+		return
+	update_icon()
+
+/obj/item/clothing/under/donator/bm/melatonin_disco/update_icon_state()
+	. = ..()
+	icon_state = initial(icon_state)
+	if(!istype(loc, /mob/living/carbon/human))
+		return
+	var/mob/living/carbon/human/wearer = loc
+	var/obj/item/organ/genital/breasts/breast = wearer.getorganslot(ORGAN_SLOT_BREASTS)
+	var/breast_size = clamp(round(breast?.size || 0), 0, 9)
+	icon_state = "melatonin_disco_[breast_size]"
+	wearer.update_inv_w_uniform()
+	wearer.update_body()
+
+/obj/item/clothing/under/donator/bm/melatonin_disco/toggle_jumpsuit_adjust()
+	. = ..()
+	if(.)
+		if(adjusted)
+			desc = "Модная диско-майка и обтягивающие рваные шорты. Раньше верх этого наряда явно был чище и опрятнее. Если вы вдруг считаете, что Диско давно осталось в прошлом и мертво, то вы просто не достойны носить шмотки пьяной суперзвезды из Ревашоля. К слову, ткань на редкость удачно скроена — она крайне удобно обтягивает тело и надежно поддерживает вашу тяжеленную грудь."
+		else
+			desc = "Модная диско-майка и широкие рваные джинсы. Раньше верх этого наряда явно был чище и опрятнее. Если вы вдруг считаете, что Диско давно осталось в прошлом и мертво, то вы просто не достойны носить шмотки пьяной суперзвезды из Ревашоля. К слову, ткань на редкость удачно скроена — она крайне удобно обтягивает тело и надежно поддерживает вашу тяжеленную грудь."
+		update_icon()
+
+/obj/item/clothing/under/donator/bm/caligram
+	name = "Caligram uniform"
+	desc = "With a suit lined with this many pockets, you are ready to operate." //описание /obj/item/clothing/under/syndicate/combat
+	mutantrace_variation = STYLE_DIGITIGRADE
+	icon_state = "caligram_fatigues_tan"
+	item_state = "caligram_fatigues_tan"
+	can_adjust = TRUE
+	unique_reskin = list(
+		"blue" = list("icon_state" = "caligram_fatigues_blue"),
+		"tan" = list("icon_state" = "caligram_fatigues_tan"),
+	)
+
+/obj/item/clothing/under/donator/bm/skeleton_suit
+	name = "Skeleton suit"
+	desc = "Tight black suit with bone like drawing"
+	icon_state = "skeleton_suit"
+	item_state = "skeleton_suit"
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/under.dmi'
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/under.dmi'
+	anthro_mob_worn_overlay = 'modular_bluemoon/fluffs/icons/mob/clothing/under_digi.dmi'
+	mutantrace_variation = STYLE_DIGITIGRADE
+
+	can_adjust = FALSE
+
+/obj/item/clothing/under/donator/bm/mall_cop_chic
+	name = "Mall Cop Chic"
+	desc = "Pants from a secondhand shop that someone resewed, added straps from an old backpack, and called it 'style.' Someone clearly wanted to look like an elite mercenary, but it turned out like a shopping mall security guard. They cover your ass. Thx for that."
+	icon_state = "mall_cop_chic"
+	item_state = "mall_cop_chic"
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/under.dmi'
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/under.dmi'
+	can_adjust = FALSE
+
+/obj/item/clothing/under/donator/bm/crimson_dress
+	name = "Crimson Dress"
+	desc = "A crimson dress with black sleeves and a corset included. Upon closer inspection, one can tell that the garment was custom-made from expensive, high-quality materials. It carries the scent of roses, which its color brings to mind."
+	icon_state = "crimson_dress"
+	item_state = "crimson_dress"
+	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/under.dmi'
+	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/under.dmi'
+	can_adjust = FALSE
+
+/obj/item/clothing/under/donator/bm/br_pilotsuit_mk1
+	name = "BLACKROSE© Mark.I Pilot Suit"
+	desc = "Экземпляр старых наработок Ателье 'Black Rose' в виде пилотного костюма устаревшей модели из облегающего и плотного текстиля, состав которого до сих пор известен только им. По крайней мере костюм системы 'вторая кожа' всё ещё поддерживает свою функцию по облегчению нагрузок для носителя, помощь в терморегуляции и малой защите от механических повреждений."
+	icon_state = "brpilotsuitmk1"
+	item_state = "brpilotsuitmk1"
 	icon = 'modular_bluemoon/fluffs/icons/obj/clothing/under.dmi'
 	mob_overlay_icon = 'modular_bluemoon/fluffs/icons/mob/clothing/under.dmi'
 	can_adjust = FALSE

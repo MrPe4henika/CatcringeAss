@@ -7,10 +7,11 @@
 #define MAJOR_THRESHOLD 5500
 #define MINOR_THRESHOLD 3500
 #define STANDARD_DEVIATION 1000
+#define BEPIS_MAX_TRANSFER 15000
 
 /obj/machinery/rnd/bepis
 	name = "\improper B.E.P.I.S. Chamber"
-	desc = "A high fidelity testing device which unlocks the secrets of the known universe using the two most powerful substances available to man: excessive amounts of electricity and capital."
+	desc = "Высокоточное испытательное устройство, раскрывающее тайны известной вселенной с помощью двух самых мощных веществ, доступных человеку: избытка электричества и капитала."
 	icon = 'icons/obj/machines/bepis.dmi'
 	icon_state = "chamber"
 	density = TRUE
@@ -103,14 +104,16 @@
 		update_icon_state()
 		say("Attempting to deposit 0 credits. Aborting.")
 		return
-	deposit_value = clamp(round(deposit_value, 1), 1, 15000)
+	deposit_value = clamp(round(deposit_value, 1), 1, BEPIS_MAX_TRANSFER)
 	if(!account)
 		say("Cannot find user account. Please swipe a valid ID.")
 		return
 	if(!account.has_money(deposit_value))
 		say("You do not possess enough credits.")
 		return
-	account.adjust_money(-deposit_value) //The money vanishes, not paid to any accounts.
+	if(!account.debit(deposit_value, ECON_PURCHASE, usr, "Вклад в B.E.P.I.S."))
+		say("Transaction declined.")
+		return
 	SSblackbox.record_feedback("amount", "BEPIS_credits_spent", deposit_value)
 	log_econ("[deposit_value] credits were inserted into [src] by [key_name(usr)] (account: [account.account_holder])")
 	banked_cash += deposit_value
@@ -122,7 +125,7 @@
 /obj/machinery/rnd/bepis/proc/withdrawcash()
 	var/withdraw_value = 0
 	withdraw_value = banking_amount
-	if(withdraw_value > banked_cash)
+	if(withdraw_value <= 0 || withdraw_value > banked_cash)
 		say("Cannot withdraw more than stored funds. Aborting.")
 	else
 		banked_cash -= withdraw_value
@@ -170,7 +173,7 @@
 		use_power(MACHINE_OVERLOAD * power_saver) //To prevent gambling at low cost and also prevent spamming for infinite deer.
 		return
 	//Minor Failure
-	error_cause = pick("attempted to sell grey products to American dominated market.","attempted to sell gray products to British dominated market.","placed wild assumption that PDAs would go out of style.","simulated product #76 damaged brand reputation mortally.","simulated business model resembled 'pyramid scheme' by 98.7%.","product accidently granted override access to all station doors.")
+	error_cause = pick("пытался продать «серый» товар на рынке, контролируемом американскими корпорациями.","пытался продать «серый» товар на рынке, контролируемом британскими корпорациями.","исходил из дикого предположения, что КПК скоро выйдут из моды.","симулированный продукт №76 нанёс смертельный удар по репутации бренда.","симулированная бизнес-модель на 98,7% напоминала «финансовую пирамиду».","продукт случайно получил приоритетный доступ ко всем дверям станции.")
 	say("Experiment concluded with zero product viability. Cause of error: [error_cause]")
 	return
 
@@ -266,7 +269,7 @@
 		if("amount")
 			var/input = text2num(params["amount"])
 			if(input)
-				banking_amount = input
+				banking_amount = clamp(round(input), 1, BEPIS_MAX_TRANSFER)
 		if("toggle_power")
 			if(use_power == ACTIVE_POWER_USE)
 				use_power = IDLE_POWER_USE

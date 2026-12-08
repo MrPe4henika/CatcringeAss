@@ -2,6 +2,7 @@
 
 #define SNIPER_HEAD_GIB_CLOSE_RANGE 2
 #define SNIPER_HEAD_GIB_CHANCE 50
+#define SNIPER_HEAD_GIB_ARMOR_THRESHOLD 50
 
 /obj/item/projectile/bullet/p50
 	name = ".50 bullet"
@@ -9,7 +10,7 @@
 	damage = 70
 	knockdown = 100
 	dismemberment = 50
-	armour_penetration = BULLET_BR5   // BLUEMOON EDIT: было 50 → BR5(65)
+	armour_penetration = BULLET_BR10
 	zone_accuracy_factor = 100
 	var/breakthings = TRUE
 	var/can_head_gib = TRUE
@@ -25,7 +26,12 @@
 		return .
 	if(iscarbon(target) && can_head_gib)
 		var/mob/living/carbon/C = target
-		if(def_zone == BODY_ZONE_HEAD && starting && get_dist(starting, get_turf(C)) <= SNIPER_HEAD_GIB_CLOSE_RANGE && prob(SNIPER_HEAD_GIB_CHANCE))
+		if(def_zone != BODY_ZONE_HEAD || !starting || get_dist(starting, get_turf(C)) > SNIPER_HEAD_GIB_CLOSE_RANGE)
+			return .
+		var/obj/item/bodypart/head_bp = C.get_bodypart(BODY_ZONE_HEAD)
+		if(head_bp && C.getarmor(head_bp, BULLET) >= SNIPER_HEAD_GIB_ARMOR_THRESHOLD)
+			return .
+		if(prob(SNIPER_HEAD_GIB_CHANCE))
 			C.gib_head()
 	return .
 
@@ -49,7 +55,7 @@
 	name = "penetrator round"
 	icon_state = "gauss"
 	damage = 60
-	armour_penetration = BULLET_BR6   // BLUEMOON EDIT: проникающий → BR6(80)
+	armour_penetration = BULLET_BR20
 	projectile_piercing = PASSMOB
 	projectile_phasing = (ALL & (~PASSMOB))
 	dismemberment = 0
@@ -59,6 +65,10 @@
 /obj/item/projectile/bullet/p50/penetrator/shuttle
 	icon_state = "gaussstrong"
 	damage = 25
-	armour_penetration = BULLET_BR5   // чуть слабее основного
+	armour_penetration = BULLET_BR14
 	pixels_per_second = TILES_TO_PIXELS(33.33)
 	range = 16
+
+#undef SNIPER_HEAD_GIB_CLOSE_RANGE
+#undef SNIPER_HEAD_GIB_CHANCE
+#undef SNIPER_HEAD_GIB_ARMOR_THRESHOLD

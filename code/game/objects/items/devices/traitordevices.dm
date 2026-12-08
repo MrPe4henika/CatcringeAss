@@ -133,7 +133,6 @@ effective or pretty fucking useless.
 	var/list/data = list()
 	data["irradiate"] = irradiate
 	data["stealth"] = stealth
-	data["scanmode"] = scanmode
 	data["intensity"] = intensity
 	data["wavelength"] = wavelength
 	data["on_cooldown"] = used
@@ -150,9 +149,6 @@ effective or pretty fucking useless.
 			. = TRUE
 		if("stealth")
 			stealth = !stealth
-			. = TRUE
-		if("scanmode")
-			scanmode = !scanmode
 			. = TRUE
 		if("radintensity")
 			var/target = params["target"]
@@ -310,7 +306,9 @@ effective or pretty fucking useless.
         // станции: предатель (фракция "Station") должен стрелять по экипажу.
         turret.faction = list("[REF(user)]")
         for(var/placer_faction in user.faction)
-            if(placer_faction != "Station" && placer_faction != "[REF(user)]")
+            // "neutral" стоит у всех людей по умолчанию (mob_defines.dm) и Job.faction = "Station"
+            // на faction моба не применяется, поэтому копируем только реальные фракции союзников.
+            if(placer_faction != "neutral" && placer_faction != "Station" && placer_faction != "[REF(user)]")
                 turret.faction |= placer_faction
         qdel(src)
         return

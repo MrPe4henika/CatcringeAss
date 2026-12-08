@@ -26,6 +26,7 @@
 /datum/preferences/ui_interact(mob/user, datum/tgui/ui)
 	ui = SStgui.try_update_ui(user, src, ui)
 	if(!ui)
+		INVOKE_ASYNC(src, PROC_REF(refresh_antag_preference_bans), user.client)
 		ui = new(user, src, "GamePreferences")
 		ui.title = "Настройки"
 		ui.open()
@@ -35,6 +36,10 @@
 
 /datum/preferences/ui_state(mob/user)
 	return GLOB.self_state
+
+/datum/preferences/ui_assets()
+	. = ..() || list()
+	. += get_asset_datum(/datum/asset/spritesheet_batched/antag_preferences)
 
 /datum/preferences/ui_data(mob/user)
 	. = list()
@@ -55,8 +60,12 @@
 	.["sound_adminhelp"] = !!(toggles & SOUND_ADMINHELP)
 	.["sound_mentorhelp"] = !!(mentor_toggles & SOUND_MENTORHELP)
 	.["sound_fax"] = !!(toggles & SOUND_FAX)
+	.["sound_reverb"] = !!sound_reverb
+	.["sound_actions_button"] = !!(sound_toggles & SOUND_BUTTONS)
 
 	// Sound volumes
+	.["sound_volume_master"] = sound_volume_master
+	.["sound_volume_buttons"] = sound_volume_buttons
 	.["sound_volume_midi"] = sound_volume_midi
 	.["sound_volume_ambience"] = sound_volume_ambience
 	.["sound_volume_ship_ambience"] = sound_volume_ship_ambience
@@ -70,10 +79,13 @@
 	.["sound_volume_jukeboxes"] = sound_volume_jukeboxes
 	.["sound_volume_emote"] = sound_volume_emote
 	.["sound_volume_personal_jukeboxes"] = sound_volume_personal_jukeboxes
+	.["sound_volume_heretic_dance"] = sound_volume_heretic_dance
+	.["sound_volume_heretic_sky"] = sound_volume_heretic_sky
 
 	// Graphics toggles
 	.["parallax"] = parallax
 	.["ambient_occlusion"] = ambientocclusion
+	.["multiz_parallax"] = multiz_parallax
 	.["widescreen"] = widescreenpref
 	.["fullscreen"] = fullscreen
 	.["fit_viewport"] = auto_fit_viewport
@@ -88,6 +100,23 @@
 	.["see_chat_non_mob"] = see_chat_non_mob
 	.["see_chat_emotes"] = see_chat_emotes
 	.["runechat_anim"] = runechat_anim
+	.["runechat_speech_fx"] = runechat_speech_fx
+	.["runechat_lifespan_percent"] = runechat_lifespan_percent
+	.["runechat_text_size"] = runechat_text_size
+	.["runechat_font"] = runechat_font
+	.["runechat_backdrop"] = runechat_backdrop
+	.["runechat_outline"] = runechat_outline
+	.["runechat_outline_color"] = runechat_outline_color
+	.["runechat_opacity"] = runechat_opacity
+	.["runechat_color_mode"] = runechat_color_mode
+	.["runechat_width"] = runechat_width
+	.["runechat_exit"] = runechat_exit
+	.["runechat_stack_limit"] = runechat_stack_limit
+	.["runechat_custom_color"] = runechat_custom_color
+	.["runechat_show_whisper"] = runechat_show_whisper
+	.["runechat_show_self"] = runechat_show_self
+	.["runechat_show_icons"] = runechat_show_icons
+	.["runechat_preview_available"] = runechat_preview_available(user)
 	.["hud_button_flashes"] = hud_toggle_flash
 
 	// Chat toggles
@@ -103,9 +132,12 @@
 	.["chat_radio"] = !!(chat_toggles & CHAT_RADIO)
 	.["chat_pullr"] = !!(chat_toggles & CHAT_PULLR)
 	.["chat_bankcard"] = !!(chat_toggles & CHAT_BANKCARD)
+	.["chat_ghosthuds"] = !!(chat_toggles & CHAT_GHOSTHUDS)
+	.["chat_ping_hint"] = !(chat_toggles & CHAT_NO_PING_HINT)
 	.["windowflashing"] = windowflashing
 	.["adminhelp_windowflash"] = adminhelp_windowflash
 	.["windownoise"] = windownoise
+	.["examine_headshots"] = examine_headshots
 	.["mood_vignette"] = mood_vignette
 
 	// Gameplay toggles
@@ -117,10 +149,28 @@
 	.["action_buttons_hide"] = action_buttons_hide_on_spawn
 	.["autostand"] = autostand
 	.["long_strip_menu"] = long_strip_menu
+	.["amplify_department_radio"] = amplify_department_radio
+	.["alt_click_turf_mode"] = alt_click_turf_mode
+	.["right_click_mode"] = right_click_mode()
+	.["shift_right_click_mode"] = shift_right_click_mode()
+	var/list/menu_style = list()
+	for(var/key in GLOB.context_menu_style_choices + CONTEXT_MENU_FREE_OPTIONS)
+		menu_style[key] = context_menu_option(key)
+	.["context_menu_style"] = menu_style
+	.["context_menu_themes"] = GLOB.context_menu_themes
+	var/list/menu_presets = list()
+	for(var/preset_id in GLOB.context_menu_style_presets)
+		var/list/preset = GLOB.context_menu_style_presets[preset_id]
+		menu_presets += list(list("id" = preset_id, "name" = preset["name"], "desc" = preset["desc"]))
+	.["context_menu_presets"] = menu_presets
+	.["context_menu_preset"] = current_context_menu_preset()
+	.["shift_invites"] = shift_invites
+	.["nearsigh_darkening"] = nearsigh_darkening
 
 	// Gameplay: combat
 	.["disable_combat_cursor"] = disable_combat_cursor
 	.["disable_combat_mouse_lock"] = disable_combat_mouse_lock
+	.["smartlink"] = smartlink
 
 	// Screenshake
 	.["screenshake"] = screenshake
@@ -139,14 +189,9 @@
 		.["dementor_on_login"] = !!(mentor_toggles & DEMENTOR_ON_LOGIN)
 		.["dementor_on_deadmin"] = !!(deadmin & DEADMIN_AUTODMENTOR)
 
-	// Antag roles
-	var/list/antag_roles = list()
-	for(var/role in GLOB.special_roles)
-		antag_roles += list(list(
-			"name" = role,
-			"status" = (role in be_special) ? be_special[role] : ANTAG_PRIORITY_DISABLED
-		))
-	.["antag_roles"] = antag_roles
+	. += build_antag_preferences_data(user)
+	.["antag_objective_style"] = antag_objective_style
+	.["antag_objective_styles"] = antag_objective_style_options()
 
 	// Content toggles
 	.["verb_consent"] = !!(toggles & VERB_CONSENT)
@@ -187,6 +232,11 @@
 	.["max_chat_length"] = max_chat_length
 	.["view_pixelshift"] = view_pixelshift
 	.["lighting_blur"] = lighting_blur
+	.["multiz_performance"] = multiz_performance
+	.["lighting_brightness"] = lighting_brightness
+	.["lighting_lamp_brightness"] = lighting_lamp_brightness
+	.["lighting_bloom_intensity"] = lighting_bloom_intensity
+	.["lighting_quality"] = lighting_quality
 	.["hud_toggle_color"] = hud_toggle_color
 	.["tgui_input_mode"] = tgui_input_mode
 	.["tgui_input_verbs"] = tgui_input_verbs
@@ -267,6 +317,9 @@
 							user.client.playtitlemusic()
 					else
 						user.stop_sound_channel(CHANNEL_LOBBYMUSIC)
+				if("sound_actions_button")
+					sound_toggles ^= SOUND_BUTTONS
+					dirty_var = "sound_toggles"
 				if("sound_midi")
 					toggles ^= SOUND_MIDI
 					if(!(toggles & SOUND_MIDI))
@@ -282,7 +335,7 @@
 					toggles ^= SOUND_AMBIENCE
 					if(!(toggles & SOUND_AMBIENCE))
 						SSambience.remove_ambience_client(user.client)
-						user.stop_sound_channel(CHANNEL_AMBIENCE)
+						user.client?.stop_ambience_channels()
 				if("sound_ship_ambience")
 					toggles ^= SOUND_SHIP_AMBIENCE
 					if(!(toggles & SOUND_SHIP_AMBIENCE))
@@ -303,6 +356,9 @@
 					dirty_var = "mentor_toggles"
 				if("sound_fax")
 					toggles ^= SOUND_FAX
+				if("sound_reverb")
+					sound_reverb = !sound_reverb
+					dirty_var = "sound_reverb"
 			save_pref_var(dirty_var)
 			tgui_or_html_refresh(user)
 			return TRUE
@@ -315,6 +371,8 @@
 				vars[flag] = value
 				// Проверка выше гарантирует, что flag - переменная громкости; в savefile тот же ключ.
 				save_pref_var(flag)
+				if(flag in list("sound_volume_master", "sound_volume_ambience", "sound_volume_ship_ambience"))
+					user.client?.refresh_ambience_volume()
 			tgui_or_html_refresh(user)
 			return TRUE
 
@@ -328,9 +386,10 @@
 					dirty_var = "ambientocclusion"
 					if(user?.hud_used)
 						var/datum/hud/H = user.hud_used
-						for(var/plane in list(GAME_PLANE, ABOVE_WALL_PLANE, WALL_PLANE, FLOOR_PLANE, LIGHTING_PLANE, CHAT_PLANE))
-							var/atom/movable/screen/plane_master/PM = H.plane_masters["[plane]"]
-							PM?.backdrop(user)
+						H.refresh_plane_backdrops(user, list(GAME_PLANE, ABOVE_WALL_PLANE, WALL_PLANE, FLOOR_PLANE, LIGHTING_PLANE, CHAT_PLANE))
+				if("multiz_parallax")
+					multiz_parallax = !multiz_parallax
+					rebuild_multiz_planes(user)
 				if("widescreen")
 					widescreenpref = !widescreenpref
 					dirty_var = "widescreenpref"
@@ -370,6 +429,18 @@
 				if("see_chat_emotes")
 					see_chat_emotes = !see_chat_emotes
 					dirty_var = "see_chat_emotes"
+				if("runechat_speech_fx")
+					runechat_speech_fx = !runechat_speech_fx
+					dirty_var = "runechat_speech_fx"
+				if("runechat_show_whisper")
+					runechat_show_whisper = !runechat_show_whisper
+					dirty_var = "runechat_show_whisper"
+				if("runechat_show_self")
+					runechat_show_self = !runechat_show_self
+					dirty_var = "runechat_show_self"
+				if("runechat_show_icons")
+					runechat_show_icons = !runechat_show_icons
+					dirty_var = "runechat_show_icons"
 				if("hud_button_flashes")
 					hud_toggle_flash = !hud_toggle_flash
 					dirty_var = "hud_toggle_flash"
@@ -392,8 +463,56 @@
 			save_pref_var("clientfps")
 
 		if("set_runechat_anim")
-			runechat_anim = sanitize_integer(text2num(params["value"]), RUNECHAT_ANIM_NONE, RUNECHAT_ANIM_TYPEWRITER, initial(runechat_anim))
+			runechat_anim = sanitize_integer(text2num(params["value"]), RUNECHAT_ANIM_NONE, RUNECHAT_ANIM_LAST, initial(runechat_anim))
 			save_pref_var("runechat_anim")
+
+		if("runechat_preview")
+			show_runechat_preview(user)
+
+		if("set_runechat_val")
+			var/value = text2num(params["value"])
+			var/dirty_var
+			switch(params["flag"])
+				if("runechat_lifespan_percent")
+					runechat_lifespan_percent = value
+					dirty_var = "runechat_lifespan_percent"
+				if("runechat_text_size")
+					runechat_text_size = value
+					dirty_var = "runechat_text_size"
+				if("runechat_font")
+					runechat_font = value
+					dirty_var = "runechat_font"
+				if("runechat_backdrop")
+					runechat_backdrop = value
+					dirty_var = "runechat_backdrop"
+				if("runechat_outline")
+					runechat_outline = value
+					dirty_var = "runechat_outline"
+				if("runechat_outline_color")
+					runechat_outline_color = value
+					dirty_var = "runechat_outline_color"
+				if("runechat_opacity")
+					runechat_opacity = value
+					dirty_var = "runechat_opacity"
+				if("runechat_color_mode")
+					runechat_color_mode = value
+					dirty_var = "runechat_color_mode"
+				if("runechat_width")
+					runechat_width = value
+					dirty_var = "runechat_width"
+				if("runechat_exit")
+					runechat_exit = value
+					dirty_var = "runechat_exit"
+				if("runechat_stack_limit")
+					runechat_stack_limit = value
+					dirty_var = "runechat_stack_limit"
+			if(dirty_var)
+				sanitize_runechat_prefs()
+				save_pref_var(dirty_var)
+
+		if("set_runechat_color")
+			runechat_custom_color = sanitize_hexcolor(params["value"], 6, TRUE, runechat_custom_color)
+			save_pref_var("runechat_custom_color")
 
 		// Chat toggles
 		if("toggle_chat")
@@ -426,6 +545,13 @@
 					chat_toggles ^= CHAT_PULLR
 				if("chat_bankcard")
 					chat_toggles ^= CHAT_BANKCARD
+				if("chat_ghosthuds")
+					chat_toggles ^= CHAT_GHOSTHUDS
+					var/mob/dead/observer/ghost = parent?.mob
+					if(istype(ghost))
+						ghost.sync_data_huds()
+				if("chat_ping_hint")
+					chat_toggles ^= CHAT_NO_PING_HINT
 				if("windowflashing")
 					windowflashing = !windowflashing
 					dirty_var = "windowflashing"
@@ -434,6 +560,9 @@
 				if("windownoise")
 					windownoise = !windownoise
 					dirty_var = "windownoise"
+				if("examine_headshots")
+					examine_headshots = !examine_headshots
+					dirty_var = "examine_headshots"
 				if("auto_capitalize_enabled")
 					auto_capitalize_enabled = !auto_capitalize_enabled
 					dirty_var = "auto_capitalize_enabled"
@@ -473,20 +602,49 @@
 				if("long_strip_menu")
 					long_strip_menu = !long_strip_menu
 					dirty_var = "long_strip_menu"
+				if("amplify_department_radio")
+					amplify_department_radio = !amplify_department_radio
+					dirty_var = "amplify_department_radio"
+				if("nearsigh_darkening")
+					nearsigh_darkening = !nearsigh_darkening
+					dirty_var = "nearsigh_darkening"
+					if(isliving(user))
+						var/mob/living/L = user
+						L.update_nearsighted_effect()
+				if("shift_invites")
+					shift_invites = !shift_invites
+					dirty_var = "shift_invites"
 				if("disable_combat_cursor")
 					disable_combat_cursor = !disable_combat_cursor
 					dirty_var = "disable_combat_cursor"
 				if("disable_combat_mouse_lock")
 					disable_combat_mouse_lock = !disable_combat_mouse_lock
 					dirty_var = "disable_combat_mouse_lock"
+				if("smartlink") //BLUEMOON ADD
+					smartlink = !smartlink
+					dirty_var = "smartlink"
+					if(isliving(user))
+						user.refresh_ammo_hud()
 			save_pref_var(dirty_var)
 			return TRUE
 
-		// Antag role toggles
-		if("toggle_antag")
-			if(!set_antag_preference(params["role"], text2num(params["value"])))
+		if("set_alt_click_turf_mode")
+			var/mode = params["value"]
+			if(!isnum(mode) || !(mode in list(ALT_CLICK_TURF_ALWAYS, ALT_CLICK_TURF_ONLY, ALT_CLICK_TURF_NEVER)) || mode == alt_click_turf_mode)
 				return
-			save_preferences()
+			alt_click_turf_mode = mode
+			save_pref_var("alt_click_turf_mode")
+			return TRUE
+
+		if("set_antags", "set_antag_priority", "retry_antag_bans")
+			return handle_antag_preferences_action(user, action, params)
+
+		if("set_antag_objective_style")
+			var/style = params["value"]
+			if(!(style in GLOB.antag_objective_styles) || style == antag_objective_style)
+				return
+			antag_objective_style = style
+			save_pref_var("antag_objective_style")
 			return TRUE
 
 		if("ticket_nickname")
@@ -533,6 +691,21 @@
 			save_pref_var("mentor_toggles")
 			return TRUE
 
+		if("set_right_click_mode")
+			parent?.set_right_click_mode(text2num(params["value"]))
+
+		if("set_shift_right_click_mode")
+			parent?.set_shift_right_click_mode(text2num(params["value"]))
+
+		if("set_context_menu_style")
+			set_context_menu_style(params["key"], params["value"])
+
+		if("reset_context_menu_style")
+			reset_context_menu_style()
+
+		if("apply_context_menu_preset")
+			apply_context_menu_preset(params["preset"])
+
 		if("set_screenshake")
 			var/flag = params["flag"]
 			var/value = text2num(params["value"])
@@ -572,9 +745,36 @@
 					dirty_var = "lighting_blur"
 					if(user?.hud_used)
 						var/datum/hud/H = user.hud_used
-						for(var/plane in list(LIGHTING_PLANE, GAME_PLANE, ABOVE_WALL_PLANE, WALL_PLANE, FLOOR_PLANE, EMISSIVE_PLANE))
-							var/atom/movable/screen/plane_master/PM = H.plane_masters["[plane]"]
-							PM?.backdrop(user)
+						H.refresh_plane_backdrops(user, list(LIGHTING_PLANE, GAME_PLANE, ABOVE_WALL_PLANE, WALL_PLANE, FLOOR_PLANE, EMISSIVE_PLANE, LIGHTING_LAMPS_PLANE, FLOOR_LIGHTING_LAMPS_PLANE, LIGHTING_LAMPS_SELFGLOW, FLOOR_LIGHTING_LAMPS_SELFGLOW, LIGHTING_LAMPS_GLARE, FLOOR_LIGHTING_LAMPS_GLARE, LIGHTING_EXPOSURE_PLANE, O_LIGHTING_VISUAL_PLANE))
+				if("lighting_brightness")
+					lighting_brightness = clamp(text2num(value), LIGHTING_BRIGHTNESS_MIN, LIGHTING_BRIGHTNESS_MAX)
+					if(user?.hud_used)
+						var/datum/hud/H = user.hud_used
+						H.refresh_plane_backdrops(user, list(LIGHTING_PLANE, O_LIGHTING_VISUAL_PLANE, EMISSIVE_PLANE))
+				if("lighting_lamp_brightness")
+					lighting_lamp_brightness = clamp(text2num(value), LIGHTING_LAMP_BRIGHTNESS_MIN, LIGHTING_LAMP_BRIGHTNESS_MAX)
+					if(user?.hud_used)
+						var/datum/hud/H = user.hud_used
+						H.refresh_plane_backdrops(user, list(LIGHTING_LAMPS_PLANE, FLOOR_LIGHTING_LAMPS_PLANE, LIGHTING_LAMPS_SELFGLOW, FLOOR_LIGHTING_LAMPS_SELFGLOW, LIGHTING_LAMPS_GLARE, FLOOR_LIGHTING_LAMPS_GLARE, LIGHTING_EXPOSURE_PLANE))
+				if("lighting_bloom_intensity")
+					lighting_bloom_intensity = clamp(text2num(value), LIGHTING_BLOOM_INTENSITY_MIN, LIGHTING_BLOOM_INTENSITY_MAX)
+					if(user?.hud_used)
+						var/datum/hud/H = user.hud_used
+						H.refresh_plane_backdrops(user, list(LIGHTING_LAMPS_SELFGLOW, FLOOR_LIGHTING_LAMPS_SELFGLOW, EMISSIVE_PLANE))
+				if("lighting_quality")
+					lighting_quality = clamp(text2num(value), LIGHTING_QUALITY_FAST, LIGHTING_QUALITY_HIGH)
+					if(lighting_quality == LIGHTING_QUALITY_FAST)
+						// Откат к стандарту до LightUp: сброс всех параметров освещения
+						lighting_blur = 0
+						lighting_brightness = LIGHTING_BRIGHTNESS_DEFAULT
+						lighting_lamp_brightness = LIGHTING_LAMP_BRIGHTNESS_DEFAULT
+						lighting_bloom_intensity = 0
+					if(user?.hud_used)
+						var/datum/hud/H = user.hud_used
+						H.refresh_plane_backdrops(user, list(LIGHTING_PLANE, GAME_PLANE, ABOVE_WALL_PLANE, WALL_PLANE, FLOOR_PLANE, EMISSIVE_PLANE, LIGHTING_LAMPS_PLANE, FLOOR_LIGHTING_LAMPS_PLANE, LIGHTING_LAMPS_SELFGLOW, FLOOR_LIGHTING_LAMPS_SELFGLOW, LIGHTING_LAMPS_GLARE, FLOOR_LIGHTING_LAMPS_GLARE, LIGHTING_EXPOSURE_PLANE, O_LIGHTING_VISUAL_PLANE))
+				if("multiz_performance")
+					multiz_performance = clamp(text2num(value), MULTIZ_PERFORMANCE_DISABLE, MAX_EXPECTED_Z_DEPTH - 1)
+					rebuild_multiz_planes(user)
 				if("preferred_chaos_level")
 					preferred_chaos_level = clamp(text2num(value), 0, 3)
 					dirty_var = "preferred_chaos_level"
@@ -621,6 +821,9 @@
 					ghost_others = value
 					dirty_var = "ghost_others"
 			save_pref_var(dirty_var)
+			if(dirty_var == "ghost_others" && isobserver(parent?.mob))
+				var/mob/dead/observer/ghost = parent.mob
+				ghost.update_sight()
 
 		if("set_ooc_pref")
 			var/flag = params["flag"]
@@ -772,3 +975,12 @@
 		ui.send_update()
 	else
 		ShowChoices(user)
+
+/// Перестраивает масштабы и видимость этажей во всех стопках plane master'ов.
+/datum/preferences/proc/rebuild_multiz_planes(mob/user)
+	var/datum/hud/our_hud = user?.hud_used
+	if(!our_hud)
+		return
+	for(var/group_key in our_hud.master_groups)
+		var/datum/plane_master_group/group = our_hud.master_groups[group_key]
+		group.build_planes_offset(our_hud.current_plane_offset)

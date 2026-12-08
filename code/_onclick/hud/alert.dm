@@ -10,8 +10,9 @@
  new_master is optional and sets the alert's icon state to "template" in the ui_style icons with the master as an overlay.
  Clicks are forwarded to master
  Override makes it so the alert is not replaced until cleared by a clear_alert with clear_override, and it's used for hallucinations.
+ place_first ставит новое предупреждение в первый слот; обновление сохраняет существующий порядок.
  */
-/mob/proc/throw_alert(category, type, severity, atom/new_master, override = FALSE, duration_ds, no_anim = FALSE)
+/mob/proc/throw_alert(category, type, severity, atom/new_master, override = FALSE, duration_ds, no_anim = FALSE, place_first = FALSE)
 
 	if(!category || QDELETED(src))
 		return
@@ -61,6 +62,8 @@
 		thealert.icon_state = "[initial(thealert.icon_state)][severity]"
 		thealert.severity = severity
 
+	if(place_first && !(category in alerts))
+		alerts.Insert(1, category)
 	alerts[category] = thealert
 	if(client && hud_used)
 		hud_used.reorganize_alerts()
@@ -98,6 +101,12 @@
 	qdel(alert)
 	return TRUE
 
+/mob/proc/update_pull_alert()
+	if(pulling)
+		throw_alert("stop_pulling", /atom/movable/screen/alert/stop_pulling)
+	else
+		clear_alert("stop_pulling")
+
 /atom/movable/screen/alert
 	icon = 'icons/mob/screen_alert.dmi'
 	icon_state = "default"
@@ -112,6 +121,8 @@
 	var/alerttooltipstyle = ""
 	var/override_alerts = FALSE //If it is overriding other alerts of the same type
 	var/mob/owner //Alert owner
+	/// Встаёт после остальных предупреждений и не вытесняет их из пяти слотов.
+	var/low_priority = FALSE
 
 	/// Boolean. If TRUE, the Click() proc will attempt to Click() on the master first if there is a master.
 	var/click_master = TRUE
@@ -357,6 +368,12 @@ If you're feeling frisky, examine yourself and click the underlined item to pull
 	var/mob/living/carbon/M = usr
 	return M.help_shake_act(M)
 
+/atom/movable/screen/alert/negative
+	name = "Обратная гравитация"
+	desc = "Вас тянет вверх. Вместо пола вы можете упасть на потолок или улететь в открытое небо."
+	icon_state = "template"
+	overlay_state = "weightless"
+
 /atom/movable/screen/alert/weightless
 	name = "Weightless"
 	desc = "Gravity has ceased affecting you, and you're floating around aimlessly. You'll need something large and heavy, like a \
@@ -420,8 +437,8 @@ or shoot a gun to move around via Newton's 3rd Law of Motion."
 	return ..()
 
 /atom/movable/screen/alert/give/add_context(atom/source, list/context, obj/item/held_item, mob/user)
-	LAZYSET(context[SCREENTIP_CONTEXT_LMB], INTENT_ANY, screentip_override_text || "Take [receiving.name]")
-	LAZYSET(context[SCREENTIP_CONTEXT_SHIFT_LMB], INTENT_ANY, "Examine")
+	LAZYSET(context[SCREENTIP_CONTEXT_LMB], INTENT_ANY, screentip_override_text || "Взять [receiving.name]")
+	LAZYSET(context[SCREENTIP_CONTEXT_SHIFT_LMB], INTENT_ANY, "Осмотреть")
 	return CONTEXTUAL_SCREENTIP_SET
 
 /**
@@ -483,7 +500,7 @@ or shoot a gun to move around via Newton's 3rd Law of Motion."
 
 /atom/movable/screen/alert/give/highfive
 	additional_desc_text = "Click this alert to slap it."
-	screentip_override_text = "High Five"
+	screentip_override_text = "Дать пять"
 	examinable = FALSE
 
 /atom/movable/screen/alert/give/highfive/setup(mob/living/carbon/taker, mob/living/carbon/offerer, obj/item/receiving)
@@ -542,7 +559,7 @@ or shoot a gun to move around via Newton's 3rd Law of Motion."
 /atom/movable/screen/alert/give/secret_handshake
 	icon_state = "default"
 	additional_desc_text = "Click this alert to accept."
-	screentip_override_text = "Handshake"
+	screentip_override_text = "Пожать руку"
 	examinable = FALSE
 
 /atom/movable/screen/alert/give/secret_handshake/setup(mob/living/carbon/taker, mob/living/carbon/offerer, obj/item/receiving)
@@ -705,7 +722,7 @@ or shoot a gun to move around via Newton's 3rd Law of Motion."
 		var/servants = 0
 		var/list/textlist = list()
 		for(var/mob/living/L in GLOB.alive_mob_list)
-			if(is_servant_of_ratvar(L))
+			if(is_servant_of_ratvar(L) && !is_antag_training_atom(L))
 				servants++
 		var/datum/antagonist/clockcult/C = owner.mind.has_antag_datum(/datum/antagonist/clockcult,TRUE)
 		if(C && C.clock_team)
@@ -936,17 +953,17 @@ so as to remain in compliance with the most up-to-date laws."
 		return CONTEXTUAL_SCREENTIP_SET
 	var/left_click_text
 	if(owner in poll.signed_up)
-		left_click_text = "Leave"
+		left_click_text = "Выйти из опроса"
 	else
-		left_click_text = "Enter"
-	LAZYSET(context[SCREENTIP_CONTEXT_LMB], INTENT_ANY, "[left_click_text] poll")
+		left_click_text = "Записаться в опрос"
+	LAZYSET(context[SCREENTIP_CONTEXT_LMB], INTENT_ANY, left_click_text)
 	if(poll.ignoring_category)
 		var/selected_never = FALSE
 		if(GLOB.poll_ignore[poll.ignoring_category] && (owner.ckey in GLOB.poll_ignore[poll.ignoring_category]))
 			selected_never = TRUE
-		LAZYSET(context[SCREENTIP_CONTEXT_ALT_LMB], INTENT_ANY, "[selected_never ? "Cancel " : ""]Never for this round")
+		LAZYSET(context[SCREENTIP_CONTEXT_ALT_LMB], INTENT_ANY, (selected_never ? "Снова предлагать в этом раунде" : "Не предлагать в этом раунде"))
 	if(poll.jump_to_me && isobserver(owner))
-		LAZYSET(context[SCREENTIP_CONTEXT_CTRL_LMB], INTENT_ANY, "Jump to")
+		LAZYSET(context[SCREENTIP_CONTEXT_CTRL_LMB], INTENT_ANY, "Переместиться")
 	return CONTEXTUAL_SCREENTIP_SET
 
 /atom/movable/screen/alert/poll_alert/process()
@@ -1109,6 +1126,40 @@ so as to remain in compliance with the most up-to-date laws."
 	L.MarkResistTime()
 	return L.resist_buckle()
 
+/atom/movable/screen/alert/stop_pulling
+	name = "Перестать тянуть"
+	desc = "Кликните, чтобы отпустить." // Иногда нужно просто уметь отпускать.
+	icon = 'icons/mob/screen_gen.dmi'
+	icon_state = "grab"
+	clickable_glow = TRUE
+
+/atom/movable/screen/alert/stop_pulling/Click()
+	. = ..()
+	if(!.)
+		return
+	var/mob/living/L = usr
+	if(istype(L) && L.pulling)
+		L.stop_pulling()
+
+/atom/movable/screen/alert/drop_riders
+	name = "Сбросить пассажира"
+	desc = "Кликните, чтобы сбросить." // Иногда нужно просто уметь сбрасывать.
+	icon = 'icons/mob/screen_alert.dmi'
+	icon_state = "buckled"
+	clickable_glow = TRUE
+
+/atom/movable/screen/alert/drop_riders/Click()
+	. = ..()
+	if(!.)
+		return
+	var/mob/living/L = usr
+	if(!istype(L) || !LAZYLEN(L.buckled_mobs))
+		return
+	for(var/mob/living/rider as anything in L.buckled_mobs.Copy())
+		if(QDELETED(rider))
+			continue
+		L.unbuckle_mob(rider, TRUE)
+
 /atom/movable/screen/alert/belly_riding
 	name = "Belly riding"
 	desc = "Вы переносите кого-то в своих ремнях на животе. Кликните, чтобы открепить."
@@ -1149,18 +1200,30 @@ so as to remain in compliance with the most up-to-date laws."
 
 // PRIVATE = only edit, use, or override these if you're editing the system as a whole
 
+/// Предупреждения в порядке слотов: сначала обычные по времени появления, затем low_priority.
+/mob/proc/get_alerts_in_order()
+	. = list()
+	var/list/deferred = list()
+	for(var/category in alerts)
+		var/atom/movable/screen/alert/alert = alerts[category]
+		if(alert.low_priority)
+			deferred += alert
+		else
+			. += alert
+	. += deferred
+
 // Re-render all alerts - also called in /datum/hud/show_hud() because it's needed there
 /datum/hud/proc/reorganize_alerts(mob/viewmob)
 	var/mob/screenmob = viewmob || mymob
 	if(!screenmob.client)
 		return
-	var/list/alerts = mymob.alerts
+	var/list/alerts = mymob.get_alerts_in_order()
 	if(!hud_shown)
-		for(var/i = 1, i <= alerts.len, i++)
-			screenmob.client.screen -= alerts[alerts[i]]
+		for(var/alert in alerts)
+			screenmob.client.screen -= alert
 		return TRUE
 	for(var/i = 1, i <= alerts.len, i++)
-		var/atom/movable/screen/alert/alert = alerts[alerts[i]]
+		var/atom/movable/screen/alert/alert = alerts[i]
 		if(alert.icon_state == "template")
 			alert.icon = ui_style
 		switch(i)

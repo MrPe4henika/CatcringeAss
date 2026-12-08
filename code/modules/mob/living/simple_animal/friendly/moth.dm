@@ -1,4 +1,5 @@
 /mob/living/simple_animal/pet/dog/corgi/moth
+	held_icon = "moth"
 	name = "Moth"
 	real_name = "moth"
 	desc = "Становится понятно, куда пропали шубы, перевозимые СССП."
@@ -34,6 +35,7 @@
 	icon_state = "mothroach"
 	icon_living = "mothroach"
 	icon_dead = "mothroach_dead"
+	held_icon = "mothroach"
 	speak = list("Furrr.","Uhh.", "Hurrr.")
 	speak_chance = 0
 	speak_emote = list("chitters")

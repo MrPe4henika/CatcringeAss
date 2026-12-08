@@ -180,8 +180,10 @@
  *
  * Called on a UI's object when the UI is closed, not to be confused with
  * client/verb/uiclose(), which closes the ui window
+ *
+ * ui - the closing /datum/tgui: in Logout user.client is already null, ui.window.client is not
  */
-/datum/proc/ui_close(mob/user)
+/datum/proc/ui_close(mob/user, datum/tgui/ui)
 	SIGNAL_HANDLER
 
 /**
@@ -263,6 +265,10 @@
 		payload = json_decode(href_list["payload"])
 	// Pass message to window
 	if(window)
+		if(copytext(type, 1, 5) == "act/")
+			var/client/user_client = usr.client
+			if(user_client)
+				user_client.last_activity = world.time
 		window.on_message(type, payload, href_list)
 	if(log_handshake && window)
 		log_tgui(usr,

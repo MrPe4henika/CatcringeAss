@@ -13,6 +13,7 @@
 	w_class = WEIGHT_CLASS_BULKY //Quite a hefty load
 	slowdown = 1 //Balancing measure
 	throw_range = 2 //No head bowling
+	as_mob_layer = HEAD_PART_LAYER
 	px_x = 0
 	px_y = -8
 	stam_damage_coeff = 1
@@ -32,6 +33,8 @@
 	//Facial hair colour and style
 	var/facial_hair_color = "000"
 	var/facial_hair_style = "Shaved"
+	/// Saved with the rest of the head's appearance when it loses its owner.
+	var/list/detached_hair_paint
 	//Eye Colouring
 
 	var/obj/item/organ/eyes/eyes = null
@@ -99,6 +102,9 @@
 	if(!C)
 		return
 
+	if(dropping_limb)
+		detached_hair_paint = null
+
 	real_name = C.real_name
 	if(HAS_TRAIT(C, TRAIT_HUSK))
 		real_name = "Unknown"
@@ -109,45 +115,48 @@
 
 	else if(!animal_origin)
 		var/mob/living/carbon/human/H = C
-		var/datum/species/S = H.dna.species
-
-		//Facial hair
-		if(H.facial_hair_style && (FACEHAIR in S.species_traits))
-			facial_hair_style = H.facial_hair_style
-			if(S.hair_color)
-				if(S.hair_color == "mutcolor")
-					facial_hair_color = H.dna.features["mcolor"]
+		var/datum/species/S = H.dna?.species
+		if(S)
+			//Facial hair
+			if(H.facial_hair_style && (FACEHAIR in S.species_traits))
+				facial_hair_style = H.facial_hair_style
+				if(S.hair_color)
+					if(S.hair_color == "mutcolor")
+						facial_hair_color = H.dna.features["mcolor"]
+					else
+						facial_hair_color = S.hair_color
 				else
-					facial_hair_color = S.hair_color
+					facial_hair_color = H.facial_hair_color
+				hair_alpha = S.hair_alpha
 			else
-				facial_hair_color = H.facial_hair_color
-			hair_alpha = S.hair_alpha
-		else
-			facial_hair_style = "Shaved"
-			facial_hair_color = "000"
-			hair_alpha = 255
-		//Hair
-		if(H.hair_style && (HAIR in S.species_traits))
-			hair_style = H.hair_style
-			if(S.hair_color)
-				if(S.hair_color == "mutcolor")
-					hair_color = H.dna.features["mcolor"]
+				facial_hair_style = "Shaved"
+				facial_hair_color = "000"
+				hair_alpha = 255
+			//Hair
+			if(H.hair_style && (HAIR in S.species_traits))
+				hair_style = H.hair_style
+				if(S.hair_color)
+					if(S.hair_color == "mutcolor")
+						hair_color = H.dna.features["mcolor"]
+					else
+						hair_color = S.hair_color
 				else
-					hair_color = S.hair_color
+					hair_color = H.hair_color
+				hair_alpha = S.hair_alpha
 			else
-				hair_color = H.hair_color
-			hair_alpha = S.hair_alpha
-		else
-			hair_style = "Bald"
-			hair_color = "000"
-			hair_alpha = initial(hair_alpha)
-		// lipstick
-		if(H.lip_style && (LIPS in S.species_traits))
-			lip_style = H.lip_style
-			lip_color = H.lip_color
-		else
-			lip_style = null
-			lip_color = "white"
+				hair_style = "Bald"
+				hair_color = "000"
+				hair_alpha = initial(hair_alpha)
+			if(dropping_limb && ishuman(H) && !is_robotic_limb(FALSE))
+				detached_hair_paint = list()
+				hair_paint_capture(H, detached_hair_paint)
+			// lipstick
+			if(H.lip_style && (LIPS in S.species_traits))
+				lip_style = H.lip_style
+				lip_color = H.lip_color
+			else
+				lip_style = null
+				lip_color = "white"
 	..()
 
 /obj/item/bodypart/head/update_icon_dropped()
@@ -174,9 +183,17 @@
 			if(facial_hair_style)
 				var/datum/sprite_accessory/S = GLOB.facial_hair_styles_list[facial_hair_style]
 				if(S)
-					var/image/facial_overlay = image(S.icon, "[S.icon_state]", -HAIR_LAYER, SOUTH)
+					var/mutable_appearance/facial_overlay = mutable_appearance(S.icon, S.icon_state, -HAIR_LAYER)
 					facial_overlay.color = "#" + facial_hair_color
 					facial_overlay.alpha = hair_alpha
+					var/list/paint = detached_hair_paint?["facial_hair_paint"]
+					if(paint?["style"] == facial_hair_style)
+						facial_overlay.pixel_x = paint["offset_x"]
+						facial_overlay.pixel_y = paint["offset_y"]
+						appearance_paint_apply(facial_overlay, paint)
+						// The dropped head sets pixel_x/y for all overlays after this proc.
+						facial_overlay.pixel_w += facial_overlay.pixel_x - paint["offset_x"]
+						facial_overlay.pixel_z += facial_overlay.pixel_y - paint["offset_y"]
 					. += facial_overlay
 
 			//Applies the debrained overlay if there is no brain
@@ -195,11 +212,17 @@
 			else
 				var/datum/sprite_accessory/S2 = GLOB.hair_styles_list[hair_style]
 				if(S2)
-					var/image/hair_overlay = image(S2.icon, "[S2.icon_state]", -HAIR_LAYER, SOUTH)
+					var/mutable_appearance/hair_overlay = mutable_appearance(S2.icon, S2.icon_state, -HAIR_LAYER)
 					hair_overlay.color = "#" + hair_color
 					hair_overlay.alpha = hair_alpha
+					var/list/paint = detached_hair_paint?["hair_paint"]
+					if(paint?["style"] == hair_style)
+						hair_overlay.pixel_x = paint["offset_x"]
+						hair_overlay.pixel_y = paint["offset_y"]
+						appearance_paint_apply(hair_overlay, paint)
+						hair_overlay.pixel_w += hair_overlay.pixel_x - paint["offset_x"]
+						hair_overlay.pixel_z += hair_overlay.pixel_y - paint["offset_y"]
 					. += hair_overlay
-
 
 		// lipstick
 		if(lip_style)
@@ -212,7 +235,7 @@
 		if(eyes || ignore_brain)
 			var/left_state = DEFAULT_LEFT_EYE_STATE
 			var/right_state = DEFAULT_RIGHT_EYE_STATE
-			if(owner && owner.dna.species)
+			if(owner && owner.dna && owner.dna.species)
 				var/eye_type = owner.dna.species.eye_type
 				if(GLOB.eye_types[eye_type])
 					left_state = eye_type + "_left_eye"
@@ -220,13 +243,13 @@
 			if(left_state != DEFAULT_NO_EYE_STATE)
 				var/mutable_appearance/left_eye = mutable_appearance('icons/mob/hair.dmi', left_state, -BODY_LAYER, SOUTH)
 				left_eye.category = "HEAD"
-				if(eyes.left_eye_color)
+				if(eyes?.left_eye_color)
 					left_eye.color = "#" + eyes.left_eye_color
 				. += left_eye
 			if(right_state != DEFAULT_NO_EYE_STATE)
 				var/mutable_appearance/right_eye = mutable_appearance('icons/mob/hair.dmi', right_state, -BODY_LAYER, SOUTH)
 				right_eye.category = "HEAD"
-				if(eyes.right_eye_color)
+				if(eyes?.right_eye_color)
 					right_eye.color = "#" + eyes.right_eye_color
 				. += right_eye
 		else
