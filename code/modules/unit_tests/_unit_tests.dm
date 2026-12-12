@@ -747,6 +747,7 @@
 
 /// BLUEMOON TESTS
 #include "admin_log_viewer.dm"
+#include "admin_portals.dm"
 #include "staff_href_security.dm"
 #include "staff_ban_security.dm"
 #include "staff_sound_security.dm"
