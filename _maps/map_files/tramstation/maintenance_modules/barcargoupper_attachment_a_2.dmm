@@ -147,7 +147,7 @@
 /turf/closed/wall,
 /area/maintenance/department/cargo)
 "U" = (
-/turf/closed/mineral/random/stationside/asteroid/porus,
+/turf/closed/mineral/random/stationside/asteroid/porus/redstone,
 /area/template_noop)
 "X" = (
 /obj/effect/decal/cleanable/dirt,

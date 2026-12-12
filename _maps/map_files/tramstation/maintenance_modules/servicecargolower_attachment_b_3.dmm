@@ -38,7 +38,7 @@
 /turf/open/floor/plating,
 /area/maintenance/starboard/greater)
 "z" = (
-/turf/closed/mineral/random/stationside/asteroid/porus,
+/turf/closed/mineral/random/stationside/asteroid/porus/redstone,
 /area/maintenance/starboard/greater)
 "A" = (
 /obj/item/relic,
@@ -60,7 +60,7 @@
 /turf/closed/wall/rust,
 /area/maintenance/starboard/greater)
 "K" = (
-/turf/closed/mineral/random/stationside/asteroid/porus,
+/turf/closed/mineral/random/stationside/asteroid/porus/redstone,
 /area/asteroid/tramstation)
 "L" = (
 /turf/open/floor/plating/asteroid,
@@ -70,7 +70,7 @@
 /turf/open/floor/plating,
 /area/maintenance/starboard/greater)
 "Q" = (
-/turf/closed/mineral/asteroid/porous,
+/turf/closed/mineral/asteroid/porous/redstone,
 /area/maintenance/starboard/greater)
 "W" = (
 /obj/item/shovel,

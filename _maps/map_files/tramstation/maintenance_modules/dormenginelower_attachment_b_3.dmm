@@ -34,7 +34,7 @@
 /turf/open/floor/plating,
 /area/maintenance/central/lesser)
 "y" = (
-/turf/closed/mineral/random/stationside/asteroid/porus,
+/turf/closed/mineral/random/stationside/asteroid/porus/redstone,
 /area/asteroid/tramstation)
 "A" = (
 /obj/effect/decal/cleanable/dirt,

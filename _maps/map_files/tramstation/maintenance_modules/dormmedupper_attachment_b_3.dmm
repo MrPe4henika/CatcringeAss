@@ -128,7 +128,7 @@
 /turf/template_noop,
 /area/template_noop)
 "O" = (
-/turf/closed/mineral/random/stationside/asteroid/porus,
+/turf/closed/mineral/random/stationside/asteroid/porus/redstone,
 /area/asteroid/tramstation)
 "P" = (
 /obj/structure/rack,
@@ -163,7 +163,7 @@
 /turf/open/floor/plating,
 /area/asteroid/tramstation)
 "Y" = (
-/turf/closed/mineral/asteroid/porous,
+/turf/closed/mineral/asteroid/porous/redstone,
 /area/asteroid/tramstation)
 
 (1,1,1) = {"

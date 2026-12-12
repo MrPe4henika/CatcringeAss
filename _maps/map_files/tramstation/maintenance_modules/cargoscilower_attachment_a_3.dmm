@@ -57,7 +57,7 @@
 /turf/closed/wall,
 /area/maintenance/starboard/central)
 "q" = (
-/turf/closed/mineral/random/stationside/asteroid/porus,
+/turf/closed/mineral/random/stationside/asteroid/porus/redstone,
 /area/asteroid/tramstation)
 "v" = (
 /obj/effect/decal/cleanable/dirt,
